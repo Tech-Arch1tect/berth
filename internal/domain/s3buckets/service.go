@@ -53,7 +53,7 @@ func (s *Service) RepositoryBaseForServer(ctx context.Context, serverID uint) (*
 	if err != nil {
 		return nil, err
 	}
-	endpoint, err := normaliseEndpoint(bucket.Endpoint)
+	endpoint, err := normaliseEndpoint(bucket.Endpoint, bucket.BucketName)
 	if err != nil || endpoint != bucket.Endpoint {
 		return nil, errors.New("the saved S3 endpoint is not in the required format; edit and save the bucket configuration with an http or https S3 API endpoint, without user information, a query, a fragment or a non-root path")
 	}

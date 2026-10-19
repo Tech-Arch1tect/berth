@@ -2,6 +2,7 @@ package s3buckets
 
 import (
 	"errors"
+	"fmt"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -22,6 +23,8 @@ var (
 )
 
 var bucketNameRegex = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
+
+var awsBucketEndpointRegex = regexp.MustCompile(`(?i)^(.+)\.(s3(?:\.dualstack)?\.[a-z0-9-]+|s3|s3-[a-z0-9-]+)\.amazonaws\.com(?:\.cn)?$`)
 
 type CreateRequest struct {
 	Label       string `json:"label"`
@@ -62,7 +65,7 @@ func (r *CreateRequest) Validate() error {
 	if strings.TrimSpace(r.Label) == "" {
 		return ErrLabelRequired
 	}
-	endpoint, err := normaliseEndpoint(r.Endpoint)
+	endpoint, err := normaliseEndpoint(r.Endpoint, r.BucketName)
 	if err != nil {
 		return err
 	}
@@ -86,7 +89,7 @@ func (r *UpdateRequest) Validate() error {
 	if strings.TrimSpace(r.Label) == "" {
 		return ErrLabelRequired
 	}
-	endpoint, err := normaliseEndpoint(r.Endpoint)
+	endpoint, err := normaliseEndpoint(r.Endpoint, r.BucketName)
 	if err != nil {
 		return err
 	}
@@ -103,7 +106,7 @@ func (r *UpdateRequest) Validate() error {
 	return nil
 }
 
-func normaliseEndpoint(raw string) (string, error) {
+func normaliseEndpoint(raw string, bucketName string) (string, error) {
 	if strings.ContainsFunc(raw, unicode.IsControl) {
 		return "", ErrEndpointInvalid
 	}
@@ -150,6 +153,22 @@ func normaliseEndpoint(raw string) (string, error) {
 	}
 	if strings.EqualFold(host, "console.aws.amazon.com") || strings.EqualFold(host, "s3.console.aws.amazon.com") {
 		return "", ErrEndpointInvalid
+	}
+	if match := awsBucketEndpointRegex.FindStringSubmatchIndex(host); match != nil {
+		service := strings.ToLower(host[match[4]:match[5]])
+		if service == "s3.dualstack" || strings.HasPrefix(service, "s3-website-") {
+			return strings.TrimSuffix(raw, "/"), nil
+		}
+		switch service {
+		case "s3-website", "s3-accesspoint", "s3-accelerate", "s3-global", "s3-object-lambda", "s3-control", "s3-outposts", "s3-fips":
+			return strings.TrimSuffix(raw, "/"), nil
+		}
+		endpointBucket := host[match[2]:match[3]]
+		if endpointBucket != bucketName {
+			return "", fmt.Errorf("the bucket name in the endpoint must match the bucket name field: %w", ErrEndpointInvalid)
+		}
+		parsed.Host = parsed.Host[len(endpointBucket)+1:]
+		return strings.TrimSuffix(parsed.String(), "/"), nil
 	}
 	return strings.TrimSuffix(raw, "/"), nil
 }
