@@ -7,6 +7,7 @@ interface SectionTabsProps {
   tabs: Tab[];
   activeTab: string;
   onTabChange: (tabId: string) => void;
+  getTabHref?: (tabId: string) => string;
   className?: string;
   'aria-label'?: string;
 }
@@ -42,6 +43,7 @@ export const SectionTabs: FC<SectionTabsProps> = ({
   tabs,
   activeTab,
   onTabChange,
+  getTabHref,
   className,
   'aria-label': ariaLabel,
 }) => {
@@ -146,15 +148,28 @@ export const SectionTabs: FC<SectionTabsProps> = ({
         {visible.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
+          const Element = getTabHref && !tab.disabled ? 'a' : 'button';
           return (
-            <button
+            <Element
               key={tab.id}
-              type="button"
+              type={Element === 'button' ? 'button' : undefined}
+              href={Element === 'a' ? getTabHref?.(tab.id) : undefined}
               role="tab"
               aria-selected={active}
               disabled={tab.disabled}
-              onClick={() => {
-                if (tab.disabled) return;
+              onClick={(event) => {
+                if (
+                  tab.disabled ||
+                  (Element === 'a' &&
+                    (event.button !== 0 ||
+                      event.metaKey ||
+                      event.ctrlKey ||
+                      event.shiftKey ||
+                      event.altKey))
+                ) {
+                  return;
+                }
+                event.preventDefault();
                 setMenuOpen(false);
                 onTabChange(tab.id);
               }}
@@ -163,7 +178,7 @@ export const SectionTabs: FC<SectionTabsProps> = ({
               {Icon && <Icon className="h-4 w-4" />}
               <span>{tab.label}</span>
               {tab.badge !== undefined && <Badge badge={tab.badge} active={active} />}
-            </button>
+            </Element>
           );
         })}
 
@@ -192,14 +207,27 @@ export const SectionTabs: FC<SectionTabsProps> = ({
           {overflow.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
+            const Element = getTabHref && !tab.disabled ? 'a' : 'button';
             return (
-              <button
+              <Element
                 key={tab.id}
-                type="button"
+                type={Element === 'button' ? 'button' : undefined}
+                href={Element === 'a' ? getTabHref?.(tab.id) : undefined}
                 role="menuitem"
                 disabled={tab.disabled}
-                onClick={() => {
-                  if (tab.disabled) return;
+                onClick={(event) => {
+                  if (
+                    tab.disabled ||
+                    (Element === 'a' &&
+                      (event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey))
+                  ) {
+                    return;
+                  }
+                  event.preventDefault();
                   onTabChange(tab.id);
                   setMenuOpen(false);
                 }}
@@ -213,7 +241,7 @@ export const SectionTabs: FC<SectionTabsProps> = ({
                 {Icon && <Icon className="h-4 w-4 flex-shrink-0" />}
                 <span className="flex-1">{tab.label}</span>
                 {tab.badge !== undefined && <Badge badge={tab.badge} active={active} />}
-              </button>
+              </Element>
             );
           })}
         </div>

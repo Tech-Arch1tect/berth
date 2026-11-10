@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from 'react';
-import { useParams } from '@tanstack/react-router';
+import { getRouteApi, useLocation, useParams, useRouter } from '@tanstack/react-router';
+import type { StackSection } from '../../../routes/_app/servers.$serverid.stacks_.$stackname';
 import { useStackDetailsPage } from '../hooks/useStackDetailsPage';
 import { AdvancedOperationsModal } from '../../operations/components/AdvancedOperationsModal';
 import { EmptyState } from '../../../shared/components/EmptyState';
@@ -39,7 +40,9 @@ import {
   ArchiveBoxIcon,
 } from '@heroicons/react/24/outline';
 
-const TAB_FOR_SELECTION: Record<SidebarSelection['type'], string> = {
+const route = getRouteApi('/_app/servers/$serverid/stacks_/$stackname');
+
+const TAB_FOR_SELECTION: Record<SidebarSelection['type'], StackSection> = {
   overview: 'overview',
   services: 'services',
   service: 'services',
@@ -65,7 +68,39 @@ export default function StackDetails() {
   const server = serverResponse?.data?.server;
   useDocumentTitle(server ? `${server.name} - ${stackname}` : stackname || 'Stack');
   const stack = useStackDetailsPage({ serverid, stackname });
-  const [selection, setSelection] = useState<SidebarSelection | null>({ type: 'overview' });
+  const { tab = 'overview' } = route.useSearch();
+  const navigate = route.useNavigate();
+  const router = useRouter();
+  const href = useLocation({ select: (location) => location.href });
+  const [drillIn, setDrillIn] = useState<{
+    href: string;
+    selection: SidebarSelection;
+  } | null>(null);
+  const selection: SidebarSelection = drillIn?.href === href ? drillIn.selection : { type: tab };
+  const getTabHref = useCallback(
+    (id: string) =>
+      router.buildLocation({
+        to: '/servers/$serverid/stacks/$stackname',
+        params: { serverid: String(serverid), stackname },
+        search: { tab: id === 'overview' ? undefined : (id as StackSection) },
+      }).href,
+    [router, serverid, stackname]
+  );
+  const setSelection = useCallback(
+    (next: SidebarSelection | null) => {
+      const nextTab = TAB_FOR_SELECTION[next?.type ?? 'overview'];
+      setDrillIn(
+        next ? { href: nextTab === tab ? href : getTabHref(nextTab), selection: next } : null
+      );
+      if (nextTab !== tab) {
+        void navigate({
+          search: { tab: nextTab === 'overview' ? undefined : nextTab },
+          resetScroll: false,
+        });
+      }
+    },
+    [tab, href, getTabHref, navigate]
+  );
   const [lastUpdated, setLastUpdated] = useState<Date | null>(new Date());
   const [composeEditorOpen, setComposeEditorOpen] = useState(false);
 
@@ -90,15 +125,14 @@ export default function StackDetails() {
     setLastUpdated(new Date());
   }, [stack]);
 
+  const setDataTab = stack.setActiveTab;
   useEffect(() => {
-    if (selection?.type === 'stats') {
-      stack.setActiveTab('stats');
+    if (tab === 'stats') {
+      setDataTab('stats');
     } else {
-      stack.setActiveTab('services');
+      setDataTab('services');
     }
-  }, [selection, stack.setActiveTab]);
-
-  const activeTab = TAB_FOR_SELECTION[selection?.type ?? 'overview'];
+  }, [tab, setDataTab]);
 
   const sectionTabs: Tab[] = [
     { id: 'overview', label: 'Overview', icon: ViewColumnsIcon },
@@ -117,9 +151,10 @@ export default function StackDetails() {
     { id: 'resources', label: 'Resources', icon: CircleStackIcon },
   ];
 
-  const handleTabChange = useCallback((id: string) => {
-    setSelection({ type: id } as SidebarSelection);
-  }, []);
+  const handleTabChange = useCallback(
+    (id: string) => setSelection({ type: id } as SidebarSelection),
+    [setSelection]
+  );
 
   if (serverLoading || !server) {
     return <LoadingSpinner size="lg" text="Loading server..." fullScreen />;
@@ -175,8 +210,9 @@ export default function StackDetails() {
 
               <SectionTabs
                 tabs={sectionTabs}
-                activeTab={activeTab}
+                activeTab={tab}
                 onTabChange={handleTabChange}
+                getTabHref={getTabHref}
                 aria-label="Stack sections"
               />
 
