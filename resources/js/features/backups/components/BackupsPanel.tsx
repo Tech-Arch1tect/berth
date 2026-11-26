@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArchiveBoxIcon, ArrowPathIcon, WrenchIcon } from '@heroicons/react/24/outline';
 import {
   useDeleteApiV1ServersServeridStacksStacknameBackupsBackupid,
@@ -64,14 +64,14 @@ export function BackupsPanel({
   });
   const listing = backupsQuery.data?.data;
   const runs = useMemo(() => listing?.runs ?? [], [listing]);
-  const [headline, setHeadline] = useState<{
-    newest: RunSummary;
-    repoSize: number | null;
-  } | null>(null);
-  useEffect(() => {
-    if (page !== 1 || backupsQuery.isLoading) return;
-    setHeadline(runs.length > 0 ? { newest: runs[0], repoSize: latestRepoSizeBytes(runs) } : null);
-  }, [page, runs, backupsQuery.isLoading]);
+  const [headlineRuns, setHeadlineRuns] = useState<RunSummary[] | null>(null);
+  if (page === 1 && !backupsQuery.isLoading && headlineRuns !== runs) {
+    setHeadlineRuns(runs);
+  }
+  const headline =
+    headlineRuns && headlineRuns.length > 0
+      ? { newest: headlineRuns[0], repoSize: latestRepoSizeBytes(headlineRuns) }
+      : null;
 
   const detailQuery = useGetApiV1ServersServeridStacksStacknameBackupsBackupid(
     serverid,
