@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"mime/multipart"
 	"net/http"
 	"net/url"
@@ -271,12 +270,7 @@ func (s *Service) GetDirectoryStats(ctx context.Context, p authz.Principal, serv
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(resp.Body)
-		var errResp agentErrorBody
-		if json.Unmarshal(body, &errResp) == nil {
-			return nil, fmt.Errorf("agent error: %s", errResp.Error)
-		}
-		return nil, fmt.Errorf("unexpected status code: %d", resp.StatusCode)
+		return nil, s.handleAgentError(resp)
 	}
 
 	var stats DirectoryStats
@@ -692,7 +686,13 @@ func (s *Service) handleAgentError(resp *http.Response) error {
 
 	var errorResp agentErrorBody
 	if err := json.NewDecoder(resp.Body).Decode(&errorResp); err == nil {
+		if resp.StatusCode == http.StatusBadRequest {
+			return fmt.Errorf("%w: %s", ErrFileRequestRejected, errorResp.Error)
+		}
 		return fmt.Errorf("agent error: %s", errorResp.Error)
+	}
+	if resp.StatusCode == http.StatusBadRequest {
+		return ErrFileRequestRejected
 	}
 
 	return fmt.Errorf("agent returned status %d", resp.StatusCode)

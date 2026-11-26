@@ -8,6 +8,7 @@ var (
 	ErrFileCopyPathsRequired   = errors.New("sourcePath and targetPath are required")
 	ErrFileChmodModeRequired   = errors.New("mode is required")
 	ErrFileChownIDRequired     = errors.New("owner_id or group_id is required")
+	ErrFileRequestRejected     = errors.New("agent rejected the file request")
 )
 
 type WriteFileRequest struct {

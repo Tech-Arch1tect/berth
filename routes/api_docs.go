@@ -1026,6 +1026,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		PathParam("stackname", "Stack name").Required().
 		QueryParam("filePath", "Directory path").Optional().
 		Response(http.StatusOK, response.Response[files.DirectoryStats]{}, "Directory statistics").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").

@@ -1,6 +1,8 @@
 package files
 
 import (
+	"errors"
+
 	"berth/internal/domain/authz"
 	"berth/internal/domain/security"
 	"berth/internal/pkg/echoparams"
@@ -28,6 +30,14 @@ func NewAPIHandler(service *Service, auditSvc fileAuditLogger) *APIHandler {
 	}
 }
 
+func serviceErrorResponse(c echo.Context, err error) error {
+	message := err.Error()
+	if errors.Is(err, ErrFileRequestRejected) {
+		return response.BadRequest(c, message)
+	}
+	return response.Internal(c, message)
+}
+
 func (h *APIHandler) ListDirectory(c echo.Context) error {
 	p, err := authz.RequirePrincipal(c)
 	if err != nil {
@@ -43,7 +53,7 @@ func (h *APIHandler) ListDirectory(c echo.Context) error {
 
 	result, err := h.service.ListDirectory(c.Request().Context(), p, serverID, stackname, filePath)
 	if err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	return response.OK(c, *result)
@@ -67,7 +77,7 @@ func (h *APIHandler) ReadFile(c echo.Context) error {
 
 	result, err := h.service.ReadFile(c.Request().Context(), p, serverID, stackname, filePath)
 	if err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	return response.OK(c, *result)
@@ -90,7 +100,7 @@ func (h *APIHandler) WriteFile(c echo.Context) error {
 	}
 
 	if err := h.service.WriteFile(c.Request().Context(), p, serverID, stackname, req); err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	_ = h.auditSvc.LogFileEvent(
@@ -124,7 +134,7 @@ func (h *APIHandler) CreateDirectory(c echo.Context) error {
 	}
 
 	if err := h.service.CreateDirectory(c.Request().Context(), p, serverID, stackname, req); err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	return response.OK(c, FileMessageData{Message: "success"})
@@ -147,7 +157,7 @@ func (h *APIHandler) Delete(c echo.Context) error {
 	}
 
 	if err := h.service.Delete(c.Request().Context(), p, serverID, stackname, req); err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	_ = h.auditSvc.LogFileEvent(
@@ -181,7 +191,7 @@ func (h *APIHandler) Rename(c echo.Context) error {
 	}
 
 	if err := h.service.Rename(c.Request().Context(), p, serverID, stackname, req); err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	_ = h.auditSvc.LogFileEvent(
@@ -217,7 +227,7 @@ func (h *APIHandler) Copy(c echo.Context) error {
 	}
 
 	if err := h.service.Copy(c.Request().Context(), p, serverID, stackname, req); err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	return response.OK(c, FileMessageData{Message: "success"})
@@ -242,7 +252,7 @@ func (h *APIHandler) UploadFile(c echo.Context) error {
 	}
 
 	if err := h.service.UploadFile(c.Request().Context(), p, serverID, stackname, filePath, file); err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	_ = h.auditSvc.LogFileEvent(
@@ -282,7 +292,7 @@ func (h *APIHandler) DownloadFile(c echo.Context) error {
 
 	result, err := h.service.DownloadFile(c.Request().Context(), p, serverID, stackname, filePath, filename)
 	if err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 	defer result.Body.Close()
 
@@ -324,7 +334,7 @@ func (h *APIHandler) Chmod(c echo.Context) error {
 	}
 
 	if err := h.service.Chmod(c.Request().Context(), p, serverID, stackname, req); err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	return response.OK(c, FileMessageData{Message: "success"})
@@ -347,7 +357,7 @@ func (h *APIHandler) Chown(c echo.Context) error {
 	}
 
 	if err := h.service.Chown(c.Request().Context(), p, serverID, stackname, req); err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	return response.OK(c, FileMessageData{Message: "success"})
@@ -371,7 +381,7 @@ func (h *APIHandler) GetDirectoryStats(c echo.Context) error {
 
 	stats, err := h.service.GetDirectoryStats(c.Request().Context(), p, serverID, stackname, filePath)
 	if err != nil {
-		return response.Internal(c, err.Error())
+		return serviceErrorResponse(c, err)
 	}
 
 	return response.OK(c, *stats)
