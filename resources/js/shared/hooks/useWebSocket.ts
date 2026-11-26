@@ -22,8 +22,8 @@ export const useWebSocket = ({
   reconnectInterval = 3000,
 }: UseWebSocketOptions) => {
   const [isConnected, setIsConnected] = useState(false);
-  const [connectionStatus, setConnectionStatus] =
-    useState<WebSocketConnectionStatus>('disconnected');
+  const [connectionStatus, setConnectionStatus] = useState<WebSocketConnectionStatus>('connecting');
+  const [statusFor, setStatusFor] = useState({ path, autoReconnect, reconnectInterval });
   const ws = useRef<WebSocket | null>(null);
   const reconnectTimeoutRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
@@ -38,12 +38,19 @@ export const useWebSocket = ({
   onDisconnectRef.current = onDisconnect;
   /* eslint-enable react-hooks/refs */
 
-  const connect = useCallback(() => {
+  if (
+    statusFor.path !== path ||
+    statusFor.autoReconnect !== autoReconnect ||
+    statusFor.reconnectInterval !== reconnectInterval
+  ) {
+    setStatusFor({ path, autoReconnect, reconnectInterval });
+    setConnectionStatus('connecting');
+  }
+
+  const openSocket = useCallback(() => {
     if (ws.current?.readyState === WebSocket.OPEN) {
       return;
     }
-
-    setConnectionStatus('connecting');
 
     try {
       ws.current = openAuthenticatedWebSocket(path, {
@@ -78,9 +85,19 @@ export const useWebSocket = ({
       });
     } catch (error) {
       console.error('Failed to create WebSocket connection:', error);
-      setConnectionStatus('error');
+      queueMicrotask(() => {
+        if (mountedRef.current) setConnectionStatus('error');
+      });
     }
   }, [path, autoReconnect, reconnectInterval]);
+
+  const connect = useCallback(() => {
+    if (ws.current?.readyState === WebSocket.OPEN) {
+      return;
+    }
+    setConnectionStatus('connecting');
+    openSocket();
+  }, [openSocket]);
 
   // Update connectRef synchronously so reconnection timeout can call the latest connect function
   // eslint-disable-next-line react-hooks/refs
@@ -109,13 +126,13 @@ export const useWebSocket = ({
 
   useEffect(() => {
     mountedRef.current = true;
-    connect();
+    openSocket();
 
     return () => {
       mountedRef.current = false;
       disconnect();
     };
-  }, [connect, disconnect]);
+  }, [openSocket, disconnect]);
 
   return {
     isConnected,

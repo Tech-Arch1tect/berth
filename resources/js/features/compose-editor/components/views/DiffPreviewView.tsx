@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import ReactDiffViewer from 'react-diff-viewer-continued';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
@@ -21,42 +22,20 @@ export const DiffPreviewView: React.FC<DiffPreviewViewProps> = ({
   hasChanges,
 }) => {
   const isDesktop = useIsDesktop();
-  const [originalYaml, setOriginalYaml] = useState<string>('');
-  const [modifiedYaml, setModifiedYaml] = useState<string>('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [splitView, setSplitView] = useState(isDesktop);
-
-  const fetchPreview = useCallback(async () => {
-    if (!hasChanges) {
-      setOriginalYaml('');
-      setModifiedYaml('');
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await StackService.updateCompose(serverId, stackName, {
-        changes,
-        preview: true,
-      });
-
-      if (response.original_yaml && response.modified_yaml) {
-        setOriginalYaml(response.original_yaml);
-        setModifiedYaml(response.modified_yaml);
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate preview');
-    } finally {
-      setLoading(false);
-    }
-  }, [hasChanges, serverId, stackName, changes]);
-
-  useEffect(() => {
-    fetchPreview();
-  }, [fetchPreview]);
+  const preview = useQuery({
+    queryKey: ['compose-preview', serverId, stackName, changes],
+    queryFn: () => StackService.updateCompose(serverId, stackName, { changes, preview: true }),
+    enabled: hasChanges,
+  });
+  const loading = preview.isFetching;
+  const error = preview.error
+    ? preview.error instanceof Error
+      ? preview.error.message
+      : 'Failed to generate preview'
+    : null;
+  const originalYaml = preview.data?.original_yaml ?? '';
+  const modifiedYaml = preview.data?.modified_yaml ?? '';
 
   if (!hasChanges) {
     return (
@@ -82,7 +61,7 @@ export const DiffPreviewView: React.FC<DiffPreviewViewProps> = ({
       <div className={cn('p-4 rounded-lg', theme.intent.danger.surface)}>
         <p className={theme.intent.danger.textStrong}>{error}</p>
         <button
-          onClick={fetchPreview}
+          onClick={() => preview.refetch()}
           className={cn('mt-2 text-sm underline', theme.intent.danger.textMuted)}
         >
           Retry
@@ -101,7 +80,7 @@ export const DiffPreviewView: React.FC<DiffPreviewViewProps> = ({
           >
             {splitView ? 'Side by Side' : 'Unified'}
           </button>
-          <button onClick={fetchPreview} className={cn(theme.forms.compact.addButton)}>
+          <button onClick={() => preview.refetch()} className={cn(theme.forms.compact.addButton)}>
             <ArrowPathIcon className="w-3 h-3" />
             Refresh
           </button>

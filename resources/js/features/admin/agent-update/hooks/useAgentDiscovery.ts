@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ServerWithAgentStack } from '../types';
 import { AgentUpdateService } from '../services/agentUpdateService';
 
@@ -14,94 +15,90 @@ interface UseAgentDiscoveryReturn {
   agentServers: ServerWithAgentStack[];
 }
 
-export function useAgentDiscovery({
-  autoDiscover = true,
-}: UseAgentDiscoveryOptions = {}): UseAgentDiscoveryReturn {
-  const [servers, setServers] = useState<ServerWithAgentStack[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+async function discoverServers(): Promise<ServerWithAgentStack[]> {
+  const serversList = await AgentUpdateService.getServers();
+  const serversWithAgent: ServerWithAgentStack[] = [];
 
-  const discover = useCallback(async () => {
-    setLoading(true);
-    setError(null);
+  for (const server of serversList) {
+    if (!server.is_active) {
+      serversWithAgent.push({
+        serverId: server.id,
+        serverName: server.name,
+        serverHost: server.host,
+        hasAgentStack: false,
+      });
+      continue;
+    }
 
     try {
-      const serversList = await AgentUpdateService.getServers();
-      const serversWithAgent: ServerWithAgentStack[] = [];
+      const stacks = await AgentUpdateService.getServerStacks(server.id);
+      const agentStack = stacks.find((s) => s.name === 'berth-agent');
 
-      for (const server of serversList) {
-        if (!server.is_active) {
-          serversWithAgent.push({
-            serverId: server.id,
-            serverName: server.name,
-            serverHost: server.host,
-            hasAgentStack: false,
-          });
-          continue;
-        }
+      let currentImages: ServerWithAgentStack['currentImages'];
 
+      if (agentStack) {
         try {
-          const stacks = await AgentUpdateService.getServerStacks(server.id);
-          const agentStack = stacks.find((s) => s.name === 'berth-agent');
-
-          let currentImages: ServerWithAgentStack['currentImages'];
-
-          if (agentStack) {
-            try {
-              const details = await AgentUpdateService.getStackDetails(server.id, 'berth-agent');
-              const services = details.services || [];
-              const images: Record<string, string> = {};
-              for (const svc of services) {
-                if (svc.name && svc.image) {
-                  images[svc.name] = svc.image;
-                }
-              }
-              if (Object.keys(images).length > 0) {
-                currentImages = images as ServerWithAgentStack['currentImages'];
-              }
-            } catch {
-              console.log('Failed to get details, continuing without images');
+          const details = await AgentUpdateService.getStackDetails(server.id, 'berth-agent');
+          const services = details.services || [];
+          const images: Record<string, string> = {};
+          for (const svc of services) {
+            if (svc.name && svc.image) {
+              images[svc.name] = svc.image;
             }
           }
-
-          serversWithAgent.push({
-            serverId: server.id,
-            serverName: server.name,
-            serverHost: server.host,
-            hasAgentStack: !!agentStack,
-            currentImages,
-          });
+          if (Object.keys(images).length > 0) {
+            currentImages = images as ServerWithAgentStack['currentImages'];
+          }
         } catch {
-          serversWithAgent.push({
-            serverId: server.id,
-            serverName: server.name,
-            serverHost: server.host,
-            hasAgentStack: false,
-          });
+          console.log('Failed to get details, continuing without images');
         }
       }
 
-      setServers(serversWithAgent);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to discover servers');
-    } finally {
-      setLoading(false);
+      serversWithAgent.push({
+        serverId: server.id,
+        serverName: server.name,
+        serverHost: server.host,
+        hasAgentStack: !!agentStack,
+        currentImages,
+      });
+    } catch {
+      serversWithAgent.push({
+        serverId: server.id,
+        serverName: server.name,
+        serverHost: server.host,
+        hasAgentStack: false,
+      });
     }
-  }, []);
+  }
 
-  useEffect(() => {
-    if (autoDiscover) {
-      discover();
-    }
-  }, [autoDiscover, discover]);
+  return serversWithAgent;
+}
 
-  const agentServers = servers.filter((s) => s.hasAgentStack);
+export function useAgentDiscovery({
+  autoDiscover = true,
+}: UseAgentDiscoveryOptions = {}): UseAgentDiscoveryReturn {
+  const query = useQuery({
+    queryKey: ['agent-discovery'],
+    queryFn: discoverServers,
+    enabled: autoDiscover,
+  });
+  const { refetch } = query;
+
+  const discover = useCallback(async () => {
+    await refetch();
+  }, [refetch]);
+
+  const servers = query.data ?? [];
 
   return {
     servers,
-    loading,
-    error,
+    loading: query.isPending || query.isFetching,
+    error: query.error
+      ? query.error instanceof Error
+        ? query.error.message
+        : 'Failed to discover servers'
+      : null,
     discover,
-    agentServers,
+    agentServers: servers.filter((s) => s.hasAgentStack),
   };
 }
