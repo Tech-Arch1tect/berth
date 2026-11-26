@@ -33,7 +33,6 @@ export const Terminal: React.FC<TerminalProps> = ({
   const sendInputRef = useRef<(input: string | Uint8Array) => boolean>(() => false);
   const resizeTerminalRef = useRef<(cols: number, rows: number) => boolean>(() => false);
   const closeTerminalRef = useRef<() => void>(() => {});
-  const [isInitialised, setIsInitialised] = useState(false);
   const [ctrlArmed, setCtrlArmed] = useState(false);
   const ctrlArmedRef = useRef(false);
   const errorShownRef = useRef(false);
@@ -118,7 +117,7 @@ export const Terminal: React.FC<TerminalProps> = ({
   /* eslint-enable react-hooks/refs */
 
   useEffect(() => {
-    if (!terminalRef.current || isInitialised) return;
+    if (!terminalRef.current) return;
 
     const containerElement = terminalRef.current;
     if (!containerElement.offsetParent) {
@@ -152,6 +151,8 @@ export const Terminal: React.FC<TerminalProps> = ({
     terminal.loadAddon(fitAddon);
     terminal.loadAddon(webLinksAddon);
 
+    let resizeObserver: ResizeObserver | null = null;
+
     try {
       terminal.open(containerElement);
 
@@ -181,18 +182,21 @@ export const Terminal: React.FC<TerminalProps> = ({
         }
       }, 100);
 
-      setIsInitialised(true);
+      resizeObserver = new ResizeObserver(() => {
+        setTimeout(handleResize, 50);
+      });
+      resizeObserver.observe(containerElement);
     } catch {
       terminal.dispose();
     }
 
     return () => {
+      resizeObserver?.disconnect();
       if (xtermRef.current) {
         xtermRef.current.dispose();
         xtermRef.current = null;
       }
       fitAddonRef.current = null;
-      setIsInitialised(false);
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -224,20 +228,6 @@ export const Terminal: React.FC<TerminalProps> = ({
     window.addEventListener('resize', handleWindowResize);
     return () => window.removeEventListener('resize', handleWindowResize);
   }, [handleResize]);
-
-  useEffect(() => {
-    if (!terminalRef.current || !isInitialised) return;
-
-    const resizeObserver = new ResizeObserver(() => {
-      setTimeout(handleResize, 50);
-    });
-
-    resizeObserver.observe(terminalRef.current);
-
-    return () => {
-      resizeObserver.disconnect();
-    };
-  }, [isInitialised, handleResize]);
 
   useEffect(() => {
     return () => {
