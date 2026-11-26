@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Modal } from '../../../shared/components/Modal';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
@@ -12,22 +12,13 @@ interface CreateStackModalProps {
 const STACK_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const MAX_STACK_NAME_LENGTH = 64;
 
-export const CreateStackModal: React.FC<CreateStackModalProps> = ({
-  isOpen,
-  onClose,
-  onConfirm,
-}) => {
+export const CreateStackModal: React.FC<CreateStackModalProps> = (props) =>
+  props.isOpen ? <CreateStackForm {...props} /> : null;
+
+const CreateStackForm: React.FC<CreateStackModalProps> = ({ isOpen, onClose, onConfirm }) => {
   const [name, setName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (isOpen) {
-      setName('');
-      setError(null);
-      setLoading(false);
-    }
-  }, [isOpen]);
 
   const validateName = (value: string): string | null => {
     if (!value) {

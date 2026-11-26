@@ -33,37 +33,43 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const openedWith = { isOpen, targetDirectory, getDirectoryStats };
+  const [defaultsSetFor, setDefaultsSetFor] = useState<typeof openedWith | null>(null);
+
+  if (
+    defaultsSetFor === null ||
+    defaultsSetFor.isOpen !== isOpen ||
+    defaultsSetFor.targetDirectory !== targetDirectory ||
+    defaultsSetFor.getDirectoryStats !== getDirectoryStats
+  ) {
+    setDefaultsSetFor(openedWith);
+    if (isOpen) {
+      setShowAdvanced(false);
+      if (!getDirectoryStats) {
+        setMode('644');
+        setOwnerId('');
+        setGroupId('');
+      }
+    }
+  }
+
   useEffect(() => {
-    const loadSmartDefaults = async () => {
-      if (!isOpen) return;
-
-      try {
-        if (getDirectoryStats) {
-          const stats = await getDirectoryStats(targetDirectory || '.');
-
-          const defaultMode =
-            stats.most_common_mode === '755' ? '644' : stats.most_common_mode || '644';
-
-          setMode(defaultMode);
-          setOwnerId(stats.most_common_owner?.toString() || '');
-          setGroupId(stats.most_common_group?.toString() || '');
-        } else {
-          setMode('644');
-          setOwnerId('');
-          setGroupId('');
-        }
-      } catch (error) {
+    if (!isOpen || !getDirectoryStats) {
+      return;
+    }
+    getDirectoryStats(targetDirectory || '.').then(
+      (stats) => {
+        setMode(stats.most_common_mode === '755' ? '644' : stats.most_common_mode || '644');
+        setOwnerId(stats.most_common_owner?.toString() || '');
+        setGroupId(stats.most_common_group?.toString() || '');
+      },
+      (error) => {
         console.warn('Failed to load directory stats, using basic defaults:', error);
         setMode('644');
         setOwnerId('');
         setGroupId('');
       }
-    };
-
-    if (isOpen) {
-      setShowAdvanced(false);
-      loadSmartDefaults();
-    }
+    );
   }, [isOpen, targetDirectory, getDirectoryStats]);
 
   const handleFileSelect = useCallback((files: FileList | null) => {

@@ -42,88 +42,71 @@ export const FileOperationModal: React.FC<FileOperationModalProps> = ({
   const [groupId, setGroupId] = useState('');
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  useEffect(() => {
-    const loadSmartDefaults = async () => {
-      if (!isOpen || !operation || (operation !== 'mkdir' && operation !== 'create')) {
-        return;
+  const openedWith = { isOpen, operation, selectedFile, targetDirectory, getDirectoryStats };
+  const [fieldsSetFor, setFieldsSetFor] = useState<typeof openedWith | null>(null);
+
+  if (
+    fieldsSetFor === null ||
+    fieldsSetFor.isOpen !== isOpen ||
+    fieldsSetFor.operation !== operation ||
+    fieldsSetFor.selectedFile !== selectedFile ||
+    fieldsSetFor.targetDirectory !== targetDirectory ||
+    fieldsSetFor.getDirectoryStats !== getDirectoryStats
+  ) {
+    setFieldsSetFor(openedWith);
+    if (isOpen && operation) {
+      const createsEntry = operation === 'mkdir' || operation === 'create';
+      setInputValue(
+        operation === 'rename'
+          ? selectedFile?.name || ''
+          : operation === 'copy'
+            ? selectedFile?.path || ''
+            : ''
+      );
+      setTargetValue('');
+      setShowAdvanced(false);
+      if (!createsEntry) {
+        setMode('');
+        setOwnerId('');
+        setGroupId('');
+      } else if (!getDirectoryStats) {
+        setMode(operation === 'mkdir' ? '755' : '644');
+        setOwnerId('');
+        setGroupId('');
       }
+    }
+  }
 
-      try {
-        if (getDirectoryStats) {
-          const stats = await getDirectoryStats(targetDirectory || '.');
-
-          let defaultMode: string;
-          if (operation === 'mkdir') {
-            // Ensure directories have execute bits (644 -> 755)
-            const baseMode = stats.most_common_mode || '755';
-            defaultMode = baseMode
-              .split('')
-              .map((digit: string) => {
-                const d = parseInt(digit, 10);
-                if (isNaN(d)) return digit;
-                return (d & 4 ? d | 1 : d).toString();
-              })
-              .join('');
-          } else {
-            defaultMode =
-              stats.most_common_mode === '755' ? '644' : stats.most_common_mode || '644';
-          }
-
-          setMode(defaultMode);
-          setOwnerId(stats.most_common_owner?.toString() || '');
-          setGroupId(stats.most_common_group?.toString() || '');
-        } else {
-          setMode(operation === 'mkdir' ? '755' : '644');
-          setOwnerId('');
-          setGroupId('');
-        }
-      } catch (error) {
+  useEffect(() => {
+    if (!isOpen || (operation !== 'mkdir' && operation !== 'create') || !getDirectoryStats) {
+      return;
+    }
+    getDirectoryStats(targetDirectory || '.').then(
+      (stats) => {
+        const baseMode = stats.most_common_mode;
+        setMode(
+          operation === 'mkdir'
+            ? (baseMode || '755')
+                .split('')
+                .map((digit) => {
+                  const value = parseInt(digit, 10);
+                  return isNaN(value) ? digit : (value & 4 ? value | 1 : value).toString();
+                })
+                .join('')
+            : baseMode === '755'
+              ? '644'
+              : baseMode || '644'
+        );
+        setOwnerId(stats.most_common_owner?.toString() || '');
+        setGroupId(stats.most_common_group?.toString() || '');
+      },
+      (error) => {
         console.warn('Failed to load directory stats, using basic defaults:', error);
         setMode(operation === 'mkdir' ? '755' : '644');
         setOwnerId('');
         setGroupId('');
       }
-    };
-
-    if (isOpen && operation) {
-      switch (operation) {
-        case 'mkdir':
-          setInputValue('');
-          setTargetValue('');
-          setShowAdvanced(false);
-          loadSmartDefaults();
-          break;
-        case 'create':
-          setInputValue('');
-          setTargetValue('');
-          setShowAdvanced(false);
-          loadSmartDefaults();
-          break;
-        case 'rename':
-          setInputValue(selectedFile?.name || '');
-          setTargetValue('');
-          setMode('');
-          setOwnerId('');
-          setGroupId('');
-          setShowAdvanced(false);
-          break;
-        case 'copy':
-          setInputValue(selectedFile?.path || '');
-          setTargetValue('');
-          setMode('');
-          setOwnerId('');
-          setGroupId('');
-          setShowAdvanced(false);
-          break;
-        default:
-          setInputValue('');
-          setTargetValue('');
-          setMode('');
-          setOwnerId('');
-          setGroupId('');
-          setShowAdvanced(false);
-      }
-    }
+    );
   }, [isOpen, operation, selectedFile, targetDirectory, getDirectoryStats]);
 
   const handleConfirm = async () => {

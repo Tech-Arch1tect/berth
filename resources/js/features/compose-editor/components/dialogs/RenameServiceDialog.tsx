@@ -14,7 +14,10 @@ interface RenameServiceDialogProps {
   services: Record<string, ComposeServiceConfig>;
 }
 
-export const RenameServiceDialog: React.FC<RenameServiceDialogProps> = ({
+export const RenameServiceDialog: React.FC<RenameServiceDialogProps> = (props) =>
+  props.isOpen ? <RenameServiceForm key={props.serviceName} {...props} /> : null;
+
+const RenameServiceForm: React.FC<RenameServiceDialogProps> = ({
   isOpen,
   onClose,
   onRename,
@@ -82,21 +85,8 @@ export const RenameServiceDialog: React.FC<RenameServiceDialogProps> = ({
     }
   };
 
-  const handleClose = () => {
-    setNewName(serviceName);
-    setError(null);
-    onClose();
-  };
-
-  React.useEffect(() => {
-    if (isOpen) {
-      setNewName(serviceName);
-      setError(null);
-    }
-  }, [isOpen, serviceName]);
-
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Rename Service" size="sm">
+    <Modal isOpen={isOpen} onClose={onClose} title="Rename Service" size="sm">
       <div className="space-y-4">
         <div className="flex items-center justify-center gap-3 py-2">
           <span
@@ -201,7 +191,7 @@ export const RenameServiceDialog: React.FC<RenameServiceDialogProps> = ({
             )}
           </button>
           <button
-            onClick={handleClose}
+            onClick={onClose}
             disabled={isSubmitting}
             className={cn(
               theme.buttons.secondary,

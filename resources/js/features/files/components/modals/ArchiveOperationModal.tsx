@@ -16,6 +16,11 @@ interface ArchiveOperationModalProps {
 
 const DEFAULT_ARCHIVE_NAMES = ['archive.zip', 'archive.tar', 'archive.tar.gz', ''];
 
+function defaultExtractDestination(archive: FileEntry): string {
+  const archiveDirectory = archive.path.substring(0, archive.path.lastIndexOf('/'));
+  return archiveDirectory ? `${archiveDirectory}/extracted/` : 'extracted/';
+}
+
 export const ArchiveOperationModal: React.FC<ArchiveOperationModalProps> = ({
   isOpen,
   onClose,
@@ -28,17 +33,25 @@ export const ArchiveOperationModal: React.FC<ArchiveOperationModalProps> = ({
   const [outputPath, setOutputPath] = useState('archive.tar.gz');
   const [includePaths, setIncludePaths] = useState('');
   const [excludePatterns, setExcludePatterns] = useState('');
-  const [destinationPath, setDestinationPath] = useState('extracted/');
+  const [destinationPath, setDestinationPath] = useState(() =>
+    isOpen && operation === 'extract' && selectedFile
+      ? defaultExtractDestination(selectedFile)
+      : 'extracted/'
+  );
   const [overwrite, setOverwrite] = useState(false);
   const [createDirs, setCreateDirs] = useState(true);
+  const [destinationSource, setDestinationSource] = useState({ isOpen, operation, selectedFile });
 
-  React.useEffect(() => {
+  if (
+    destinationSource.isOpen !== isOpen ||
+    destinationSource.operation !== operation ||
+    destinationSource.selectedFile !== selectedFile
+  ) {
+    setDestinationSource({ isOpen, operation, selectedFile });
     if (isOpen && operation === 'extract' && selectedFile) {
-      const archiveDirectory = selectedFile.path.substring(0, selectedFile.path.lastIndexOf('/'));
-      const defaultDestination = archiveDirectory ? `${archiveDirectory}/extracted/` : 'extracted/';
-      setDestinationPath(defaultDestination);
+      setDestinationPath(defaultExtractDestination(selectedFile));
     }
-  }, [isOpen, operation, selectedFile]);
+  }
 
   const handleFormatChange = (newFormat: ArchiveFormat) => {
     setFormat(newFormat);

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { Run } from '../../../api/generated/models';
 import { Modal } from '../../../shared/components/Modal';
 import { cn } from '../../../shared/utils/cn';
@@ -15,7 +15,11 @@ interface RestoreBackupModalProps {
   onConfirm: (componentIds: string[], keepExtraFiles: boolean, sparse: boolean) => void;
 }
 
-export function RestoreBackupModal({
+export function RestoreBackupModal(props: RestoreBackupModalProps) {
+  return props.isOpen ? <RestoreBackupForm key={props.run.id} {...props} /> : null;
+}
+
+function RestoreBackupForm({
   isOpen,
   run,
   stackname,
@@ -24,18 +28,11 @@ export function RestoreBackupModal({
   onConfirm,
 }: RestoreBackupModalProps) {
   const restorable = restorableComponents(run);
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState(
+    () => new Set(restorable.map((component) => component.id))
+  );
   const [keepExtraFiles, setKeepExtraFiles] = useState(false);
   const [sparse, setSparse] = useState(true);
-
-  useEffect(() => {
-    if (isOpen) {
-      setSelected(new Set(restorable.map((component) => component.id)));
-      setKeepExtraFiles(false);
-      setSparse(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, run.id]);
 
   const toggle = (id: string) => {
     setSelected((current) => {
