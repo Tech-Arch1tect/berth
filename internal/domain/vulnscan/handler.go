@@ -61,6 +61,8 @@ func (h *Handler) StartScan(c echo.Context) error {
 			return response.Conflict(c, scopeConflict.Error())
 		case errors.Is(err, ErrScanPermissionDenied):
 			return response.Forbidden(c, err.Error())
+		case errors.Is(err, ErrScanRequestRejected):
+			return response.BadRequest(c, err.Error())
 		case errors.Is(err, ErrAgentDispatchFailed):
 			h.logger.Error("failed to dispatch scan to agent",
 				zap.Error(err),

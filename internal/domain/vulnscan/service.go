@@ -35,6 +35,7 @@ type vulnscanAuthorizer interface {
 var (
 	ErrScanPermissionDenied          = errors.New("permission denied: stacks.manage required")
 	ErrAgentDispatchFailed           = errors.New("failed to dispatch scan to agent")
+	ErrScanRequestRejected           = errors.New("agent rejected the scan request")
 	ErrCompareRequiresCompletedScans = errors.New("both scans must be completed before they can be compared")
 )
 
@@ -249,6 +250,13 @@ func (s *Service) StartScan(ctx context.Context, p authz.Principal, serverID uin
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusCreated {
 		body, _ := io.ReadAll(resp.Body)
+		var agentError struct {
+			Error string `json:"error"`
+		}
+		if resp.StatusCode == http.StatusBadRequest && json.Unmarshal(body, &agentError) == nil && agentError.Error != "" {
+			s.markScanFailed(scan, agentError.Error)
+			return nil, fmt.Errorf("%w: %s", ErrScanRequestRejected, agentError.Error)
+		}
 		s.markScanFailed(scan, fmt.Sprintf("agent returned status %d: %s", resp.StatusCode, string(body)))
 		return nil, fmt.Errorf("%w: agent returned status %d", ErrAgentDispatchFailed, resp.StatusCode)
 	}

@@ -475,6 +475,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Body(vulnscan.StartScanRequest{}, "Optional list of services to scan").
 		Response(http.StatusOK, response.Response[vulnscan.StartScanData]{}, "Scan started").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request, or the agent rejected the scan with its reason").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
