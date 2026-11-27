@@ -20,10 +20,10 @@ const (
 type OperationLog struct {
 	db.BaseModel
 	UserID        uint            `json:"user_id" gorm:"not null;index"`
-	User          user.User       `json:"user" gorm:"foreignKey:UserID"`
+	User          user.User       `json:"-" gorm:"foreignKey:UserID"`
 	UserName      string          `json:"-" gorm:"size:255;index"`
 	ServerID      uint            `json:"server_id" gorm:"not null;index"`
-	Server        server.Server   `json:"server" gorm:"foreignKey:ServerID"`
+	Server        server.Server   `json:"-" gorm:"foreignKey:ServerID"`
 	StackName     string          `json:"stack_name" gorm:"not null;index"`
 	OperationID   string          `json:"operation_id" gorm:"not null;index"`
 	Command       string          `json:"command" gorm:"not null"`

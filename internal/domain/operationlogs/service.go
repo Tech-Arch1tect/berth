@@ -85,7 +85,6 @@ func (s *Service) ListOperationLogs(params ListOperationLogsParams, key *authz.K
 	offset := (params.Page - 1) * params.PageSize
 
 	query := s.db.Model(&OperationLog{}).
-		Preload("User").
 		Preload("Server").
 		Order("created_at DESC")
 
@@ -174,7 +173,7 @@ func (s *Service) ListOperationLogs(params ListOperationLogsParams, key *authz.K
 }
 
 func (s *Service) GetOperationLogDetails(logID uint, userID *uint, key *authz.KeyDescriptor) (*OperationLogDetailData, error) {
-	query := s.db.Preload("User").Preload("Server")
+	query := s.db.Preload("Server")
 
 	if userID != nil {
 		query = query.Where("user_id = ?", *userID)
@@ -228,7 +227,7 @@ func (s *Service) GetOperationLogDetails(logID uint, userID *uint, key *authz.Ke
 }
 
 func (s *Service) GetOperationLogDetailsByOperationID(operationID string, userID *uint, key *authz.KeyDescriptor) (*OperationLogDetailData, error) {
-	query := s.db.Preload("User").Preload("Server").Where("operation_id = ?", operationID)
+	query := s.db.Preload("Server").Where("operation_id = ?", operationID)
 
 	if userID != nil {
 		query = query.Where("user_id = ?", *userID)
@@ -351,7 +350,6 @@ func (s *Service) GetRunningOperations(userID uint, key *authz.KeyDescriptor) ([
 
 	var logs []OperationLog
 	err := applyOperationLogKeyScope(s.db.Model(&OperationLog{}).
-		Preload("User").
 		Preload("Server").
 		Where("user_id = ?", userID), key).
 		Where("end_time IS NULL").
