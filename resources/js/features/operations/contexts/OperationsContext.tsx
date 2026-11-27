@@ -226,8 +226,6 @@ export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
           created_at: now,
           updated_at: now,
           deleted_at: { Time: '', Valid: false },
-          server: {} as RunningOperation['server'],
-          user: {} as RunningOperation['user'],
         };
 
         const state: OperationState = {
