@@ -4,6 +4,7 @@ import { cn } from '../utils/cn';
 import { theme } from '../theme';
 import { useIsDesktop } from '../hooks/useMediaQuery';
 import { EmptyState } from './EmptyState';
+import { PageControls } from './PageControls';
 
 export interface RecordListColumn<T> {
   key: string;
@@ -141,44 +142,15 @@ export function RecordList<T>({
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="min-h-0 flex-1 overflow-auto">{body}</div>
 
-        {totalPages > 1 && (
-          <div
-            className={cn(
-              'flex flex-shrink-0 items-center justify-between border-t px-4 py-2',
-              'border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/50'
-            )}
-          >
-            <button
-              type="button"
-              onClick={() => onPageChange(page - 1)}
-              disabled={page <= 1}
-              className={cn(
-                'min-h-[44px] rounded-lg border px-4 text-sm font-medium transition-colors',
-                'border-zinc-300 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-700',
-                'disabled:cursor-not-allowed disabled:opacity-50',
-                theme.text.standard
-              )}
-            >
-              Previous
-            </button>
-            <span className={cn('text-sm tabular-nums', theme.text.muted)}>
-              Page {page} of {totalPages}
-            </span>
-            <button
-              type="button"
-              onClick={() => onPageChange(page + 1)}
-              disabled={page >= totalPages}
-              className={cn(
-                'min-h-[44px] rounded-lg border px-4 text-sm font-medium transition-colors',
-                'border-zinc-300 hover:bg-zinc-100 dark:border-zinc-600 dark:hover:bg-zinc-700',
-                'disabled:cursor-not-allowed disabled:opacity-50',
-                theme.text.standard
-              )}
-            >
-              Next
-            </button>
-          </div>
-        )}
+        <PageControls
+          page={page}
+          totalPages={totalPages}
+          onPageChange={onPageChange}
+          className={cn(
+            'flex-shrink-0 border-t px-4 py-2',
+            'border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/50'
+          )}
+        />
       </div>
 
       {detail !== null && isDesktop && (
