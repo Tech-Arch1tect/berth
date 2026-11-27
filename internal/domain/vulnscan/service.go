@@ -301,7 +301,7 @@ func (s *Service) markScanFailed(scan *ImageScan, errorMsg string) {
 
 func (s *Service) GetScan(ctx context.Context, p authz.Principal, scanID uint) (*ImageScan, error) {
 	var scan ImageScan
-	if err := s.db.Preload("Vulnerabilities").Preload("Scopes").Preload("ServiceImages").First(&scan, scanID).Error; err != nil {
+	if err := s.db.Preload("Vulnerabilities").Preload("Scopes").Preload("ServiceImages").Preload("FailedImages").First(&scan, scanID).Error; err != nil {
 		return nil, err
 	}
 
@@ -348,7 +348,7 @@ func (s *Service) GetScansForStack(ctx context.Context, p authz.Principal, serve
 	}
 
 	var scans []ImageScan
-	if err := s.db.Preload("ServiceImages").
+	if err := s.db.Preload("ServiceImages").Preload("FailedImages").
 		Where("server_id = ? AND stack_name = ?", serverID, stackName).
 		Order("created_at DESC").
 		Offset((page - 1) * pageSize).
@@ -367,7 +367,7 @@ func (s *Service) GetScansForStackWithSummaries(ctx context.Context, p authz.Pri
 
 	scanIDs := make([]uint, 0, len(scans))
 	for _, scan := range scans {
-		if scan.Status == ScanStatusCompleted {
+		if scan.HasResults() {
 			scanIDs = append(scanIDs, scan.ID)
 		}
 	}
@@ -556,6 +556,9 @@ func (s *Service) storeScanResults(tx *gorm.DB, scan *ImageScan, agentResp *Agen
 	if err := tx.Unscoped().Where("scan_id = ?", scan.ID).Delete(&ScanScope{}).Error; err != nil {
 		return fmt.Errorf("failed to clear previous scan scopes: %w", err)
 	}
+	if err := tx.Unscoped().Where("scan_id = ?", scan.ID).Delete(&ScanImageFailure{}).Error; err != nil {
+		return fmt.Errorf("failed to clear previous scan image failures: %w", err)
+	}
 	if err := tx.Unscoped().Where("scan_id = ?", scan.ID).Delete(&ImageVulnerability{}).Error; err != nil {
 		return fmt.Errorf("failed to clear previous scan vulnerabilities: %w", err)
 	}
@@ -579,9 +582,14 @@ func (s *Service) storeScanResults(tx *gorm.DB, scan *ImageScan, agentResp *Agen
 
 	var vulns []ImageVulnerability
 	var scopes []ScanScope
+	var failures []ScanImageFailure
 	seenImages := make(map[string]bool)
 
 	for _, result := range results {
+		if result.Status != ScanStatusCompleted {
+			failures = append(failures, ScanImageFailure{ScanID: scan.ID, ImageName: result.ImageName, Status: result.Status, Error: result.Error})
+			continue
+		}
 
 		if !seenImages[result.ImageName] {
 			seenImages[result.ImageName] = true
@@ -633,6 +641,27 @@ func (s *Service) storeScanResults(tx *gorm.DB, scan *ImageScan, agentResp *Agen
 			zap.Uint("scan_id", scan.ID),
 			zap.Int("count", len(vulns)),
 		)
+	}
+
+	if len(failures) > 0 {
+		if err := tx.CreateInBatches(failures, 100).Error; err != nil {
+			return fmt.Errorf("failed to store scan image failures: %w", err)
+		}
+	}
+
+	scan.ScannedImages = len(scopes)
+	switch {
+	case len(failures) == 0:
+		scan.Status = ScanStatusCompleted
+	case len(scopes) == 0:
+		scan.Status = ScanStatusFailed
+		reasons := make([]string, 0, len(failures))
+		for _, failure := range failures {
+			reasons = append(reasons, fmt.Sprintf("%s: %s", failure.ImageName, failure.Error))
+		}
+		scan.ErrorMessage = "No image could be scanned. " + strings.Join(reasons, "; ")
+	default:
+		scan.Status = ScanStatusPartial
 	}
 
 	return nil
@@ -713,7 +742,7 @@ func (s *Service) GetLatestScanForStack(ctx context.Context, p authz.Principal, 
 	}
 
 	var scan ImageScan
-	if err := s.db.Preload("Vulnerabilities").Preload("Scopes").Preload("ServiceImages").
+	if err := s.db.Preload("Vulnerabilities").Preload("Scopes").Preload("ServiceImages").Preload("FailedImages").
 		Where("server_id = ? AND stack_name = ?", serverID, stackName).
 		Order("created_at DESC").
 		First(&scan).Error; err != nil {
@@ -803,7 +832,7 @@ func (s *Service) CompareScans(ctx context.Context, p authz.Principal, baseScanI
 		return nil, &ScansNotComparableError{Reason: "scans are from different stacks"}
 	}
 
-	if baseScan.Status != ScanStatusCompleted || compareScan.Status != ScanStatusCompleted {
+	if !baseScan.HasResults() || !compareScan.HasResults() {
 		return nil, ErrCompareRequiresCompletedScans
 	}
 

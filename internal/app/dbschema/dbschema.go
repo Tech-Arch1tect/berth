@@ -23,7 +23,7 @@ func Models() []any {
 		&security.SecurityAuditLog{},
 		&session.UserSession{},
 		&imageupdates.ContainerImageUpdate{},
-		&vulnscan.ImageScan{}, &vulnscan.ImageVulnerability{}, &vulnscan.ScanScope{}, &vulnscan.ScanServiceImage{},
+		&vulnscan.ImageScan{}, &vulnscan.ImageVulnerability{}, &vulnscan.ScanScope{}, &vulnscan.ScanServiceImage{}, &vulnscan.ScanImageFailure{},
 		&totp.TOTPSecret{}, &totp.UsedCode{},
 		&auth.PasswordResetToken{}, &auth.EmailVerificationToken{},
 		&tokens.RevokedToken{}, &tokens.RefreshToken{},

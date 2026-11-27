@@ -13,6 +13,7 @@ const (
 	ScanStatusCompleted = "completed"
 	ScanStatusFailed    = "failed"
 	ScanStatusTimeout   = "timeout"
+	ScanStatusPartial   = "partial"
 )
 
 type ImageScan struct {
@@ -42,6 +43,7 @@ type ImageScan struct {
 
 	Scopes        []ScanScope        `json:"scopes,omitempty" gorm:"foreignKey:ScanID"`
 	ServiceImages []ScanServiceImage `json:"service_images,omitempty" gorm:"foreignKey:ScanID"`
+	FailedImages  []ScanImageFailure `json:"failed_images,omitempty" gorm:"foreignKey:ScanID"`
 }
 
 type ScanServiceImage struct {
@@ -62,8 +64,13 @@ func (ImageScan) TableName() string {
 
 func (s *ImageScan) IsTerminal() bool {
 	return s.Status == ScanStatusCompleted ||
+		s.Status == ScanStatusPartial ||
 		s.Status == ScanStatusFailed ||
 		s.Status == ScanStatusTimeout
+}
+
+func (s *ImageScan) HasResults() bool {
+	return s.Status == ScanStatusCompleted || s.Status == ScanStatusPartial
 }
 
 const (
@@ -109,4 +116,16 @@ type ScanScope struct {
 
 func (ScanScope) TableName() string {
 	return "scan_scopes"
+}
+
+type ScanImageFailure struct {
+	db.BaseModel
+	ScanID    uint   `json:"scan_id" gorm:"not null;index"`
+	ImageName string `json:"image_name" gorm:"not null"`
+	Status    string `json:"status" gorm:"not null"`
+	Error     string `json:"error" gorm:"type:text"`
+}
+
+func (ScanImageFailure) TableName() string {
+	return "scan_image_failures"
 }
