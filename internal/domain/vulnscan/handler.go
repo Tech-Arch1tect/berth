@@ -124,7 +124,7 @@ func (h *Handler) GetScansForStack(c echo.Context) error {
 	}
 
 	page := intQueryParam(c, "page", 1)
-	pageSize := intQueryParam(c, "page_size", 25)
+	pageSize := min(intQueryParam(c, "page_size", 25), 100)
 
 	scans, total, err := h.service.GetScansForStackWithSummaries(c.Request().Context(), p, serverID, stackName, page, pageSize)
 	if err != nil {

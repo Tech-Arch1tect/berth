@@ -497,9 +497,11 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("GET", "/api/v1/servers/{serverid}/stacks/{stackname}/vulnscan/history").
 		Tags("vulnscan").
 		Summary("Get scan history for stack").
-		Description("Returns all vulnerability scans for a stack with summaries. Requires stacks.read permission.").
+		Description("Returns one page of a stack's vulnerability scans with summaries, newest first. Requires stacks.read permission.").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		PathParam("stackname", "Stack name").Required().
+		QueryParam("page", "Page number").TypeInt().Default(1).Min(1).
+		QueryParam("page_size", "Number of scans per page").TypeInt().Default(25).Min(1).Max(100).
 		Response(http.StatusOK, response.Response[vulnscan.GetScansHistoryData]{}, "Scan history with summaries").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").

@@ -330,16 +330,6 @@ func (s *Service) GetScansForStack(ctx context.Context, p authz.Principal, serve
 		return nil, 0, fmt.Errorf("permission denied: stacks.read required")
 	}
 
-	if page < 1 {
-		page = 1
-	}
-	if pageSize < 1 {
-		pageSize = 25
-	}
-	if pageSize > 100 {
-		pageSize = 100
-	}
-
 	scoped := s.db.Model(&ImageScan{}).Where("server_id = ? AND stack_name = ?", serverID, stackName)
 
 	var total int64
