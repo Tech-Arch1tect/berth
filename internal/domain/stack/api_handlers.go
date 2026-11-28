@@ -26,6 +26,8 @@ func (h *APIHandler) respondServiceError(c echo.Context, err error) error {
 		return response.Conflict(c, "Stack already exists")
 	case errors.Is(err, ErrInvalidStackName):
 		return response.BadRequest(c, "Invalid stack name")
+	case errors.Is(err, ErrStackNotFound):
+		return response.NotFound(c, "Stack not found")
 	default:
 		h.logger.Error("stack request failed",
 			zap.String("path", c.Path()),

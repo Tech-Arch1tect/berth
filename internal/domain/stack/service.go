@@ -19,6 +19,7 @@ var (
 	ErrPermissionDenied   = errors.New("permission denied")
 	ErrStackAlreadyExists = errors.New("stack already exists")
 	ErrInvalidStackName   = errors.New("invalid stack name")
+	ErrStackNotFound      = errors.New("stack not found")
 )
 
 type stackAgentClient interface {
@@ -320,7 +321,7 @@ func (s *Service) fetchStackDetailsFromAgent(ctx context.Context, server *server
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("agent returned status %d", resp.StatusCode)
+		return nil, agentStackStatusError(resp.StatusCode)
 	}
 
 	var stackDetails StackDetails
@@ -393,7 +394,7 @@ func (s *Service) fetchStackNetworksFromAgent(ctx context.Context, server *serve
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("agent returned status %d", resp.StatusCode)
+		return nil, agentStackStatusError(resp.StatusCode)
 	}
 
 	var networks []Network
@@ -458,7 +459,7 @@ func (s *Service) fetchStackVolumesFromAgent(ctx context.Context, server *server
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("agent returned status %d", resp.StatusCode)
+		return nil, agentStackStatusError(resp.StatusCode)
 	}
 
 	var volumes []Volume
@@ -510,7 +511,7 @@ func (s *Service) fetchStackEnvironmentVariablesFromAgent(ctx context.Context, s
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("agent returned status %d", resp.StatusCode)
+		return nil, agentStackStatusError(resp.StatusCode)
 	}
 
 	var environmentVariables map[string][]ServiceEnvironment
@@ -605,7 +606,7 @@ func (s *Service) fetchContainerImageDetailsFromAgent(ctx context.Context, serve
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("agent returned status %d", resp.StatusCode)
+		return nil, agentStackStatusError(resp.StatusCode)
 	}
 
 	var imageDetails []ContainerImageDetails
@@ -648,7 +649,7 @@ func (s *Service) fetchComposeConfigFromAgent(ctx context.Context, server *serve
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("agent returned status %d", resp.StatusCode)
+		return nil, agentStackStatusError(resp.StatusCode)
 	}
 
 	var composeConfig RawComposeConfig
@@ -690,6 +691,10 @@ func (s *Service) updateComposeOnAgent(ctx context.Context, server *server.Serve
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrStackNotFound
+	}
+
 	var result UpdateComposeResponse
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, fmt.Errorf("failed to decode agent response: %w", err)
@@ -703,4 +708,11 @@ func (s *Service) updateComposeOnAgent(ctx context.Context, server *server.Serve
 	}
 
 	return &result, nil
+}
+
+func agentStackStatusError(status int) error {
+	if status == http.StatusNotFound {
+		return ErrStackNotFound
+	}
+	return fmt.Errorf("agent returned status %d", status)
 }
