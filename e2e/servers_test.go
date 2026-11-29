@@ -117,6 +117,19 @@ func TestServerEndpointsJWT(t *testing.T) {
 		assert.Equal(t, 400, resp.StatusCode)
 	})
 
+	t.Run("GET /api/v1/servers/:id/statistics returns 404 for unknown server", func(t *testing.T) {
+		TagTest(t, "GET", "/api/v1/servers/:serverid/statistics", e2etesting.CategoryErrorHandler, e2etesting.ValueMedium)
+		resp, err := app.HTTPClient.Request(&e2etesting.RequestOptions{
+			Method: "GET",
+			Path:   "/api/v1/servers/99999/statistics",
+			Headers: map[string]string{
+				"Authorization": "Bearer " + token,
+			},
+		})
+		require.NoError(t, err)
+		assert.Equal(t, 404, resp.StatusCode)
+	})
+
 	t.Run("GET /api/v1/servers/:id/statistics returns statistics", func(t *testing.T) {
 		TagTest(t, "GET", "/api/v1/servers/:serverid/statistics", e2etesting.CategoryHappyPath, e2etesting.ValueMedium)
 		resp, err := app.HTTPClient.Request(&e2etesting.RequestOptions{

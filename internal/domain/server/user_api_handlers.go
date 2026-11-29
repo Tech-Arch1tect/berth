@@ -76,6 +76,9 @@ func (h *UserAPIHandler) GetServerStatistics(c echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	if _, err := h.service.GetActiveServerForUser(ctx, serverID, p); err != nil {
+		return response.NotFound(c, "Server not found")
+	}
 	statistics, err := h.service.GetServerStatistics(ctx, p, serverID)
 	if err != nil {
 		return response.Internal(c, "Failed to fetch server statistics")
