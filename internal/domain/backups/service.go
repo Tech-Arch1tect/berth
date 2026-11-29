@@ -19,6 +19,7 @@ import (
 )
 
 var ErrBackupNotFound = errors.New("backup not found")
+var ErrBackupRequestRejected = errors.New("the agent rejected the backup request")
 var ErrRepositoryBusy = errors.New("the backup repository is in use by another operation; try again once it finishes")
 var ErrBackupsNotEnabled = errors.New("backups are not enabled for this server; an administrator can enable them and set an encryption password in the server settings")
 var ErrAccessDenied = errors.New("access denied")
@@ -322,6 +323,9 @@ func (s *Service) GetBackup(ctx context.Context, p authz.Principal, serverID uin
 	if resp.StatusCode == http.StatusNotFound {
 		return nil, ErrBackupNotFound
 	}
+	if resp.StatusCode == http.StatusBadRequest {
+		return nil, agentRejection(resp)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, s.handleAgentError(resp)
 	}
@@ -392,6 +396,8 @@ func (s *Service) DeleteBackup(ctx context.Context, p authz.Principal, serverID 
 		return deleted, nil
 	case http.StatusNotFound:
 		return nil, ErrBackupNotFound
+	case http.StatusBadRequest:
+		return nil, agentRejection(resp)
 	case http.StatusConflict:
 		return nil, ErrRepositoryBusy
 	default:
@@ -405,6 +411,14 @@ func (s *Service) handleAgentError(resp *http.Response) error {
 		return fmt.Errorf("agent error: %s", errorResp.Error)
 	}
 	return fmt.Errorf("agent returned status %d", resp.StatusCode)
+}
+
+func agentRejection(resp *http.Response) error {
+	var errorResp agentErrorBody
+	if err := json.NewDecoder(resp.Body).Decode(&errorResp); err == nil && errorResp.Error != "" {
+		return fmt.Errorf("%w: %s", ErrBackupRequestRejected, errorResp.Error)
+	}
+	return ErrBackupRequestRejected
 }
 
 type rebuildRequest struct {
@@ -516,6 +530,8 @@ func (s *Service) ListBackupFiles(ctx context.Context, p authz.Principal, server
 	case http.StatusOK:
 	case http.StatusNotFound:
 		return nil, ErrBackupNotFound
+	case http.StatusBadRequest:
+		return nil, agentRejection(resp)
 	case http.StatusConflict:
 		return nil, ErrRepositoryBusy
 	default:
@@ -573,6 +589,10 @@ func (s *Service) DownloadBackupFiles(ctx context.Context, p authz.Principal, se
 	case http.StatusNotFound:
 		_ = resp.Body.Close()
 		return nil, ErrBackupNotFound
+	case http.StatusBadRequest:
+		rejection := agentRejection(resp)
+		_ = resp.Body.Close()
+		return nil, rejection
 	case http.StatusConflict:
 		_ = resp.Body.Close()
 		return nil, ErrRepositoryBusy

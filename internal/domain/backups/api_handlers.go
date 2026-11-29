@@ -195,6 +195,9 @@ func (h *APIHandler) DeleteBackup(c echo.Context) error {
 		if errors.Is(err, ErrBackupNotFound) {
 			return response.NotFound(c, "backup not found")
 		}
+		if errors.Is(err, ErrBackupRequestRejected) {
+			return response.BadRequest(c, err.Error())
+		}
 		if errors.Is(err, ErrRepositoryBusy) || errors.Is(err, ErrBackupsNotEnabled) {
 			return response.Conflict(c, err.Error())
 		}
@@ -291,6 +294,8 @@ func (h *APIHandler) browseError(c echo.Context, err error) error {
 		return response.Forbidden(c, "access denied")
 	case errors.Is(err, ErrBackupNotFound):
 		return response.NotFound(c, "backup, component or path not found")
+	case errors.Is(err, ErrBackupRequestRejected):
+		return response.BadRequest(c, err.Error())
 	case errors.Is(err, ErrRepositoryBusy), errors.Is(err, ErrBackupsNotEnabled):
 		return response.Conflict(c, err.Error())
 	default:
@@ -369,6 +374,9 @@ func (h *APIHandler) GetBackup(c echo.Context) error {
 	if err != nil {
 		if errors.Is(err, ErrBackupNotFound) {
 			return response.NotFound(c, "backup not found")
+		}
+		if errors.Is(err, ErrBackupRequestRejected) {
+			return response.BadRequest(c, err.Error())
 		}
 		return response.Internal(c, err.Error())
 	}
