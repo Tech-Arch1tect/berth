@@ -99,6 +99,10 @@ const initialState: ComposeEditorState = {
   previewViewed: false,
 };
 
+function originalServiceName(renames: Record<string, string>, name: string): string {
+  return Object.keys(renames).find((original) => renames[original] === name) ?? name;
+}
+
 function reducer(state: ComposeEditorState, action: Action): ComposeEditorState {
   switch (action.type) {
     case 'SET_COMPOSE_DATA': {
@@ -127,7 +131,11 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
       };
 
     case 'UPDATE_SERVICE': {
-      const { serviceName, changes } = action.payload;
+      const { changes } = action.payload;
+      const serviceName = originalServiceName(
+        state.pendingChanges.renameServices,
+        action.payload.serviceName
+      );
       const existingChanges = state.pendingChanges.serviceChanges[serviceName] || {};
       return {
         ...state,
@@ -158,7 +166,8 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
     }
 
     case 'DELETE_SERVICE': {
-      const serviceName = action.payload;
+      const serviceName = originalServiceName(state.pendingChanges.renameServices, action.payload);
+      const { [serviceName]: _renamed, ...remainingRenames } = state.pendingChanges.renameServices;
 
       if (state.pendingChanges.addServices[serviceName]) {
         const { [serviceName]: _, ...remainingAdded } = state.pendingChanges.addServices;
@@ -178,6 +187,7 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
         pendingChanges: {
           ...state.pendingChanges,
           deleteServices: [...state.pendingChanges.deleteServices, serviceName],
+          renameServices: remainingRenames,
 
           serviceChanges: Object.fromEntries(
             Object.entries(state.pendingChanges.serviceChanges).filter(([k]) => k !== serviceName)
@@ -187,16 +197,19 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
     }
 
     case 'RENAME_SERVICE': {
-      const { oldName, newName } = action.payload;
+      const { newName } = action.payload;
+      const original = originalServiceName(
+        state.pendingChanges.renameServices,
+        action.payload.oldName
+      );
+      const { [original]: _previous, ...otherRenames } = state.pendingChanges.renameServices;
       return {
         ...state,
         previewViewed: false,
         pendingChanges: {
           ...state.pendingChanges,
-          renameServices: {
-            ...state.pendingChanges.renameServices,
-            [oldName]: newName,
-          },
+          renameServices:
+            newName === original ? otherRenames : { ...otherRenames, [original]: newName },
         },
       };
     }
@@ -505,8 +518,9 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
   }, []);
 
   const getServiceConfig = useCallback(
-    (serviceName: string): ComposeServiceConfig | undefined => {
+    (shownName: string): ComposeServiceConfig | undefined => {
       if (!state.composeData?.services) return undefined;
+      const serviceName = originalServiceName(state.pendingChanges.renameServices, shownName);
 
       const addedService = state.pendingChanges.addServices[serviceName];
       if (addedService) {
