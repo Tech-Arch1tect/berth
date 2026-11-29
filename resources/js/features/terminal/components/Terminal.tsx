@@ -50,7 +50,7 @@ export const Terminal: React.FC<TerminalProps> = ({
   }, []);
 
   const handleResize = useCallback(() => {
-    if (fitAddonRef.current && xtermRef.current) {
+    if (fitAddonRef.current && xtermRef.current && terminalRef.current?.offsetParent) {
       try {
         fitAddonRef.current.fit();
         const dims = fitAddonRef.current.proposeDimensions();

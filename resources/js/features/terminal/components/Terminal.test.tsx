@@ -118,4 +118,21 @@ describe('Terminal', () => {
     expect(xterm.instances).toHaveLength(0);
     expect(observers).toHaveLength(0);
   });
+
+  it('keeps the session size while its tab is hidden', () => {
+    render(terminal);
+    act(() => vi.advanceTimersByTime(200));
+    xterm.fit.mockClear();
+    session.resizeTerminal.mockClear();
+    containerVisible = false;
+    act(() => observers[0].callback());
+    act(() => vi.advanceTimersByTime(50));
+    expect(xterm.fit).not.toHaveBeenCalled();
+    expect(session.resizeTerminal).not.toHaveBeenCalled();
+
+    containerVisible = true;
+    act(() => observers[0].callback());
+    act(() => vi.advanceTimersByTime(50));
+    expect(session.resizeTerminal).toHaveBeenCalledWith(120, 40);
+  });
 });
