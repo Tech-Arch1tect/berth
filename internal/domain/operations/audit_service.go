@@ -83,8 +83,8 @@ func operationLogFields(request OperationRequest) operationLogRequestFields {
 		return operationLogRequestFields{Options: []string{}, Services: []string{}}
 	default:
 		return operationLogRequestFields{
-			Options:  append([]string(nil), request.Options...),
-			Services: append([]string(nil), request.Services...),
+			Options:  append([]string{}, request.Options...),
+			Services: append([]string{}, request.Services...),
 		}
 	}
 }
