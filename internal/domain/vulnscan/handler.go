@@ -209,7 +209,7 @@ func (h *Handler) CompareScans(c echo.Context) error {
 		if errors.As(err, &notComparable) {
 			return response.UnprocessableEntity(c, notComparable.Error())
 		}
-		if errors.Is(err, ErrCompareRequiresCompletedScans) {
+		if errors.Is(err, ErrCompareRequiresScanResults) {
 			return response.UnprocessableEntity(c, err.Error())
 		}
 		if errors.Is(err, gorm.ErrRecordNotFound) {

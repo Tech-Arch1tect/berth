@@ -33,10 +33,10 @@ type vulnscanAuthorizer interface {
 }
 
 var (
-	ErrScanPermissionDenied          = errors.New("permission denied: stacks.manage required")
-	ErrAgentDispatchFailed           = errors.New("failed to dispatch scan to agent")
-	ErrScanRequestRejected           = errors.New("agent rejected the scan request")
-	ErrCompareRequiresCompletedScans = errors.New("both scans must be completed before they can be compared")
+	ErrScanPermissionDenied       = errors.New("permission denied: stacks.manage required")
+	ErrAgentDispatchFailed        = errors.New("failed to dispatch scan to agent")
+	ErrScanRequestRejected        = errors.New("agent rejected the scan request")
+	ErrCompareRequiresScanResults = errors.New("both scans must have finished with results (completed or partial) before they can be compared")
 )
 
 type ScansNotComparableError struct {
@@ -831,7 +831,7 @@ func (s *Service) CompareScans(ctx context.Context, p authz.Principal, baseScanI
 	}
 
 	if !baseScan.HasResults() || !compareScan.HasResults() {
-		return nil, ErrCompareRequiresCompletedScans
+		return nil, ErrCompareRequiresScanResults
 	}
 
 	if len(baseScan.ServiceImages) == 0 || len(compareScan.ServiceImages) == 0 {
