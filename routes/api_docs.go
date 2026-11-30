@@ -926,12 +926,13 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/servers/{serverid}/stacks/{stackname}/secrets/{name}/generate").
 		Tags("secrets").
 		Summary("Generate a stack secret").
-		Description("Creates or replaces a secret with a random value generated on the server. Nobody sees the value. Requires secrets.manage.").
+		Description("Creates or replaces a secret with a random value generated on the server. Nobody sees the value. Every setting is optional: length 4 to 256 (default 32); lowercase, uppercase and digits default on, symbols (!#%&*+-=?@^_~) and exclude_ambiguous (drops 0 O o 1 l I) default off. At least one character set must be on, and the value contains at least one character from each. Requires secrets.manage.").
+		Body(secrets.GenerateSecretRequest{}, "Generation settings").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		PathParam("stackname", "Stack name").Required().
 		PathParam("name", "Secret name").Required().
 		Response(http.StatusNoContent, nil, "Secret generated").
-		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid name").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid name or generation settings").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").

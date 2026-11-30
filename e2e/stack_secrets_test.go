@@ -71,6 +71,19 @@ func TestStackSecretValuesReachTheAgentButNothingElse(t *testing.T) {
 		assert.NotContains(t, fmt.Sprintf("%+v", entry), value, "an audit record contains the secret value")
 	}
 
+	generated := make(chan string, 2)
+	agent.RegisterHandler("/api/stacks/web/secrets/token/generate", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		generated <- strings.TrimSpace(string(body))
+		w.WriteHeader(http.StatusNoContent)
+	})
+	withSettings := request(http.MethodPost, "/token/generate", map[string]any{"length": 12, "symbols": true, "uppercase": false})
+	require.Equal(t, http.StatusNoContent, withSettings.StatusCode, withSettings.GetString())
+	assert.JSONEq(t, `{"length":12,"symbols":true,"uppercase":false}`, <-generated)
+	withDefaults := request(http.MethodPost, "/token/generate", nil)
+	require.Equal(t, http.StatusNoContent, withDefaults.StatusCode, withDefaults.GetString())
+	assert.JSONEq(t, `{}`, <-generated)
+
 	agent.SetError(http.StatusBadRequest, `{"error":"secret name must be 1 to 128 letters"}`)
 	rejected := request(http.MethodPost, "/.bad/generate", nil)
 	assert.Equal(t, http.StatusBadRequest, rejected.StatusCode)

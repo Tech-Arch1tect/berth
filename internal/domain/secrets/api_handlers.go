@@ -68,9 +68,13 @@ func (h *APIHandler) Generate(c echo.Context) error {
 	if err != nil {
 		return err
 	}
+	var settings GenerateSecretRequest
+	if err := c.Bind(&settings); err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, "Invalid request format")
+	}
 	name := c.Param("name")
 	return h.change(c, security.EventStackSecretGenerated, serverID, stackname, name,
-		h.service.Generate(c.Request().Context(), serverID, stackname, name))
+		h.service.Generate(c.Request().Context(), serverID, stackname, name, settings))
 }
 
 func (h *APIHandler) Delete(c echo.Context) error {

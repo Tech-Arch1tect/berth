@@ -44,6 +44,15 @@ func (r *SetSecretRequest) Validate() error {
 	return nil
 }
 
+type GenerateSecretRequest struct {
+	Length           *int  `json:"length,omitempty"`
+	Lowercase        *bool `json:"lowercase,omitempty"`
+	Uppercase        *bool `json:"uppercase,omitempty"`
+	Digits           *bool `json:"digits,omitempty"`
+	Symbols          *bool `json:"symbols,omitempty"`
+	ExcludeAmbiguous *bool `json:"exclude_ambiguous,omitempty"`
+}
+
 type secretsAgentClient interface {
 	MakeRequest(ctx context.Context, server *server.Server, method, endpoint string, payload any) (*http.Response, error)
 }
@@ -77,8 +86,8 @@ func (s *Service) Set(ctx context.Context, serverID uint, stackname, name, value
 	return s.call(ctx, serverID, http.MethodPut, endpoint(stackname, name), SetSecretRequest{Value: value}, nil)
 }
 
-func (s *Service) Generate(ctx context.Context, serverID uint, stackname, name string) error {
-	return s.call(ctx, serverID, http.MethodPost, endpoint(stackname, name)+"/generate", nil, nil)
+func (s *Service) Generate(ctx context.Context, serverID uint, stackname, name string, settings GenerateSecretRequest) error {
+	return s.call(ctx, serverID, http.MethodPost, endpoint(stackname, name)+"/generate", settings, nil)
 }
 
 func (s *Service) Delete(ctx context.Context, serverID uint, stackname, name string) error {
