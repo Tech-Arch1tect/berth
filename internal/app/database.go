@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"berth/internal/pkg/config"
@@ -12,6 +13,16 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
+
+func sqliteDSNWithImmediateTransactions(dsn string) string {
+	if strings.Contains(dsn, "_txlock=") {
+		return dsn
+	}
+	if strings.Contains(dsn, "?") {
+		return dsn + "&_txlock=immediate"
+	}
+	return dsn + "?_txlock=immediate"
+}
 
 func OpenDatabase(cfg *config.Config, logger *zap.Logger, models ...any) (*gorm.DB, error) {
 	logger.Info("initialising database connection",
@@ -26,7 +37,7 @@ func OpenDatabase(cfg *config.Config, logger *zap.Logger, models ...any) (*gorm.
 	)
 	switch cfg.Database.Driver {
 	case "sqlite":
-		db, err = gorm.Open(sqlite.Open(cfg.Database.DSN), &gorm.Config{})
+		db, err = gorm.Open(sqlite.Open(sqliteDSNWithImmediateTransactions(cfg.Database.DSN)), &gorm.Config{})
 	case "postgres", "postgresql":
 		db, err = gorm.Open(postgres.Open(cfg.Database.DSN), &gorm.Config{})
 	case "mysql":

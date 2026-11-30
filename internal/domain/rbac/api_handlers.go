@@ -19,6 +19,7 @@ import (
 	usermodel "berth/internal/domain/user"
 
 	"github.com/labstack/echo/v4"
+	"go.uber.org/zap"
 	"gorm.io/gorm"
 )
 
@@ -505,7 +506,7 @@ func (h *APIHandler) CreateRoleStackPermission(c echo.Context) error {
 
 	role, saved, err := h.rbacSvc.CreateRoleStackPermission(roleID, req)
 	if err != nil {
-		return respondStackPermissionError(c, err)
+		return h.respondStackPermissionError(c, err)
 	}
 
 	h.auditStackPermission(c, security.EventPermissionAdded, *role, *saved)
@@ -534,7 +535,7 @@ func (h *APIHandler) ReplaceRoleStackPermissions(c echo.Context) error {
 			"Some rules cannot be saved; nothing was changed", details)
 	}
 	if err != nil {
-		return respondStackPermissionError(c, err)
+		return h.respondStackPermissionError(c, err)
 	}
 
 	for _, saved := range changes.Added {
@@ -561,7 +562,7 @@ func (h *APIHandler) ReplaceRoleStackPermissions(c echo.Context) error {
 	return response.OK(c, result)
 }
 
-func respondStackPermissionError(c echo.Context, err error) error {
+func (h *APIHandler) respondStackPermissionError(c echo.Context, err error) error {
 	switch {
 	case errors.Is(err, ErrRoleNotFound):
 		return response.NotFound(c, "role not found")
@@ -577,6 +578,7 @@ func respondStackPermissionError(c echo.Context, err error) error {
 		errors.Is(err, apikey.ErrScopeStackPatternInvalidChars):
 		return response.BadRequest(c, err.Error())
 	default:
+		h.rbacSvc.logger.Error("role stack permission request failed", zap.String("path", c.Path()), zap.Error(err))
 		return response.Internal(c, "Failed to save role stack permissions")
 	}
 }
