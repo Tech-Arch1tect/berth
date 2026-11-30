@@ -253,11 +253,15 @@ func (s *Service) StartScan(ctx context.Context, p authz.Principal, serverID uin
 		var agentError struct {
 			Error string `json:"error"`
 		}
-		if resp.StatusCode == http.StatusBadRequest && json.Unmarshal(body, &agentError) == nil && agentError.Error != "" {
+		reason := json.Unmarshal(body, &agentError) == nil && agentError.Error != ""
+		if resp.StatusCode == http.StatusBadRequest && reason {
 			s.markScanFailed(scan, agentError.Error)
 			return nil, fmt.Errorf("%w: %s", ErrScanRequestRejected, agentError.Error)
 		}
 		s.markScanFailed(scan, fmt.Sprintf("agent returned status %d: %s", resp.StatusCode, string(body)))
+		if reason {
+			return nil, fmt.Errorf("%w: agent returned status %d: %s", ErrAgentDispatchFailed, resp.StatusCode, agentError.Error)
+		}
 		return nil, fmt.Errorf("%w: agent returned status %d", ErrAgentDispatchFailed, resp.StatusCode)
 	}
 

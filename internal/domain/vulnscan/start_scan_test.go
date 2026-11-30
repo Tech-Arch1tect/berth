@@ -66,3 +66,13 @@ func TestStartScanTreatsOtherAgentFailuresAsDispatchFailures(t *testing.T) {
 		require.Equal(t, ScanStatusFailed, stored.Status)
 	}
 }
+
+func TestStartScanDispatchFailureCarriesTheAgentsReason(t *testing.T) {
+	err, _ := startScanAgainst(t, replyingAgent{status: http.StatusServiceUnavailable, body: `{"error":"grype-scanner unreachable"}`})
+	require.True(t, errors.Is(err, ErrAgentDispatchFailed), "got %v", err)
+	require.Contains(t, err.Error(), "agent returned status 503: grype-scanner unreachable")
+
+	err, _ = startScanAgainst(t, replyingAgent{status: http.StatusBadGateway, body: `<html>bad gateway</html>`})
+	require.True(t, errors.Is(err, ErrAgentDispatchFailed), "got %v", err)
+	require.True(t, strings.HasSuffix(err.Error(), "agent returned status 502"), "got %v", err)
+}
