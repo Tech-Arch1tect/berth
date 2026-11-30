@@ -201,10 +201,12 @@ test.describe('admin pages render', () => {
     expect(userRole, 'expected a seeded non-admin role').toBeDefined();
 
     await page.goto(`/admin/roles/${userRole!.id}/stack-permissions`);
-    await expect(page.getByText(/manage stack-based permissions for the/i)).toBeVisible();
+    await expect(
+      page.getByText(/permissions on one server, for stacks matching its pattern/i)
+    ).toBeVisible();
   });
 
-  test('admin adds a permission rule and removes it with a named confirmation', async ({
+  test('admin grants a permission on a server, saves it, and removes it again', async ({
     page,
     api,
     auth,
@@ -224,27 +226,24 @@ test.describe('admin pages render', () => {
     expect(userRole, 'expected a seeded non-admin role').toBeDefined();
 
     await page.goto(`/admin/roles/${userRole!.id}/stack-permissions`);
-    await page.getByRole('button', { name: 'Add Permission Rule' }).first().click();
-    await page.locator('#rule-server').selectOption({ label: 'perms-server' });
-    const firstPermission = page.locator('#add-rule-form input[type="checkbox"]').first();
-    await firstPermission.check();
-    const permissionName = await page
-      .locator('#add-rule-form label[for^="permission-"]')
-      .first()
-      .innerText();
-    await page.getByRole('button', { name: 'Add Rule' }).click();
+    await page.getByRole('button', { name: 'Add scope' }).click();
+    await page.getByLabel('Server', { exact: true }).selectOption({ label: 'perms-server' });
+    await page.getByRole('button', { name: /^stacks\.read/ }).click();
+    await expect(page.getByText('Unsaved changes:')).toBeVisible();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Unsaved changes:')).not.toBeVisible();
 
-    await expect(page.getByRole('heading', { name: 'perms-server' })).toBeVisible();
-    await expect(page.getByText(permissionName, { exact: true })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole('button', { name: /^stacks\.read/ })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
 
-    await page
-      .getByRole('button', { name: `Remove ${permissionName} for perms-server pattern *` })
-      .click();
-    await expect(
-      page.getByText(new RegExp(`remove the "${permissionName}" permission on perms-server`, 'i'))
-    ).toBeVisible();
-    await page.getByRole('button', { name: 'Remove', exact: true }).click();
-    await expect(page.getByText('No permission rules')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove perms-server, stacks *' }).click();
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByText('Unsaved changes:')).not.toBeVisible();
+    await page.reload();
+    await expect(page.getByText('No permissions', { exact: true })).toBeVisible();
   });
 
   test('security audit logs page renders', async ({ page, api, auth }) => {
