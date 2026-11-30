@@ -27,6 +27,12 @@ import {
 } from '../../../api/generated/secrets/secrets';
 import type { Secret } from '../../../api/generated/models';
 import { secretNameError } from '../secretName';
+import {
+  DEFAULT_GENERATE_SETTINGS,
+  generateSettingsError,
+  type GenerateSettings,
+} from '../generateSettings';
+import { GenerateSettingsFields } from './GenerateSettingsFields';
 
 type ValueMode = 'generate' | 'enter';
 
@@ -34,6 +40,7 @@ interface SecretForm {
   name: string;
   mode: ValueMode;
   value: string;
+  settings: GenerateSettings;
 }
 
 interface SecretsPanelProps {
@@ -53,7 +60,6 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
   const [form, setForm] = useState<SecretForm | null>(null);
   const [editing, setEditing] = useState<Secret | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
-  const [toGenerate, setToGenerate] = useState<Secret | null>(null);
   const [toDelete, setToDelete] = useState<Secret | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
@@ -65,13 +71,24 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
 
   const openAdd = () => {
     setEditing(null);
-    setForm({ name: '', mode: 'generate', value: '' });
+    setForm({ name: '', mode: 'generate', value: '', settings: DEFAULT_GENERATE_SETTINGS });
     setFormError(null);
   };
 
   const openSet = (secret: Secret) => {
     setEditing(secret);
-    setForm({ name: secret.name, mode: 'enter', value: '' });
+    setForm({ name: secret.name, mode: 'enter', value: '', settings: DEFAULT_GENERATE_SETTINGS });
+    setFormError(null);
+  };
+
+  const openGenerate = (secret: Secret) => {
+    setEditing(secret);
+    setForm({
+      name: secret.name,
+      mode: 'generate',
+      value: '',
+      settings: DEFAULT_GENERATE_SETTINGS,
+    });
     setFormError(null);
   };
 
@@ -82,6 +99,8 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
   };
 
   const pending = setMutation.isPending || generateMutation.isPending;
+  const regenerating = editing !== null && form?.mode === 'generate';
+  const settingsError = form ? generateSettingsError(form.settings) : null;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -97,7 +116,12 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
     }
     try {
       if (form.mode === 'generate') {
-        await generateMutation.mutateAsync({ serverid, stackname, name: form.name });
+        await generateMutation.mutateAsync({
+          serverid,
+          stackname,
+          name: form.name,
+          data: form.settings,
+        });
       } else {
         await setMutation.mutateAsync({
           serverid,
@@ -110,19 +134,6 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
       refresh();
     } catch (error) {
       setFormError(messageFromApiError(error, 'The secret could not be saved'));
-    }
-  };
-
-  const confirmGenerate = async () => {
-    if (!toGenerate) return;
-    try {
-      await generateMutation.mutateAsync({ serverid, stackname, name: toGenerate.name });
-      setActionError(null);
-      refresh();
-    } catch (error) {
-      setActionError(messageFromApiError(error, `${toGenerate.name} could not be regenerated`));
-    } finally {
-      setToGenerate(null);
     }
   };
 
@@ -158,7 +169,7 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
       </button>
       <button
         type="button"
-        onClick={() => setToGenerate(secret)}
+        onClick={() => openGenerate(secret)}
         aria-label={`Generate a new value for ${secret.name}`}
         className={cn('inline-flex min-h-[44px] items-center text-sm', theme.buttons.secondary)}
       >
@@ -334,7 +345,13 @@ secrets:
       <Modal
         isOpen={form !== null}
         onClose={closeForm}
-        title={editing ? `Set value of ${editing.name}` : 'Add Secret'}
+        title={
+          regenerating
+            ? `Generate a new value for ${editing?.name}`
+            : editing
+              ? `Set value of ${editing.name}`
+              : 'Add Secret'
+        }
         size="md"
         footer={
           <div className="flex justify-end gap-3">
@@ -344,21 +361,36 @@ secrets:
             <button
               type="submit"
               form="secret-form"
-              disabled={pending}
+              disabled={pending || (form?.mode === 'generate' && settingsError !== null)}
               className={cn(theme.buttons.primary, 'disabled:opacity-50')}
             >
-              {pending ? 'Saving...' : 'Save'}
+              {pending ? 'Saving...' : regenerating ? 'Generate' : 'Save'}
             </button>
           </div>
         }
       >
         {form && (
           <form id="secret-form" onSubmit={submit} className="space-y-4">
-            <p className={cn('text-sm', theme.text.muted)}>
-              {editing
-                ? 'The new value replaces the current one. Containers pick it up when they are recreated.'
-                : 'The value is written on the server and can never be shown again.'}
-            </p>
+            {regenerating ? (
+              <div
+                className={cn(
+                  'p-4 rounded-md border',
+                  theme.intent.warning.surface,
+                  theme.intent.warning.border
+                )}
+              >
+                <p className={cn('text-sm', theme.intent.warning.textStrong)}>
+                  The current value is lost. Services using it (for example a database password)
+                  must be updated to match.
+                </p>
+              </div>
+            ) : (
+              <p className={cn('text-sm', theme.text.muted)}>
+                {editing
+                  ? 'The new value replaces the current one. Containers pick it up when they are recreated.'
+                  : 'The value is written on the server and can never be shown again.'}
+              </p>
+            )}
             {formError && (
               <div
                 className={cn(
@@ -410,6 +442,15 @@ secrets:
                 </div>
               </fieldset>
             )}
+            {form.mode === 'generate' && (
+              <GenerateSettingsFields
+                settings={form.settings}
+                onChange={(settings) => setForm({ ...form, settings })}
+              />
+            )}
+            {form.mode === 'generate' && settingsError && (
+              <p className={cn('text-sm', theme.intent.danger.textMuted)}>{settingsError}</p>
+            )}
             {form.mode === 'enter' && (
               <div>
                 <label htmlFor="secret-value" className={theme.forms.label}>
@@ -428,17 +469,6 @@ secrets:
           </form>
         )}
       </Modal>
-
-      <ConfirmationModal
-        isOpen={toGenerate !== null}
-        onClose={() => setToGenerate(null)}
-        onConfirm={() => void confirmGenerate()}
-        title="Generate a new value"
-        message={`Replace the value of "${toGenerate?.name}" with a new random value? The current value is lost, and services using it (for example a database password) must be updated to match.`}
-        confirmText="Generate"
-        variant="warning"
-        isLoading={generateMutation.isPending}
-      />
 
       <ConfirmationModal
         isOpen={toDelete !== null}

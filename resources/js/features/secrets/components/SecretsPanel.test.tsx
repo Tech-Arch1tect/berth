@@ -73,9 +73,56 @@ describe('SecretsPanel', () => {
         serverid: 1,
         stackname: 'zabbix',
         name: 'api_token',
+        data: {
+          length: 32,
+          lowercase: true,
+          uppercase: true,
+          digits: true,
+          symbols: false,
+          exclude_ambiguous: false,
+        },
       })
     );
     expect(setSecret).not.toHaveBeenCalled();
+  });
+
+  it('regenerates with the chosen settings and blocks settings with no character set', async () => {
+    renderPanel();
+    fireEvent.click(
+      screen.getAllByRole('button', { name: 'Generate a new value for db_password' })[0]
+    );
+    expect(screen.getByText(/The current value is lost/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Length'), { target: { value: '12' } });
+    fireEvent.click(screen.getByLabelText('Symbols (!#%&*+-=?@^_~)'));
+    for (const label of ['Lowercase letters (a-z)', 'Uppercase letters (A-Z)', 'Digits (0-9)']) {
+      fireEvent.click(screen.getByLabelText(label));
+    }
+    const generate = screen.getByRole('button', { name: 'Generate' }) as HTMLButtonElement;
+    expect(generate.disabled).toBe(false);
+    fireEvent.click(screen.getByLabelText('Symbols (!#%&*+-=?@^_~)'));
+    expect(generate.disabled).toBe(true);
+    expect(screen.getByText(/Choose at least one of/)).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Length'), { target: { value: '3' } });
+    fireEvent.click(screen.getByLabelText('Digits (0-9)'));
+    expect(generate.disabled).toBe(true);
+    expect(screen.getByText('Length must be between 4 and 256')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Length'), { target: { value: '12' } });
+    fireEvent.click(generate);
+    await waitFor(() =>
+      expect(generateSecret).toHaveBeenCalledWith({
+        serverid: 1,
+        stackname: 'zabbix',
+        name: 'db_password',
+        data: {
+          length: 12,
+          lowercase: false,
+          uppercase: false,
+          digits: true,
+          symbols: false,
+          exclude_ambiguous: false,
+        },
+      })
+    );
   });
 
   it('sets an entered value and refuses an invalid name without calling the server', async () => {
