@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"testing"
 
@@ -46,4 +47,33 @@ func TestComposeUpdatePassesTheAgentsRejectionReasonOn(t *testing.T) {
 	resp = patch()
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	assert.NotContains(t, resp.GetString(), "/opt/stacks", "an internal agent failure must not reach the caller")
+}
+
+func TestComposeUpdateForwardsAnEmptyServiceNetworksMap(t *testing.T) {
+	t.Parallel()
+	app := SetupTestApp(t)
+	token := jwtLogin(t, app, "composenetworks", "composenetworks@example.com", "password123", true)
+	agent, srv := app.CreateTestServerWithAgent(t, "compose-networks-server")
+
+	TagTest(t, "PATCH", "/api/v1/servers/:serverid/stacks/:stackname/compose", e2etesting.CategoryHappyPath, e2etesting.ValueHigh)
+
+	forwarded := make(chan string, 1)
+	agent.RegisterHandler("/api/stacks/demo/compose", func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		forwarded <- string(body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"success":true}`))
+	})
+
+	resp, err := app.HTTPClient.Request(&e2etesting.RequestOptions{
+		Method: http.MethodPatch,
+		Path:   fmt.Sprintf("/api/v1/servers/%d/stacks/demo/compose", srv.ID),
+		Body: map[string]any{"changes": map[string]any{
+			"service_changes": map[string]any{"app": map[string]any{"networks": map[string]any{}}},
+		}},
+		Headers: map[string]string{"Authorization": "Bearer " + token},
+	})
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode, resp.GetString())
+	assert.Contains(t, <-forwarded, `"app":{"networks":{}}`, "removing the last network must reach the agent")
 }
