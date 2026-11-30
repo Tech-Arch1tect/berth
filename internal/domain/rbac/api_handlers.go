@@ -2,6 +2,10 @@ package rbac
 
 import (
 	"errors"
+	"fmt"
+	"net/http"
+
+	"berth/internal/domain/apikey"
 
 	"berth/internal/domain/security"
 	"berth/internal/domain/session"
@@ -499,86 +503,106 @@ func (h *APIHandler) CreateRoleStackPermission(c echo.Context) error {
 		req.StackPattern = "*"
 	}
 
-	var roleToValidate usermodel.Role
-	if err := h.db.First(&roleToValidate, uint(roleID)).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return response.NotFound(c, "role not found")
+	role, saved, err := h.rbacSvc.CreateRoleStackPermission(roleID, req)
+	if err != nil {
+		return respondStackPermissionError(c, err)
+	}
+
+	h.auditStackPermission(c, security.EventPermissionAdded, *role, *saved)
+	return response.Created(c, MessageData{Message: "Role stack permission created successfully"})
+}
+
+func (h *APIHandler) ReplaceRoleStackPermissions(c echo.Context) error {
+	roleID, err := echoparams.ParseUintParam(c, "roleId")
+	if err != nil {
+		return err
+	}
+
+	var req ReplaceStackPermissionsRequest
+	if err := validation.BindAndValidate(c, &req); err != nil {
+		return err
+	}
+
+	changes, err := h.rbacSvc.ReplaceRoleStackPermissions(roleID, req.Rules)
+	var entriesErr *StackPermissionEntriesError
+	if errors.As(err, &entriesErr) {
+		details := make(map[string]string, len(entriesErr.Entries))
+		for index, message := range entriesErr.Entries {
+			details[fmt.Sprintf("rules.%d", index)] = message
 		}
-		return response.Internal(c, "failed to load role")
+		return response.ErrWithDetails(c, http.StatusUnprocessableEntity, response.CodeUnprocessableEntity,
+			"Some rules cannot be saved; nothing was changed", details)
+	}
+	if err != nil {
+		return respondStackPermissionError(c, err)
 	}
 
-	if roleToValidate.IsAdmin {
-		return response.BadRequest(c, "cannot manage server permissions for admin role")
+	for _, saved := range changes.Added {
+		h.auditStackPermission(c, security.EventPermissionAdded, changes.Role, saved)
+	}
+	for _, removed := range changes.Removed {
+		h.auditStackPermission(c, security.EventPermissionRemoved, changes.Role, removed)
 	}
 
-	var permissionToValidate usermodel.Permission
-	if err := h.db.First(&permissionToValidate, req.PermissionID).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return response.NotFound(c, "permission not found")
+	var rules []usermodel.ServerRoleStackPermission
+	if err := h.db.Where("role_id = ?", roleID).Find(&rules).Error; err != nil {
+		return response.Internal(c, "failed to fetch role stack permissions")
+	}
+	result := make([]StackPermissionRule, len(rules))
+	for i, rule := range rules {
+		result[i] = StackPermissionRule{
+			ID:           rule.ID,
+			ServerID:     rule.ServerID,
+			PermissionID: rule.PermissionID,
+			StackPattern: rule.StackPattern,
+			IsStackBased: true,
 		}
-		return response.Internal(c, "failed to load permission")
 	}
+	return response.OK(c, result)
+}
 
-	if permissionToValidate.IsAPIKeyOnly {
-		return response.BadRequest(c, "API-key-only permissions cannot be assigned to roles")
+func respondStackPermissionError(c echo.Context, err error) error {
+	switch {
+	case errors.Is(err, ErrRoleNotFound):
+		return response.NotFound(c, "role not found")
+	case errors.Is(err, ErrStackPermissionNotFound):
+		return response.NotFound(c, "permission not found")
+	case errors.Is(err, ErrAdminRoleStackPermissions),
+		errors.Is(err, ErrAPIKeyOnlyRolePermission),
+		errors.Is(err, ErrStackPermissionServerMissing),
+		errors.Is(err, ErrDuplicateStackPermission),
+		errors.Is(err, ErrStackPermissionFieldsRequired),
+		errors.Is(err, apikey.ErrScopeStackPatternRequired),
+		errors.Is(err, apikey.ErrScopeStackPatternTooLong),
+		errors.Is(err, apikey.ErrScopeStackPatternInvalidChars):
+		return response.BadRequest(c, err.Error())
+	default:
+		return response.Internal(c, "Failed to save role stack permissions")
 	}
+}
 
-	var existing usermodel.ServerRoleStackPermission
-	result := h.db.Where("server_id = ? AND role_id = ? AND permission_id = ? AND stack_pattern = ?",
-		req.ServerID, roleID, req.PermissionID, req.StackPattern).First(&existing)
-
-	if result.Error == nil {
-		return response.BadRequest(c, "Permission already exists for this server and stack pattern")
-	}
-	if !errors.Is(result.Error, gorm.ErrRecordNotFound) {
-		return response.Internal(c, "failed to check existing role stack permission")
-	}
-
-	permission := usermodel.ServerRoleStackPermission{
-		ServerID:     req.ServerID,
-		RoleID:       roleID,
-		PermissionID: req.PermissionID,
-		StackPattern: req.StackPattern,
-	}
-
-	if err := h.db.Create(&permission).Error; err != nil {
-		return response.Internal(c, "Failed to create role stack permission")
-	}
-
-	var role usermodel.Role
-	h.db.First(&role, roleID)
-
-	var perm usermodel.Permission
-	h.db.First(&perm, req.PermissionID)
-
-	var server server.Server
-	h.db.First(&server, req.ServerID)
-
+func (h *APIHandler) auditStackPermission(c echo.Context, event string, role usermodel.Role, rule SavedRoleStackPermission) {
 	actorUserID, _ := session.GetCurrentUserID(c)
-	actorUser, _ := session.LoadCurrentUser(c, h.db)
 	actorUsername := ""
-	if actorUser != nil {
+	if actorUser, _ := session.LoadCurrentUser(c, h.db); actorUser != nil {
 		actorUsername = actorUser.Username
 	}
-
 	h.auditService.LogRBACEvent(
-		security.EventPermissionAdded,
+		event,
 		actorUserID,
 		actorUsername,
 		security.TargetTypePermission,
-		permission.ID,
-		perm.Name,
+		rule.Rule.ID,
+		rule.PermissionName,
 		c.RealIP(),
 		map[string]any{
-			"role_id":       roleID,
+			"role_id":       role.ID,
 			"role_name":     role.Name,
-			"server_id":     req.ServerID,
-			"server_name":   server.Name,
-			"stack_pattern": req.StackPattern,
+			"server_id":     rule.Rule.ServerID,
+			"server_name":   rule.ServerName,
+			"stack_pattern": rule.Rule.StackPattern,
 		},
 	)
-
-	return response.Created(c, MessageData{Message: "Role stack permission created successfully"})
 }
 
 func (h *APIHandler) DeleteRoleStackPermission(c echo.Context) error {

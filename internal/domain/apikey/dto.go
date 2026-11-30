@@ -40,19 +40,26 @@ type AddScopeRequest struct {
 }
 
 func (r *AddScopeRequest) Validate() error {
-	if r.StackPattern == "" {
-		return ErrScopeStackPatternRequired
-	}
-	if len(r.StackPattern) > maxScopeStackPatternLength {
-		return ErrScopeStackPatternTooLong
-	}
-	for _, ch := range r.StackPattern {
-		if !isValidStackPatternChar(ch) {
-			return ErrScopeStackPatternInvalidChars
-		}
+	if err := ValidateStackPattern(r.StackPattern); err != nil {
+		return err
 	}
 	if r.Permission == "" {
 		return ErrScopePermissionRequired
+	}
+	return nil
+}
+
+func ValidateStackPattern(pattern string) error {
+	if pattern == "" {
+		return ErrScopeStackPatternRequired
+	}
+	if len(pattern) > maxScopeStackPatternLength {
+		return ErrScopeStackPatternTooLong
+	}
+	for _, ch := range pattern {
+		if !isValidStackPatternChar(ch) {
+			return ErrScopeStackPatternInvalidChars
+		}
 	}
 	return nil
 }

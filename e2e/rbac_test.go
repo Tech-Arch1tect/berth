@@ -1,10 +1,12 @@
 package e2e
 
 import (
+	"berth/internal/domain/apikey"
 	"berth/internal/domain/auth"
 	"berth/internal/domain/rbac"
 	"berth/internal/domain/user"
 	"berth/internal/pkg/response"
+	"net/http"
 	"testing"
 
 	e2etesting "berth/e2e/internal/harness"
@@ -559,6 +561,70 @@ func TestRBACStackPermissionsJWT(t *testing.T) {
 		})
 		require.NoError(t, err)
 		assert.Equal(t, 400, resp.StatusCode)
+	})
+
+	putRules := func(t *testing.T, bearer string, roleID uint, rules []map[string]any) *e2etesting.Response {
+		resp, err := app.HTTPClient.Request(&e2etesting.RequestOptions{
+			Method: "PUT",
+			Path:   "/api/v1/admin/roles/" + Itoa(roleID) + "/stack-permissions",
+			Headers: map[string]string{
+				"Authorization": "Bearer " + bearer,
+				"Content-Type":  "application/json",
+			},
+			Body: map[string]any{"rules": rules},
+		})
+		require.NoError(t, err)
+		return resp
+	}
+	existingRule := map[string]any{"server_id": testServer.ID, "permission_id": testPermissionID, "stack_pattern": "test-*"}
+
+	t.Run("PUT /api/v1/admin/roles/:roleId/stack-permissions changes nothing when a rule is invalid", func(t *testing.T) {
+		TagTest(t, "PUT", "/api/v1/admin/roles/:roleId/stack-permissions", e2etesting.CategoryValidation, e2etesting.ValueHigh)
+		resp := putRules(t, token, createdRole.ID, []map[string]any{
+			{"server_id": testServer.ID, "permission_id": testPermissionID, "stack_pattern": "*"},
+			{"server_id": testServer.ID, "permission_id": testPermissionID, "stack_pattern": "bad pattern"},
+		})
+		require.Equal(t, http.StatusUnprocessableEntity, resp.StatusCode, resp.GetString())
+		var rejected response.Response[struct{}]
+		require.NoError(t, resp.GetJSON(&rejected))
+		require.NotNil(t, rejected.Error)
+		assert.Equal(t, map[string]string{"rules.1": apikey.ErrScopeStackPatternInvalidChars.Error()}, rejected.Error.Details)
+
+		kept := putRules(t, token, createdRole.ID, []map[string]any{existingRule})
+		require.Equal(t, http.StatusOK, kept.StatusCode, kept.GetString())
+		var rules response.Response[[]rbac.StackPermissionRule]
+		require.NoError(t, kept.GetJSON(&rules))
+		require.Len(t, rules.Data, 1)
+		assert.Equal(t, createdStackPermissionID, rules.Data[0].ID, "the unchanged rule keeps its ID")
+	})
+
+	t.Run("PUT /api/v1/admin/roles/:roleId/stack-permissions refuses the admin role", func(t *testing.T) {
+		TagTest(t, "PUT", "/api/v1/admin/roles/:roleId/stack-permissions", e2etesting.CategoryValidation, e2etesting.ValueHigh)
+		rolesResp, err := app.HTTPClient.Request(&e2etesting.RequestOptions{
+			Method:  "GET",
+			Path:    "/api/v1/admin/roles",
+			Headers: map[string]string{"Authorization": "Bearer " + token},
+		})
+		require.NoError(t, err)
+		var roles response.Response[rbac.ListRolesData]
+		require.NoError(t, rolesResp.GetJSON(&roles))
+		for _, role := range roles.Data.Roles {
+			if role.IsAdmin {
+				resp := putRules(t, token, role.ID, []map[string]any{})
+				assert.Equal(t, http.StatusBadRequest, resp.StatusCode, resp.GetString())
+				return
+			}
+		}
+		t.Fatal("admin role should exist")
+	})
+
+	t.Run("PUT /api/v1/admin/roles/:roleId/stack-permissions is forbidden to non-admins", func(t *testing.T) {
+		TagTest(t, "PUT", "/api/v1/admin/roles/:roleId/stack-permissions", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
+		member := &e2etesting.TestUser{Username: "rbac-put-member", Email: "rbac-put-member@example.com", Password: "password123"}
+		app.AuthHelper.CreateTestUser(t, member)
+		memberToken := app.AuthHelper.JWTLogin(t, member.Username, member.Password)
+		resp := putRules(t, memberToken, createdRole.ID, []map[string]any{})
+		assert.Equal(t, http.StatusForbidden, resp.StatusCode, resp.GetString())
 	})
 
 	t.Run("DELETE /api/v1/admin/roles/:roleId/stack-permissions/:permissionId deletes permission", func(t *testing.T) {

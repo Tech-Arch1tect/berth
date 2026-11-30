@@ -19,6 +19,7 @@ func (h *APIHandler) RegisterAdminAPIRoutes(reg *authz.Registrar) {
 	reg.DELETE("/roles/:id", h.DeleteRole, authz.Admin(permnames.AdminRolesWrite))
 	reg.GET("/roles/:roleId/stack-permissions", h.ListRoleServerStackPermissions, authz.Admin(permnames.AdminRolesRead))
 	reg.POST("/roles/:roleId/stack-permissions", h.CreateRoleStackPermission, authz.Admin(permnames.AdminRolesWrite))
+	reg.PUT("/roles/:roleId/stack-permissions", h.ReplaceRoleStackPermissions, authz.Admin(permnames.AdminRolesWrite))
 	reg.DELETE("/roles/:roleId/stack-permissions/:permissionId", h.DeleteRoleStackPermission, authz.Admin(permnames.AdminRolesWrite))
 
 	reg.GET("/permissions", h.ListPermissions, authz.Admin(permnames.AdminPermissionsRead))

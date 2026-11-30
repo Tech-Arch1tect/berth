@@ -14,6 +14,7 @@ var (
 	ErrRoleNameRequired              = errors.New("name is required")
 	ErrRoleNameTooLong               = errors.New("name must be 160 characters or fewer")
 	ErrStackPermissionFieldsRequired = errors.New("server_id and permission_id are required")
+	ErrStackPermissionRulesRequired  = errors.New("rules are required; send an empty list to remove every rule")
 	ErrRoleAssignmentFieldsRequired  = errors.New("user_id and role_id are required")
 )
 
@@ -103,6 +104,17 @@ type CreateStackPermissionRequest struct {
 func (r *CreateStackPermissionRequest) Validate() error {
 	if r.ServerID == 0 || r.PermissionID == 0 {
 		return ErrStackPermissionFieldsRequired
+	}
+	return nil
+}
+
+type ReplaceStackPermissionsRequest struct {
+	Rules []CreateStackPermissionRequest `json:"rules"`
+}
+
+func (r *ReplaceStackPermissionsRequest) Validate() error {
+	if r.Rules == nil {
+		return ErrStackPermissionRulesRequired
 	}
 	return nil
 }

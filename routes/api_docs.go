@@ -1318,10 +1318,26 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		PathParam("roleId", "Role ID").TypeInt().Required().
 		Body(rbac.CreateStackPermissionRequest{}, "Permission rule details").
 		Response(http.StatusCreated, response.Response[rbac.MessageData]{}, "Permission rule created").
-		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request, administrator role, duplicate rule, or API-key-only permission").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request or stack pattern, administrator role, unknown server, duplicate rule, or API-key-only permission").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Role or permission not found").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Admin access required").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "apiKey", "session").
+		Build()
+
+	apiDoc.Document("PUT", "/api/v1/admin/roles/{roleId}/stack-permissions").
+		Tags("admin").
+		Summary("Replace a role's stack permissions").
+		Description("Replaces every stack permission rule of a role with the given list in one transaction. Each rule is checked with the same rules as creating a single one; if any rule cannot be saved nothing changes and the response names each failing rule by its index (details key rules.N). Duplicate rules are merged and unchanged rules keep their IDs. An empty list removes every rule. Requires admin permissions.").
+		PathParam("roleId", "Role ID").TypeInt().Required().
+		Body(rbac.ReplaceStackPermissionsRequest{}, "The complete desired rule list").
+		Response(http.StatusOK, response.Response[[]rbac.StackPermissionRule]{}, "Rules after the replacement").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request or administrator role").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Admin access required").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Role not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "Some rules cannot be saved; nothing was changed").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()

@@ -449,64 +449,6 @@ func (s *Service) DeleteRole(roleID uint) error {
 	return nil
 }
 
-func (s *Service) CreateRoleStackPermission(roleID uint, serverID uint, stackname string, permissionName string) error {
-	s.logger.Info("creating role stack permission",
-		zap.Uint("role_id", roleID),
-		zap.Uint("server_id", serverID),
-		zap.String("stack_pattern", stackname),
-		zap.String("permission_name", permissionName),
-	)
-
-	var permission usermodel.Permission
-	if err := s.db.Where("name = ?", permissionName).First(&permission).Error; err != nil {
-		s.logger.Error("permission not found for role assignment",
-			zap.Error(err),
-			zap.String("permission_name", permissionName),
-		)
-		return errors.New("permission not found")
-	}
-
-	var existing usermodel.ServerRoleStackPermission
-	if err := s.db.Where("role_id = ? AND server_id = ? AND stack_pattern = ? AND permission_id = ?",
-		roleID, serverID, stackname, permission.ID).First(&existing).Error; err == nil {
-		s.logger.Warn("role stack permission already exists",
-			zap.Uint("role_id", roleID),
-			zap.Uint("server_id", serverID),
-			zap.String("stack_pattern", stackname),
-			zap.String("permission_name", permissionName),
-		)
-		return errors.New("permission already exists")
-	}
-
-	srsp := usermodel.ServerRoleStackPermission{
-		RoleID:       roleID,
-		ServerID:     serverID,
-		StackPattern: stackname,
-		PermissionID: permission.ID,
-	}
-
-	if err := s.db.Create(&srsp).Error; err != nil {
-		s.logger.Error("failed to create role stack permission",
-			zap.Error(err),
-			zap.Uint("role_id", roleID),
-			zap.Uint("server_id", serverID),
-			zap.String("stack_pattern", stackname),
-			zap.String("permission_name", permissionName),
-		)
-		return err
-	}
-
-	s.logger.Info("role stack permission created successfully",
-		zap.Uint("permission_id", srsp.ID),
-		zap.Uint("role_id", roleID),
-		zap.Uint("server_id", serverID),
-		zap.String("stack_pattern", stackname),
-		zap.String("permission_name", permissionName),
-	)
-
-	return nil
-}
-
 func (s *Service) DeleteRoleStackPermission(roleID, permissionID uint) (*DeletedRoleStackPermission, error) {
 	deletedPermission := &DeletedRoleStackPermission{ServerName: unknownServerName}
 
