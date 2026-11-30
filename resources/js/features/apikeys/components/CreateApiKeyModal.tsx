@@ -1,25 +1,27 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { Modal } from '../../../shared/components/Modal';
 import {
   usePostApiV1ApiKeys,
-  usePostApiV1ApiKeysIdScopes,
+  usePutApiV1ApiKeysIdScopes,
+  useGetApiV1ApiKeysGrantablePermissions,
   getGetApiV1ApiKeysIdScopesQueryKey,
 } from '../../../api/generated/api-keys/api-keys';
-import { useGetApiV1Servers } from '../../../api/generated/servers/servers';
-import { fieldErrorsFromApiError } from '../../../shared/utils/api-errors';
-import type { ServerInfo } from '../../../api/generated/models';
+import { fieldErrorsFromApiError, messageFromApiError } from '../../../shared/utils/api-errors';
+import { stackPatternError } from '../../../shared/utils/permissionScopes';
+import type { ScopeEntry } from '../../../shared/utils/permissionScopes';
 import {
-  ApiKeyTemplateSection,
-  berthCodeScopePayloads,
-  stackPatternError,
-  EMPTY_TEMPLATE_STATE,
-} from './ApiKeyTemplateSection';
-import type { BerthCodeScopePayload, BerthCodeTemplateState } from './ApiKeyTemplateSection';
+  EMPTY_PRESET_STATE,
+  addScopeRequestFromEntry,
+  apiKeyDenialReason,
+  presetScopeEntries,
+} from '../scopeGrants';
+import type { PresetState } from '../scopeGrants';
+import { ApiKeyPresetSection } from './ApiKeyPresetSection';
 import { NewKeyResultModal } from './NewKeyResultModal';
-import type { CreatedApiKey, ScopeProgress } from './NewKeyResultModal';
+import type { CreatedApiKey, ScopeResult } from './NewKeyResultModal';
 
 interface NewAPIKeyForm {
   name: string;
@@ -39,115 +41,113 @@ export function CreateApiKeyModal({ isOpen, onClose, onCreated, onError }: Creat
   const queryClient = useQueryClient();
   const [formData, setFormData] = useState<NewAPIKeyForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [templateState, setTemplateState] = useState<BerthCodeTemplateState>(EMPTY_TEMPLATE_STATE);
-  const [templateError, setTemplateError] = useState<string | null>(null);
+  const [presetState, setPresetState] = useState<PresetState>(EMPTY_PRESET_STATE);
+  const [presetError, setPresetError] = useState<string | null>(null);
   const [newKeyData, setNewKeyData] = useState<CreatedApiKey | null>(null);
-  const [scopeProgress, setScopeProgress] = useState<ScopeProgress | null>(null);
-  const pendingTemplateScopes = useRef<BerthCodeScopePayload[]>([]);
+  const [scopeResult, setScopeResult] = useState<ScopeResult | null>(null);
 
   const setData = <K extends keyof NewAPIKeyForm>(field: K, value: NewAPIKeyForm[K]) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
+
   const reset = () => {
     setFormData(EMPTY_FORM);
     setErrors({});
-    setTemplateState(EMPTY_TEMPLATE_STATE);
-    setTemplateError(null);
+    setPresetState(EMPTY_PRESET_STATE);
+    setPresetError(null);
   };
 
-  const { data: serversResponse } = useGetApiV1Servers({
-    query: {
-      enabled: isOpen && templateState.kind === 'berth-code',
-    },
+  const { data: grantableResponse } = useGetApiV1ApiKeysGrantablePermissions({
+    query: { enabled: isOpen && presetState.presetId !== '' },
   });
-  const servers: ServerInfo[] = serversResponse?.data?.servers ?? [];
+  const grantable = grantableResponse?.data;
+  const { entries, skipped } = grantable
+    ? presetScopeEntries(presetState, apiKeyDenialReason(grantable))
+    : { entries: [], skipped: [] };
 
-  const addScopeMutation = usePostApiV1ApiKeysIdScopes();
+  const replaceScopes = usePutApiV1ApiKeysIdScopes();
 
-  const applyTemplateScopes = async (keyId: number, payloads: BerthCodeScopePayload[]) => {
-    setScopeProgress({ total: payloads.length, applied: 0, failures: [], done: false });
-    const failures: BerthCodeScopePayload[] = [];
-    let applied = 0;
-    await Promise.all(
-      payloads.map(async (payload) => {
-        try {
-          await addScopeMutation.mutateAsync({ id: keyId, data: payload });
-          applied += 1;
-        } catch {
-          failures.push(payload);
-        }
-      })
-    );
-    queryClient.invalidateQueries({
-      queryKey: getGetApiV1ApiKeysIdScopesQueryKey(keyId),
-    });
-    setScopeProgress({ total: payloads.length, applied, failures, done: true });
+  const applyScopes = async (keyId: number, desired: ScopeEntry[]) => {
+    setScopeResult({ status: 'applying' });
+    try {
+      const response = await replaceScopes.mutateAsync({
+        id: keyId,
+        data: { scopes: desired.map(addScopeRequestFromEntry) },
+      });
+      setScopeResult({ status: 'applied', count: response.data.length });
+    } catch (error) {
+      setScopeResult({
+        status: 'failed',
+        message: messageFromApiError(error, 'The permissions could not be applied'),
+      });
+    } finally {
+      queryClient.invalidateQueries({ queryKey: getGetApiV1ApiKeysIdScopesQueryKey(keyId) });
+    }
   };
 
-  const createMutation = usePostApiV1ApiKeys({
-    mutation: {
-      onSuccess: (response) => {
-        const payloads = pendingTemplateScopes.current;
-        pendingTemplateScopes.current = [];
-        const created: CreatedApiKey = {
-          id: response.data.api_key.id,
-          key: response.data.plain_key,
-          name: response.data.api_key.name,
-        };
-        setNewKeyData(created);
-        onClose();
-        reset();
-        onCreated?.(created);
-        if (payloads.length > 0) {
-          void applyTemplateScopes(response.data.api_key.id, payloads);
-        }
-      },
-      onError: (error: unknown) => {
-        console.error('Failed to create API key:', error);
-        setErrors(fieldErrorsFromApiError(error));
-        onError?.((error as { message?: string })?.message || 'Failed to create API key');
-      },
-    },
-  });
+  const createMutation = usePostApiV1ApiKeys();
 
-  const validateTemplate = (): string | null => {
-    if (templateState.kind !== 'berth-code') return null;
-    const invalid = templateState.stackPatterns.find(
-      (pattern) => pattern.length > 0 && stackPatternError(pattern) !== null
-    );
-    if (invalid !== undefined) {
+  const validatePreset = (): string | null => {
+    if (presetState.presetId === '') return null;
+    if (!grantable) return 'Your grantable permissions are still loading';
+    if (
+      presetState.stackPatterns.some((pattern) => pattern.length > 0 && stackPatternError(pattern))
+    ) {
       return 'Fix the highlighted stack patterns';
     }
-    if (!templateState.stackPatterns.some((pattern) => pattern.length > 0)) {
+    if (!presetState.stackPatterns.some((pattern) => pattern.length > 0)) {
       return 'Add at least one stack pattern';
     }
-    if (!templateState.allServers && templateState.serverIds.length === 0) {
+    if (!presetState.allServers && presetState.serverIds.length === 0) {
       return 'Select at least one server';
+    }
+    if (entries.length === 0) {
+      return 'Your account cannot grant any of these permissions on the chosen servers';
     }
     return null;
   };
 
-  const createAPIKey = async (e: React.FormEvent) => {
+  const createAPIKey = (e: React.FormEvent) => {
     e.preventDefault();
 
-    const templateErrorValue = validateTemplate();
-    setTemplateError(templateErrorValue);
-    if (templateErrorValue) return;
+    const presetErrorValue = validatePreset();
+    setPresetError(presetErrorValue);
+    if (presetErrorValue) return;
 
     const payload: { name: string; expires_at?: string } = { name: formData.name };
     if (formData.expires_at) {
       payload.expires_at = new Date(formData.expires_at).toISOString();
     }
+    const desired = entries;
 
-    pendingTemplateScopes.current =
-      templateState.kind === 'berth-code' ? berthCodeScopePayloads(templateState) : [];
-
-    createMutation.mutate({ data: payload });
+    createMutation.mutate(
+      { data: payload },
+      {
+        onSuccess: (response) => {
+          const created: CreatedApiKey = {
+            id: response.data.api_key.id,
+            key: response.data.plain_key,
+            name: response.data.api_key.name,
+          };
+          setNewKeyData(created);
+          onClose();
+          reset();
+          onCreated?.(created);
+          if (desired.length > 0) {
+            void applyScopes(created.id, desired);
+          }
+        },
+        onError: (error: unknown) => {
+          setErrors(fieldErrorsFromApiError(error));
+          onError?.(messageFromApiError(error, 'Failed to create API key'));
+        },
+      }
+    );
   };
 
   const closeResult = () => {
     setNewKeyData(null);
-    setScopeProgress(null);
+    setScopeResult(null);
   };
 
   return (
@@ -156,8 +156,7 @@ export function CreateApiKeyModal({ isOpen, onClose, onCreated, onError }: Creat
         isOpen={!!newKeyData}
         onClose={closeResult}
         newKeyData={newKeyData}
-        scopeProgress={scopeProgress}
-        servers={servers}
+        scopeResult={scopeResult}
       />
       <Modal
         isOpen={isOpen}
@@ -183,9 +182,9 @@ export function CreateApiKeyModal({ isOpen, onClose, onCreated, onError }: Creat
               type="submit"
               form="create-api-key-form"
               disabled={createMutation.isPending}
-              className={cn(theme.buttons.primary, createMutation.isPending && 'opacity-50')}
+              className={cn(theme.buttons.primary, 'disabled:opacity-50')}
             >
-              Create
+              {createMutation.isPending ? 'Creating...' : 'Create'}
             </button>
           </div>
         }
@@ -221,14 +220,13 @@ export function CreateApiKeyModal({ isOpen, onClose, onCreated, onError }: Creat
               <p className={cn('mt-1 text-sm', theme.text.danger)}>{errors.expires_at}</p>
             )}
           </div>
-          <ApiKeyTemplateSection
-            state={templateState}
-            servers={servers}
-            onChange={setTemplateState}
+          <ApiKeyPresetSection
+            state={presetState}
+            servers={grantable?.servers ?? []}
+            skipped={skipped}
+            onChange={setPresetState}
           />
-          {templateError && (
-            <p className={cn('mb-4 text-sm', theme.text.danger)}>{templateError}</p>
-          )}
+          {presetError && <p className={cn('mb-4 text-sm', theme.text.danger)}>{presetError}</p>}
         </form>
       </Modal>
     </>

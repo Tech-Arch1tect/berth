@@ -9,7 +9,6 @@ import {
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { Modal } from '../../../shared/components/Modal';
-import type { ServerInfo } from '../../../api/generated/models';
 
 export interface CreatedApiKey {
   id: number;
@@ -17,33 +16,23 @@ export interface CreatedApiKey {
   name: string;
 }
 
-export interface ScopeFailure {
-  permission: string;
-  stack_pattern: string;
-  server_id?: number;
-}
-
-export interface ScopeProgress {
-  total: number;
-  applied: number;
-  failures: ScopeFailure[];
-  done: boolean;
-}
+export type ScopeResult =
+  | { status: 'applying' }
+  | { status: 'applied'; count: number }
+  | { status: 'failed'; message: string };
 
 interface NewKeyResultModalProps {
   isOpen: boolean;
   onClose: () => void;
   newKeyData: CreatedApiKey | null;
-  scopeProgress: ScopeProgress | null;
-  servers: ServerInfo[];
+  scopeResult: ScopeResult | null;
 }
 
 export function NewKeyResultModal({
   isOpen,
   onClose,
   newKeyData,
-  scopeProgress,
-  servers,
+  scopeResult,
 }: NewKeyResultModalProps) {
   const navigate = useNavigate();
   const [copiedKey, setCopiedKey] = useState(false);
@@ -101,53 +90,36 @@ export function NewKeyResultModal({
           </button>
         </div>
       </div>
-      {scopeProgress && (
-        <div>
-          {!scopeProgress.done ? (
-            <p className={cn('text-sm', theme.text.muted)}>
-              Applying template scopes: {scopeProgress.applied} of {scopeProgress.total} applied...
-            </p>
-          ) : scopeProgress.failures.length === 0 ? (
-            <p className={cn('text-sm', theme.text.success)}>
-              All {scopeProgress.total} template scopes applied.
-            </p>
-          ) : (
-            <div className={cn(theme.intent.warning.surface, 'rounded-lg p-4')}>
-              <p className={cn('text-sm', theme.intent.warning.textStrong)}>
-                Applied {scopeProgress.applied} of {scopeProgress.total} template scopes. The API
-                key was created and stays editable; add the missing scopes from its Scopes page.
-              </p>
-              <ul className={cn('mt-2 text-sm', theme.intent.warning.textStrong)}>
-                {scopeProgress.failures.map((failure) => (
-                  <li
-                    key={`${failure.permission}-${failure.stack_pattern}-${failure.server_id ?? 'all'}`}
-                  >
-                    {failure.permission} on{' '}
-                    {failure.server_id
-                      ? (servers.find((server) => server.id === failure.server_id)?.name ??
-                        `server #${failure.server_id}`)
-                      : 'all servers'}{' '}
-                    (pattern "{failure.stack_pattern}")
-                  </li>
-                ))}
-              </ul>
-              <button
-                onClick={() =>
-                  navigate({
-                    to: '/api-keys/$keyid/scopes',
-                    params: { keyid: String(newKeyData?.id) },
-                  })
-                }
-                className={cn(
-                  'mt-3 inline-flex min-h-[44px] items-center text-sm leading-4',
-                  theme.buttons.secondary
-                )}
-              >
-                <EyeIcon className="h-4 w-4 mr-1" />
-                Manage Scopes
-              </button>
-            </div>
-          )}
+      {scopeResult?.status === 'applying' && (
+        <p className={cn('text-sm', theme.text.muted)}>Applying permissions...</p>
+      )}
+      {scopeResult?.status === 'applied' && (
+        <p className={cn('text-sm', theme.text.success)}>
+          Permissions applied: the key has {scopeResult.count}{' '}
+          {scopeResult.count === 1 ? 'scope' : 'scopes'}.
+        </p>
+      )}
+      {scopeResult?.status === 'failed' && (
+        <div className={cn(theme.intent.warning.surface, 'rounded-lg p-4')}>
+          <p className={cn('text-sm', theme.intent.warning.textStrong)}>
+            The API key was created without permissions: {scopeResult.message}. Add them from its
+            Scopes page.
+          </p>
+          <button
+            onClick={() =>
+              navigate({
+                to: '/api-keys/$keyid/scopes',
+                params: { keyid: String(newKeyData?.id) },
+              })
+            }
+            className={cn(
+              'mt-3 inline-flex min-h-[44px] items-center text-sm leading-4',
+              theme.buttons.secondary
+            )}
+          >
+            <EyeIcon className="h-4 w-4 mr-1" />
+            Manage Scopes
+          </button>
         </div>
       )}
     </Modal>
