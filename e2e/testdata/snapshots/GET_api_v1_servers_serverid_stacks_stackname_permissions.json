@@ -16,7 +16,8 @@
         "logs.read",
         "backups.read",
         "backups.manage",
-        "backups.restore"
+        "backups.restore",
+        "secrets.manage"
       ]
     },
     "success": true
