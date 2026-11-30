@@ -9,6 +9,7 @@ import (
 	"berth/internal/pkg/response"
 	"berth/internal/pkg/validation"
 	"errors"
+	"net/http"
 
 	"github.com/labstack/echo/v4"
 	"go.uber.org/zap"
@@ -19,7 +20,10 @@ type stackAuditLogger interface {
 }
 
 func (h *APIHandler) respondServiceError(c echo.Context, err error) error {
+	var rejected *ComposeRejectedError
 	switch {
+	case errors.As(err, &rejected):
+		return response.Err(c, http.StatusUnprocessableEntity, response.CodeUnprocessableEntity, rejected.Reason)
 	case errors.Is(err, ErrPermissionDenied):
 		return response.Forbidden(c, "Insufficient permissions")
 	case errors.Is(err, ErrStackAlreadyExists):

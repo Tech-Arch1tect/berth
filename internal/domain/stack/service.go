@@ -22,6 +22,14 @@ var (
 	ErrStackNotFound      = errors.New("stack not found")
 )
 
+type ComposeRejectedError struct {
+	Reason string
+}
+
+func (e *ComposeRejectedError) Error() string {
+	return e.Reason
+}
+
 type stackAgentClient interface {
 	MakeRequest(ctx context.Context, server *server.Server, method, endpoint string, payload any) (*http.Response, error)
 	MakeReadRequest(ctx context.Context, server *server.Server, method, endpoint string, payload any) (*http.Response, error)
@@ -695,16 +703,20 @@ func (s *Service) updateComposeOnAgent(ctx context.Context, server *server.Serve
 		return nil, ErrStackNotFound
 	}
 
+	if resp.StatusCode != http.StatusOK {
+		var agentError struct {
+			Error string `json:"error"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&agentError)
+		if resp.StatusCode == http.StatusUnprocessableEntity && agentError.Error != "" {
+			return nil, &ComposeRejectedError{Reason: agentError.Error}
+		}
+		return nil, fmt.Errorf("agent returned status %d: %s", resp.StatusCode, agentError.Error)
+	}
+
 	var result UpdateComposeResponse
 	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, fmt.Errorf("failed to decode agent response: %w", err)
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		if result.Message != "" {
-			return nil, fmt.Errorf("agent error: %s", result.Message)
-		}
-		return nil, fmt.Errorf("agent returned status %d", resp.StatusCode)
 	}
 
 	return &result, nil
