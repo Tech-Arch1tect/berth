@@ -7,6 +7,9 @@ import (
 	"berth/internal/pkg/echoparams"
 	"berth/internal/pkg/response"
 	"berth/internal/pkg/validation"
+	"errors"
+	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -249,4 +252,91 @@ func (h *Handler) RemoveScope(c echo.Context) error {
 	)
 
 	return response.OK(c, MessageData{Message: "Scope removed successfully"})
+}
+
+func (h *Handler) ReplaceScopes(c echo.Context) error {
+	p, err := authz.RequirePrincipal(c)
+	if err != nil {
+		return response.Unauthorized(c, "User not authenticated")
+	}
+
+	apiKeyID, err := echoparams.ParseUintParam(c, "id")
+	if err != nil {
+		return err
+	}
+
+	var req ReplaceScopesRequest
+	if err := validation.BindAndValidate(c, &req); err != nil {
+		return err
+	}
+
+	changes, err := h.service.ReplaceScopes(p, apiKeyID, req.Scopes)
+	var entriesErr *ScopeEntriesError
+	switch {
+	case errors.Is(err, ErrAPIKeyNotFound):
+		return response.NotFound(c, "API key not found")
+	case errors.As(err, &entriesErr):
+		details := make(map[string]string, len(entriesErr.Entries))
+		for index, message := range entriesErr.Entries {
+			details[fmt.Sprintf("scopes.%d", index)] = message
+		}
+		return response.ErrWithDetails(c, http.StatusUnprocessableEntity, response.CodeUnprocessableEntity,
+			"Some scopes cannot be granted; nothing was changed", details)
+	case err != nil:
+		return response.Internal(c, "Failed to save scopes")
+	}
+
+	username := session.ResolveUsername(c)
+	for _, scope := range changes.Added {
+		h.auditService.LogAPIKeyScopeEvent(
+			security.EventAPIKeyScopeAdded,
+			p.UserID(),
+			username,
+			apiKeyID,
+			scope.ID,
+			c.RealIP(),
+			map[string]any{
+				"server_id":     scope.ServerID,
+				"stack_pattern": scope.StackPattern,
+				"permission":    scope.Permission.Name,
+			},
+		)
+	}
+	for _, scope := range changes.Removed {
+		h.auditService.LogAPIKeyScopeEvent(
+			security.EventAPIKeyScopeRemoved,
+			p.UserID(),
+			username,
+			apiKeyID,
+			scope.ID,
+			c.RealIP(),
+			map[string]any{
+				"server_id":     scope.ServerID,
+				"stack_pattern": scope.StackPattern,
+				"permission":    scope.Permission.Name,
+			},
+		)
+	}
+
+	scopes, err := h.service.ListScopes(apiKeyID, p.UserID())
+	if err != nil {
+		return response.Internal(c, "Failed to list scopes")
+	}
+	responses := make([]APIKeyScopeInfo, len(scopes))
+	for i, scope := range scopes {
+		responses[i] = scope.ToResponse()
+	}
+	return response.OK(c, responses)
+}
+
+func (h *Handler) GrantablePermissions(c echo.Context) error {
+	p, err := authz.RequirePrincipal(c)
+	if err != nil {
+		return response.Unauthorized(c, "User not authenticated")
+	}
+	data, err := h.service.GrantablePermissions(p)
+	if err != nil {
+		return response.Internal(c, "Failed to list grantable permissions")
+	}
+	return response.OK(c, *data)
 }

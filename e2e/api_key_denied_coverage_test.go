@@ -78,6 +78,8 @@ func TestRequireAPIKeyDeniedCoverage(t *testing.T) {
 			"server_id": 1, "stack_pattern": "*", "permission": "stacks.read",
 		}},
 		{"DELETE /api/v1/api-keys/:id/scopes/:scopeId", http.MethodDelete, "/api/v1/api-keys/" + keyID + "/scopes/1", nil},
+		{"PUT /api/v1/api-keys/:id/scopes", http.MethodPut, "/api/v1/api-keys/" + keyID + "/scopes", map[string]any{"scopes": []any{}}},
+		{"GET /api/v1/api-keys/grantable-permissions", http.MethodGet, "/api/v1/api-keys/grantable-permissions", nil},
 	}
 
 	for _, tc := range cases {
@@ -157,6 +159,14 @@ func TestCrossUserResourceAccess_APIKeys(t *testing.T) {
 			"A adding scope to B's key must not succeed (201); got %d body=%s", resp.StatusCode, resp.GetString())
 		assert.Contains(t, []int{http.StatusNotFound, http.StatusForbidden, http.StatusBadRequest}, resp.StatusCode,
 			"expected 404/403/400, got %d", resp.StatusCode)
+	})
+
+	t.Run("user A cannot replace scopes of user B's key", func(t *testing.T) {
+		TagTest(t, http.MethodPut, "/api/v1/api-keys/:id/scopes", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
+		resp, err := clientA.Put("/api/v1/api-keys/"+bKeyID+"/scopes", map[string]any{"scopes": []any{}})
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusNotFound, resp.StatusCode,
+			"A replacing scopes of B's key must 404; body=%s", resp.GetString())
 	})
 
 	t.Run("user A cannot remove scope from user B's key", func(t *testing.T) {

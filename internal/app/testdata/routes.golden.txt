@@ -45,7 +45,9 @@ DELETE	/api/v1/api-keys/:id	internal/domain/apikey.(*Handler).RevokeAPIKey-fm
 GET	/api/v1/api-keys/:id	internal/domain/apikey.(*Handler).GetAPIKey-fm
 GET	/api/v1/api-keys/:id/scopes	internal/domain/apikey.(*Handler).ListScopes-fm
 POST	/api/v1/api-keys/:id/scopes	internal/domain/apikey.(*Handler).AddScope-fm
+PUT	/api/v1/api-keys/:id/scopes	internal/domain/apikey.(*Handler).ReplaceScopes-fm
 DELETE	/api/v1/api-keys/:id/scopes/:scopeId	internal/domain/apikey.(*Handler).RemoveScope-fm
+GET	/api/v1/api-keys/grantable-permissions	internal/domain/apikey.(*Handler).GrantablePermissions-fm
 POST	/api/v1/auth/login	internal/domain/auth.(*APIHandler).Login-fm
 POST	/api/v1/auth/logout	internal/domain/auth.(*APIHandler).Logout-fm
 POST	/api/v1/auth/password-reset	internal/domain/auth.(*APIHandler).RequestPasswordResetAPI-fm

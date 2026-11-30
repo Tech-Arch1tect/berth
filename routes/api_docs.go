@@ -1696,6 +1696,31 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Security("bearerAuth", "session").
 		Build()
 
+	apiDoc.Document("PUT", "/api/v1/api-keys/{id}/scopes").
+		Tags("api-keys").
+		Summary("Replace API key scopes").
+		Description("Replaces every scope of an API key with the given list in one transaction. Each entry is checked with the same rules as adding a single scope; if any entry cannot be granted nothing changes and the response names each failing entry by its index (details key scopes.N). Duplicate entries are merged. An empty list removes every scope.").
+		PathParam("id", "API key ID").TypeInt().Required().
+		Body(apikey.ReplaceScopesRequest{}, "The complete desired scope list").
+		Response(http.StatusOK, response.Response[[]apikey.APIKeyScopeInfo]{}, "Scopes after the replacement").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "API key not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "Some entries cannot be granted; nothing was changed").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/api-keys/grantable-permissions").
+		Tags("api-keys").
+		Summary("List permissions the caller can grant to API keys").
+		Description("Returns every permission with its description, the permissions the caller can grant on all servers, and per accessible server the permissions the caller can grant there. Uses the same rules as adding a scope.").
+		Response(http.StatusOK, response.Response[apikey.GrantablePermissionsData]{}, "Grantable permissions").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
 	apiDoc.Document("DELETE", "/api/v1/api-keys/{id}/scopes/{scopeId}").
 		Tags("api-keys").
 		Summary("Remove scope from API key").

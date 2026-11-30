@@ -2,14 +2,12 @@ package apikey
 
 import (
 	"berth/internal/domain/authz"
-	"berth/internal/domain/server"
 	"berth/internal/domain/user"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -266,117 +264,14 @@ func (s *Service) AddScope(p authz.Principal, apiKeyID uint, serverID *uint, sta
 		return err
 	}
 
-	if permission.IsAPIKeyOnly {
-		if strings.HasPrefix(permission.Name, "admin.") {
-			var u user.User
-			err = s.db.Preload("Roles").First(&u, p.UserID()).Error
-			if err != nil {
-				s.logger.Error("failed to load user roles",
-					zap.Error(err),
-					zap.Uint("user_id", p.UserID()),
-				)
-				return errors.New("failed to verify user permissions")
-			}
-
-			isAdmin := false
-			for _, role := range u.Roles {
-				if role.IsAdmin {
-					isAdmin = true
-					break
-				}
-			}
-
-			if !isAdmin {
-				s.logger.Warn("non-admin user attempted to grant admin API key scope",
-					zap.Uint("user_id", p.UserID()),
-					zap.String("permission", permissionName),
-				)
-				return errors.New("admin role required to grant admin API key scopes")
-			}
-		}
-	} else if serverID != nil {
-
-		var srv server.Server
-		err = s.db.First(&srv, *serverID).Error
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				return errors.New("server not found")
-			}
-			return err
-		}
-
-		hasAccess, err := s.authzSvc.HasServerAccess(p, *serverID)
-		if err != nil {
-			s.logger.Error("failed to check user server access",
-				zap.Error(err),
-				zap.Uint("user_id", p.UserID()),
-				zap.Uint("server_id", *serverID),
-			)
-			return errors.New("failed to verify server access")
-		}
-		if !hasAccess {
-			s.logger.Warn("user attempted to add scope for unauthorized server",
-				zap.Uint("user_id", p.UserID()),
-				zap.Uint("server_id", *serverID),
-			)
-			return errors.New("you do not have access to this server")
-		}
-
-		hasPermission, err := s.authzSvc.HasServerPermission(p, *serverID, permissionName)
-		if err != nil {
-			s.logger.Error("failed to check user permission",
-				zap.Error(err),
-				zap.Uint("user_id", p.UserID()),
-				zap.Uint("server_id", *serverID),
-				zap.String("permission", permissionName),
-			)
-			return errors.New("failed to verify permission")
-		}
-		if !hasPermission {
-			s.logger.Warn("user attempted to grant permission they don't have",
-				zap.Uint("user_id", p.UserID()),
-				zap.Uint("server_id", *serverID),
-				zap.String("permission", permissionName),
-			)
-			return errors.New("you do not have this permission to grant")
-		}
-	} else {
-
-		accessibleServers, err := s.authzSvc.ReachableServerIDs(p)
-		if err != nil {
-			s.logger.Error("failed to get user accessible servers",
-				zap.Error(err),
-				zap.Uint("user_id", p.UserID()),
-			)
-			return errors.New("failed to verify server access")
-		}
-
-		if len(accessibleServers) == 0 {
-			s.logger.Warn("user attempted to create 'all servers' scope with no server access",
-				zap.Uint("user_id", p.UserID()),
-			)
-			return errors.New("you do not have access to any servers")
-		}
-
-		hasPermissionAnywhere := false
-		for _, srvID := range accessibleServers {
-			hasPermission, err := s.authzSvc.HasServerPermission(p, srvID, permissionName)
-			if err != nil {
-				continue
-			}
-			if hasPermission {
-				hasPermissionAnywhere = true
-				break
-			}
-		}
-
-		if !hasPermissionAnywhere {
-			s.logger.Warn("user attempted to grant permission they don't have on any server",
-				zap.Uint("user_id", p.UserID()),
-				zap.String("permission", permissionName),
-			)
-			return errors.New("you do not have this permission on any accessible server")
-		}
+	if err := s.checkScopeGrant(p, serverID, permission); err != nil {
+		s.logger.Warn("API key scope grant refused",
+			zap.Error(err),
+			zap.Uint("user_id", p.UserID()),
+			zap.Any("server_id", serverID),
+			zap.String("permission", permissionName),
+		)
+		return err
 	}
 
 	var existing APIKeyScope

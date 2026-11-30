@@ -15,6 +15,7 @@ var (
 	ErrScopeStackPatternTooLong      = errors.New("Stack pattern must be less than 255 characters")
 	ErrScopeStackPatternInvalidChars = errors.New("Stack pattern contains invalid characters. Only alphanumeric, dash, underscore, dot, and asterisk are allowed")
 	ErrScopePermissionRequired       = errors.New("Permission is required")
+	ErrScopesRequired                = errors.New("Scopes are required; send an empty list to remove every scope")
 )
 
 type CreateAPIKeyRequest struct {
@@ -56,6 +57,17 @@ func (r *AddScopeRequest) Validate() error {
 	return nil
 }
 
+type ReplaceScopesRequest struct {
+	Scopes []AddScopeRequest `json:"scopes"`
+}
+
+func (r *ReplaceScopesRequest) Validate() error {
+	if r.Scopes == nil {
+		return ErrScopesRequired
+	}
+	return nil
+}
+
 func isValidStackPatternChar(r rune) bool {
 	switch {
 	case r >= 'a' && r <= 'z':
@@ -78,4 +90,22 @@ type CreateAPIKeyData struct {
 
 type MessageData struct {
 	Message string `json:"message"`
+}
+
+type GrantablePermission struct {
+	Name         string `json:"name"`
+	Description  string `json:"description"`
+	IsAPIKeyOnly bool   `json:"is_api_key_only"`
+}
+
+type GrantableServer struct {
+	ServerID    uint     `json:"server_id"`
+	ServerName  string   `json:"server_name"`
+	Permissions []string `json:"permissions"`
+}
+
+type GrantablePermissionsData struct {
+	Permissions []GrantablePermission `json:"permissions"`
+	AllServers  []string              `json:"all_servers"`
+	Servers     []GrantableServer     `json:"servers"`
 }
