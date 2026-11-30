@@ -21,6 +21,7 @@ import (
 	"berth/internal/domain/rbac"
 	"berth/internal/domain/registry"
 	"berth/internal/domain/s3buckets"
+	"berth/internal/domain/secrets"
 	"berth/internal/domain/security"
 	"berth/internal/domain/server"
 	"berth/internal/domain/stack"
@@ -87,7 +88,7 @@ func registerRoutes(g *Graph) {
 		g.AuthAPIHandler, g.ServerUserAPIHandler, authzEngine,
 		g.StackAPIHandler, g.FilesAPIHandler, g.BackupsAPIHandler, g.LogsHandler, g.OperationsHandler,
 		g.OperationLogsHandler, g.MaintAPIHandler, g.VulnscanHandler,
-		g.ImageUpdatesAPIHandler, g.APIKeyHandler, g.VersionHandler, g.RegistryAPIHandler)
+		g.ImageUpdatesAPIHandler, g.APIKeyHandler, g.VersionHandler, g.RegistryAPIHandler, g.SecretsAPIHandler)
 	adminRegistrar := registerAdminAPIRoutes(api, generalApiRateLimit, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc,
 		g.RBACAPIHandler, g.OperationLogsHandler,
 		g.ServerAPIHandler, g.DataExportHandler, g.SecurityHandler, g.S3BucketsAPIHandler, g.BackupsAPIHandler, authzEngine)
@@ -136,7 +137,7 @@ func registerProtectedAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middle
 	authzEngine *authzengine.Engine, stackAPIHandler *stack.APIHandler, filesAPIHandler *files.APIHandler, backupsAPIHandler *backups.APIHandler, logsHandler *logs.Handler,
 	operationsHandler *operations.Handler, operationLogsHandler *operationlogs.Handler, maintenanceAPIHandler *maintenance.APIHandler,
 	vulnscanHandler *vulnscan.Handler, imageUpdatesAPIHandler *imageupdates.APIHandler, apiKeyHandler *apikey.Handler,
-	versionHandler *version.Handler, registryAPIHandler *registry.APIHandler) *authz.Registrar {
+	versionHandler *version.Handler, registryAPIHandler *registry.APIHandler, secretsAPIHandler *secrets.APIHandler) *authz.Registrar {
 
 	apiProtected := api.Group("")
 	apiProtected.Use(generalApiRateLimit)
@@ -161,6 +162,9 @@ func registerProtectedAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middle
 	}
 	if filesAPIHandler != nil {
 		filesAPIHandler.RegisterProtectedAPIRoutes(protectedRegistrar)
+	}
+	if secretsAPIHandler != nil {
+		secretsAPIHandler.RegisterProtectedAPIRoutes(protectedRegistrar)
 	}
 	if backupsAPIHandler != nil {
 		backupsAPIHandler.RegisterProtectedAPIRoutes(protectedRegistrar)

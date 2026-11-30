@@ -107,6 +107,10 @@ GET	/api/v1/servers/:serverid/stacks/:stackname/logs	internal/domain/logs.(*Hand
 GET	/api/v1/servers/:serverid/stacks/:stackname/networks	internal/domain/stack.(*APIHandler).GetStackNetworks-fm
 POST	/api/v1/servers/:serverid/stacks/:stackname/operations	internal/domain/operations.(*Handler).StartOperation-fm
 GET	/api/v1/servers/:serverid/stacks/:stackname/permissions	internal/domain/stack.(*APIHandler).CheckPermissions-fm
+GET	/api/v1/servers/:serverid/stacks/:stackname/secrets	internal/domain/secrets.(*APIHandler).List-fm
+DELETE	/api/v1/servers/:serverid/stacks/:stackname/secrets/:name	internal/domain/secrets.(*APIHandler).Delete-fm
+PUT	/api/v1/servers/:serverid/stacks/:stackname/secrets/:name	internal/domain/secrets.(*APIHandler).Set-fm
+POST	/api/v1/servers/:serverid/stacks/:stackname/secrets/:name/generate	internal/domain/secrets.(*APIHandler).Generate-fm
 GET	/api/v1/servers/:serverid/stacks/:stackname/stats	internal/domain/stack.(*APIHandler).GetStackStats-fm
 GET	/api/v1/servers/:serverid/stacks/:stackname/volumes	internal/domain/stack.(*APIHandler).GetStackVolumes-fm
 GET	/api/v1/servers/:serverid/stacks/:stackname/vulnscan	internal/domain/vulnscan.(*Handler).GetLatestScanForStack-fm

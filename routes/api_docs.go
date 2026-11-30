@@ -16,6 +16,7 @@ import (
 	"berth/internal/domain/rbac"
 	"berth/internal/domain/registry"
 	"berth/internal/domain/s3buckets"
+	"berth/internal/domain/secrets"
 	"berth/internal/domain/security"
 	"berth/internal/domain/server"
 	"berth/internal/domain/session"
@@ -887,6 +888,69 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Path parameter is required").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "apiKey", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/servers/{serverid}/stacks/{stackname}/secrets").
+		Tags("secrets").
+		Summary("List stack secrets").
+		Description("Lists the stack's secrets: name, when it was last written, and the absolute path on the server to reference as a compose secret file. Values are never returned. Requires secrets.manage.").
+		PathParam("serverid", "Server ID").TypeInt().Required().
+		PathParam("stackname", "Stack name").Required().
+		Response(http.StatusOK, response.Response[secrets.ListSecretsData]{}, "Secrets of the stack").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "apiKey", "session").
+		Build()
+
+	apiDoc.Document("PUT", "/api/v1/servers/{serverid}/stacks/{stackname}/secrets/{name}").
+		Tags("secrets").
+		Summary("Set a stack secret").
+		Description("Creates or replaces a secret's value. The value is written on the server and can never be read back through Berth. Requires secrets.manage.").
+		PathParam("serverid", "Server ID").TypeInt().Required().
+		PathParam("stackname", "Stack name").Required().
+		PathParam("name", "Secret name: letters, digits, dots, dashes and underscores, not starting with a dot").Required().
+		Body(secrets.SetSecretRequest{}, "The secret value").
+		Response(http.StatusNoContent, nil, "Secret written").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid name or value").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "apiKey", "session").
+		Build()
+
+	apiDoc.Document("POST", "/api/v1/servers/{serverid}/stacks/{stackname}/secrets/{name}/generate").
+		Tags("secrets").
+		Summary("Generate a stack secret").
+		Description("Creates or replaces a secret with a random value generated on the server. Nobody sees the value. Requires secrets.manage.").
+		PathParam("serverid", "Server ID").TypeInt().Required().
+		PathParam("stackname", "Stack name").Required().
+		PathParam("name", "Secret name").Required().
+		Response(http.StatusNoContent, nil, "Secret generated").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid name").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "apiKey", "session").
+		Build()
+
+	apiDoc.Document("DELETE", "/api/v1/servers/{serverid}/stacks/{stackname}/secrets/{name}").
+		Tags("secrets").
+		Summary("Delete a stack secret").
+		Description("Deletes a secret file. Containers already running keep the copy they mounted until recreated. Requires secrets.manage.").
+		PathParam("serverid", "Server ID").TypeInt().Required().
+		PathParam("stackname", "Stack name").Required().
+		PathParam("name", "Secret name").Required().
+		Response(http.StatusNoContent, nil, "Secret deleted").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid name").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Secret or stack not found").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()

@@ -67,6 +67,7 @@ const (
 	TargetTypeRegistryCredential = "registry_credential"
 	TargetTypeAPIKey             = "api_key"
 	TargetTypeAPIKeyScope        = "api_key_scope"
+	TargetTypeStackSecret        = "stack_secret"
 	TargetTypeS3Bucket           = "s3_bucket"
 )
 

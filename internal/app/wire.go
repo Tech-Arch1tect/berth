@@ -24,6 +24,7 @@ import (
 	"berth/internal/domain/rbac"
 	"berth/internal/domain/registry"
 	"berth/internal/domain/s3buckets"
+	"berth/internal/domain/secrets"
 	"berth/internal/domain/security"
 	"berth/internal/domain/server"
 	"berth/internal/domain/session"
@@ -112,6 +113,7 @@ type Graph struct {
 	MaintAPIHandler        *maintenance.APIHandler
 	FilesSvc               *files.Service
 	FilesAPIHandler        *files.APIHandler
+	SecretsAPIHandler      *secrets.APIHandler
 	BackupsSvc             *backups.Service
 	BackupsAPIHandler      *backups.APIHandler
 	LogsSvc                *logs.Service
@@ -240,6 +242,7 @@ func Build(
 
 	g.FilesSvc = files.NewService(g.AgentSvc, g.ServerSvc, g.AuthzEngine, logger)
 	g.FilesAPIHandler = files.NewAPIHandler(g.FilesSvc, g.SecurityAuditSvc)
+	g.SecretsAPIHandler = secrets.NewAPIHandler(secrets.NewService(g.AgentSvc, g.ServerSvc, logger), g.SecurityAuditSvc, logger)
 
 	g.BackupsSvc = backups.NewService(g.AgentSvc, g.ServerSvc, g.AuthzEngine, g.S3BucketsSvc, logger)
 	g.BackupsAPIHandler = backups.NewAPIHandler(g.BackupsSvc, g.SecurityAuditSvc)

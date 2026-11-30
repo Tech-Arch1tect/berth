@@ -105,6 +105,14 @@
           "resource": "backups"
         },
         {
+          "action": "manage",
+          "description": "Set, generate and delete stack secrets (values can never be read back)",
+          "id": "\u003c\u003cID\u003e\u003e",
+          "is_api_key_only": false,
+          "name": "secrets.manage",
+          "resource": "secrets"
+        },
+        {
           "action": "read",
           "description": "View users and their roles",
           "id": "\u003c\u003cID\u003e\u003e",

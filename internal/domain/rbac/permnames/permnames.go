@@ -12,6 +12,7 @@ const (
 	RegistriesManage       = "registries.manage"
 	BackupsRead            = "backups.read"
 	BackupsManage          = "backups.manage"
+	SecretsManage          = "secrets.manage"
 	BackupsRestore         = "backups.restore"
 )
 
