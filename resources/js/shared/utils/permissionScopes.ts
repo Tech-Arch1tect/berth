@@ -62,9 +62,9 @@ export const OPERATOR_PRESET: PermissionPreset = {
   permissions: [...READ_ONLY_PERMISSIONS, PERM_STACKS_MANAGE],
 };
 
-export const CODING_AGENT_PRESET: PermissionPreset = {
-  id: 'coding-agent',
-  label: 'Coding agent',
+export const BERTH_CODE_PRESET: PermissionPreset = {
+  id: 'berth-code',
+  label: 'Berth Code',
   permissions: [PERM_SERVERS_READ, PERM_STACKS_READ, PERM_FILES_READ],
 };
 

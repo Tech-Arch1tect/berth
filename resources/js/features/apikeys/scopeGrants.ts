@@ -5,7 +5,7 @@ import type {
 } from '../../api/generated/models';
 import { PERM_FILES_WRITE } from '../../shared/constants/permissions';
 import {
-  CODING_AGENT_PRESET,
+  BERTH_CODE_PRESET,
   OPERATOR_PRESET,
   READ_ONLY_PRESET,
 } from '../../shared/utils/permissionScopes';
@@ -15,7 +15,7 @@ import type {
   SkippedPermission,
 } from '../../shared/utils/permissionScopes';
 
-export const API_KEY_PRESETS = [READ_ONLY_PRESET, OPERATOR_PRESET, CODING_AGENT_PRESET];
+export const API_KEY_PRESETS = [READ_ONLY_PRESET, OPERATOR_PRESET, BERTH_CODE_PRESET];
 
 export const isAdminPermission = (permission: string) => permission.startsWith('admin.');
 
@@ -65,7 +65,7 @@ export const EMPTY_PRESET_STATE: PresetState = {
 export function presetPermissions(state: PresetState): string[] {
   const preset = API_KEY_PRESETS.find((candidate) => candidate.id === state.presetId);
   if (!preset) return [];
-  return preset.id === CODING_AGENT_PRESET.id && state.fileEditing
+  return preset.id === BERTH_CODE_PRESET.id && state.fileEditing
     ? [...preset.permissions, PERM_FILES_WRITE]
     : preset.permissions;
 }

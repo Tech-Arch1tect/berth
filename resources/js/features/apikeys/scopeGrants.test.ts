@@ -40,7 +40,7 @@ describe('presetScopeEntries', () => {
     const { entries, skipped } = presetScopeEntries(
       {
         ...EMPTY_PRESET_STATE,
-        presetId: 'coding-agent',
+        presetId: 'berth-code',
         fileEditing: true,
         allServers: false,
         serverIds: [1, 2],

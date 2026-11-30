@@ -2,7 +2,7 @@ import { TrashIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import type { GrantableServer } from '../../../api/generated/models';
-import { CODING_AGENT_PRESET, stackPatternError } from '../../../shared/utils/permissionScopes';
+import { BERTH_CODE_PRESET, stackPatternError } from '../../../shared/utils/permissionScopes';
 import type { SkippedPermission } from '../../../shared/utils/permissionScopes';
 import { API_KEY_PRESETS, presetPermissions } from '../scopeGrants';
 import type { PresetState } from '../scopeGrants';
@@ -179,7 +179,7 @@ export function ApiKeyPresetSection({
             )}
           </fieldset>
 
-          {state.presetId === CODING_AGENT_PRESET.id && (
+          {state.presetId === BERTH_CODE_PRESET.id && (
             <div className="mb-4">
               <label className="flex cursor-pointer items-center space-x-3">
                 <input
