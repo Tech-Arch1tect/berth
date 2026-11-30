@@ -106,3 +106,21 @@ func TestBackupHandlersAnswerBadRequestForTheAgentsRejection(t *testing.T) {
 		require.Contains(t, recorder.Body.String(), "Invalid backup id", route)
 	}
 }
+
+func TestBackupBrowseAndDownloadAnswerForbiddenForSecrets(t *testing.T) {
+	service := NewService(answeringAgent{status: http.StatusForbidden, body: `{"error":"secrets cannot be browsed or downloaded"}`}, enabledServer{}, allowEverything{}, nil, zap.NewNop())
+	handler := NewAPIHandler(service, nil)
+	for route, call := range map[string]echo.HandlerFunc{
+		"files":    handler.ListBackupFiles,
+		"download": handler.DownloadBackupFiles,
+	} {
+		recorder := httptest.NewRecorder()
+		c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/?component=secrets&path=/", nil), recorder)
+		c.SetParamNames("serverid", "stackname", "backupid")
+		c.SetParamValues("1", "web", "run")
+		authz.SetPrincipal(c, authz.NewPrincipal(1, true, nil))
+		require.NoError(t, call(c), route)
+		require.Equal(t, http.StatusForbidden, recorder.Code, "%s: %s", route, recorder.Body.String())
+		require.Contains(t, recorder.Body.String(), "secrets cannot be browsed or downloaded", route)
+	}
+}

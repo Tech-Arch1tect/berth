@@ -836,7 +836,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusOK, response.Response[backups.BackupFileListing]{}, "Directory listing").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
-		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions, or the component holds secrets, which cannot be browsed").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Backup, component or path not found").
 		Response(http.StatusConflict, response.ErrorResponseBody{}, "Backups not enabled for this server, or repository in use").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
@@ -855,7 +855,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		ResponseBinary(http.StatusOK, "application/octet-stream", "File content, or a tar.gz archive for folder and multi-path selections").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
-		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions, or the component holds secrets, which cannot be downloaded").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Backup, component or path not found").
 		Response(http.StatusConflict, response.ErrorResponseBody{}, "Backups not enabled for this server, or repository in use").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").

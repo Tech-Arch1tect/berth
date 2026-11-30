@@ -290,6 +290,8 @@ func (h *APIHandler) browseParams(c echo.Context) (p authz.Principal, serverID u
 
 func (h *APIHandler) browseError(c echo.Context, err error) error {
 	switch {
+	case errors.Is(err, ErrComponentNotBrowsable):
+		return response.Forbidden(c, err.Error())
 	case errors.Is(err, ErrAccessDenied):
 		return response.Forbidden(c, "access denied")
 	case errors.Is(err, ErrBackupNotFound):

@@ -23,6 +23,7 @@ var ErrBackupRequestRejected = errors.New("the agent rejected the backup request
 var ErrRepositoryBusy = errors.New("the backup repository is in use by another operation; try again once it finishes")
 var ErrBackupsNotEnabled = errors.New("backups are not enabled for this server; an administrator can enable them and set an encryption password in the server settings")
 var ErrAccessDenied = errors.New("access denied")
+var ErrComponentNotBrowsable = errors.New("secrets cannot be browsed or downloaded")
 var ErrBackupStorageUnavailable = errors.New("backup storage status is unavailable")
 var ErrBackupPasswordUnavailable = errors.New("a backup encryption password is not configured for this server")
 var ErrServerNotFound = errors.New("server not found")
@@ -530,6 +531,8 @@ func (s *Service) ListBackupFiles(ctx context.Context, p authz.Principal, server
 	case http.StatusOK:
 	case http.StatusNotFound:
 		return nil, ErrBackupNotFound
+	case http.StatusForbidden:
+		return nil, ErrComponentNotBrowsable
 	case http.StatusBadRequest:
 		return nil, agentRejection(resp)
 	case http.StatusConflict:
@@ -593,6 +596,9 @@ func (s *Service) DownloadBackupFiles(ctx context.Context, p authz.Principal, se
 		rejection := agentRejection(resp)
 		_ = resp.Body.Close()
 		return nil, rejection
+	case http.StatusForbidden:
+		_ = resp.Body.Close()
+		return nil, ErrComponentNotBrowsable
 	case http.StatusConflict:
 		_ = resp.Body.Close()
 		return nil, ErrRepositoryBusy
