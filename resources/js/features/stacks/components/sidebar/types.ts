@@ -8,6 +8,7 @@ export type SidebarSelection =
   | { type: 'overview' }
   | { type: 'logs' }
   | { type: 'files' }
+  | { type: 'secrets' }
   | { type: 'stats' }
   | { type: 'security' }
   | { type: 'images' }

@@ -6,6 +6,7 @@ const stackSections = [
   'services',
   'logs',
   'files',
+  'secrets',
   'stats',
   'security',
   'images',

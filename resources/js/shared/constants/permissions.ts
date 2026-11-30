@@ -10,6 +10,7 @@ export const PERM_REGISTRIES_MANAGE = 'registries.manage';
 export const PERM_BACKUPS_READ = 'backups.read';
 export const PERM_BACKUPS_MANAGE = 'backups.manage';
 export const PERM_BACKUPS_RESTORE = 'backups.restore';
+export const PERM_SECRETS_MANAGE = 'secrets.manage';
 
 export const PERM_ADMIN_USERS_READ = 'admin.users.read';
 export const PERM_ADMIN_USERS_WRITE = 'admin.users.write';

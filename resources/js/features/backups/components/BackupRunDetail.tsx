@@ -116,7 +116,7 @@ export function BackupRunDetail({
                 <div className="flex items-baseline justify-between gap-2">
                   <span className={cn('text-sm font-medium', theme.text.strong)}>{label}</span>
                   <span className="flex items-center gap-2">
-                    {component.snapshot_id && canBrowseFiles && (
+                    {component.snapshot_id && canBrowseFiles && component.kind !== 'secrets' && (
                       <button
                         type="button"
                         onClick={() => onBrowse(component.id, label)}

@@ -22,6 +22,7 @@ import LogViewer from '../../../logs/components/LogViewer';
 import { FileManager } from '../../../files/components/FileManager';
 import { VulnerabilityScanPanel } from '../../../vulnerability-scan/components';
 import { BackupsPanel } from '../../../backups/components';
+import { SecretsPanel } from '../../../secrets/components/SecretsPanel';
 import { StackImagesTab } from '../images';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
@@ -47,6 +48,7 @@ interface StackContentProps {
     canViewBackups: boolean;
     canManageBackups: boolean;
     canRestoreBackups: boolean;
+    canManageSecrets: boolean;
   };
   onQuickOperation: (operation: OperationRequest) => void;
   isOperationRunning: boolean;
@@ -284,6 +286,21 @@ export const StackContent: FC<StackContentProps> = ({
           <StackImagesTab imageUpdates={imageUpdates} />
         </div>
       );
+
+    case 'secrets':
+      if (!permissions.canManageSecrets) {
+        return (
+          <div className="flex items-center justify-center h-full">
+            <div className="text-center">
+              <p className={cn('text-lg font-medium', theme.text.muted)}>Permission denied</p>
+              <p className={cn('text-sm', theme.text.subtle)}>
+                You don't have permission to manage secrets
+              </p>
+            </div>
+          </div>
+        );
+      }
+      return <SecretsPanel serverid={serverid} stackname={stackname} />;
 
     case 'backups':
       if (!permissions.canViewBackups) {

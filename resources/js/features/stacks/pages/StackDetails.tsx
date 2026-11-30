@@ -21,6 +21,7 @@ import {
   PERM_BACKUPS_READ,
   PERM_BACKUPS_MANAGE,
   PERM_BACKUPS_RESTORE,
+  PERM_SECRETS_MANAGE,
 } from '../../../shared/constants/permissions';
 import { SectionTabs } from '../../../shared/components/SectionTabs';
 import type { Tab } from '../../../shared/components/Tabs';
@@ -33,6 +34,7 @@ import {
   CubeIcon,
   DocumentTextIcon,
   FolderIcon,
+  KeyIcon,
   ChartBarIcon,
   ShieldExclamationIcon,
   Square2StackIcon,
@@ -52,6 +54,7 @@ const TAB_FOR_SELECTION: Record<SidebarSelection['type'], StackSection> = {
   environment: 'resources',
   logs: 'logs',
   files: 'files',
+  secrets: 'secrets',
   stats: 'stats',
   security: 'security',
   images: 'images',
@@ -113,6 +116,8 @@ export default function StackDetails() {
     stack.stackPermissions?.permissions?.includes(PERM_BACKUPS_MANAGE) ?? false;
   const canRestoreBackups =
     stack.stackPermissions?.permissions?.includes(PERM_BACKUPS_RESTORE) ?? false;
+  const canManageSecrets =
+    stack.stackPermissions?.permissions?.includes(PERM_SECRETS_MANAGE) ?? false;
 
   const { updates, lastChecked } = useStackImageUpdates({
     serverid,
@@ -144,6 +149,7 @@ export default function StackDetails() {
     },
     { id: 'logs', label: 'Logs', icon: DocumentTextIcon, disabled: !canViewLogs },
     { id: 'files', label: 'Files', icon: FolderIcon, disabled: !canViewFiles },
+    { id: 'secrets', label: 'Secrets', icon: KeyIcon, disabled: !canManageSecrets },
     { id: 'stats', label: 'Stats', icon: ChartBarIcon },
     { id: 'security', label: 'Security', icon: ShieldExclamationIcon },
     { id: 'images', label: 'Images', icon: Square2StackIcon },
@@ -241,6 +247,7 @@ export default function StackDetails() {
                     canViewBackups,
                     canManageBackups,
                     canRestoreBackups,
+                    canManageSecrets,
                   }}
                   onQuickOperation={stack.handleQuickOperation}
                   isOperationRunning={stack.quickOperationState.isRunning}

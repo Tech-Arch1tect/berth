@@ -29,6 +29,8 @@ export function describeComponent(component: Component): { label: string; detail
       return { label: 'Stack directory', detail: component.source_path ?? '' };
     case 'volume':
       return { label: 'Volume', detail: component.volume_name ?? '' };
+    case 'secrets':
+      return { label: 'Secrets', detail: component.source_path ?? '' };
     case 'bind-mount':
       return { label: 'Bind mount', detail: component.source_path ?? '' };
     case 'anonymous-volume':
