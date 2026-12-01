@@ -5,6 +5,7 @@ import {
   getApiV1ServersServeridStacksStacknameLogs,
   getApiV1ServersServeridStacksStacknameContainersContainerNameLogs,
 } from '../../../api/generated/logs/logs';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 
 interface UseLogsOptions {
   serverid: number;
@@ -95,7 +96,7 @@ export const useLogs = ({ serverid, stackname, containerName }: UseLogsOptions):
           lastFetchTimeRef.current = new Date().toISOString();
         }
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch logs');
+        setError(messageFromApiError(err, 'Failed to fetch logs'));
         if (!silent) {
           setLogs([]);
         }

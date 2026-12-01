@@ -1,4 +1,5 @@
 import { useGetApiV1ServersServeridStacksStackname } from '../../../api/generated/stacks/stacks';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 
 interface UseStackDetailsParams {
   serverid: number;
@@ -34,6 +35,8 @@ export const useStackDetails = ({ serverid, stackname }: UseStackDetailsParams) 
 
     data: query.data,
 
-    error: query.error ? new Error(String(query.error)) : null,
+    error: query.error
+      ? new Error(messageFromApiError(query.error, 'Unable to connect to the Docker stack.'))
+      : null,
   };
 };
