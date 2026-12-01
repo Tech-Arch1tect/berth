@@ -8,7 +8,12 @@ import type { RawComposeConfig } from '../types';
 const compose = {
   services: {
     web: { image: 'nginx:1' },
-    db: { image: 'postgres:16' },
+    db: {
+      image: 'postgres:16',
+      init: true,
+      healthcheck: { test: ['CMD', 'pg_isready'] },
+      depends_on: { web: { condition: 'service_started' } },
+    },
   },
 } as unknown as RawComposeConfig;
 
@@ -55,5 +60,28 @@ describe('renaming a service in the compose editor', () => {
 
     expect(editor.current.state.pendingChanges.deleteServices).toEqual(['db']);
     expect(editor.current.state.pendingChanges.renameServices).toEqual({});
+  });
+});
+
+describe('removing ordering and process settings in the compose editor', () => {
+  it('sends removals the agent understands and shows them as gone', () => {
+    const editor = renderEditor();
+    expect(editor.current.getServiceConfig('db')?.init).toBe(true);
+
+    act(() => editor.current.updateService('db', { healthcheck: {}, init: false, depends_on: {} }));
+
+    expect(editor.current.state.pendingChanges.serviceChanges).toEqual({
+      db: { healthcheck: {}, init: false, depends_on: {} },
+    });
+    const db = editor.current.getServiceConfig('db');
+    expect(db?.healthcheck).toBeUndefined();
+    expect(db?.init).toBeUndefined();
+    expect(db?.depends_on).toEqual({});
+  });
+
+  it('turns init on for a service without it', () => {
+    const editor = renderEditor();
+    act(() => editor.current.updateService('web', { init: true }));
+    expect(editor.current.getServiceConfig('web')?.init).toBe(true);
   });
 });

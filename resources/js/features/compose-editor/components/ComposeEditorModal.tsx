@@ -9,6 +9,7 @@ import { theme } from '../../../shared/theme';
 import { PortsField } from './fields/PortsField';
 import { VolumeMountsField } from './fields/VolumeMountsField';
 import { HealthcheckField } from './fields/HealthcheckField';
+import { InitField } from './fields/InitField';
 import { DependsOnField } from './fields/DependsOnField';
 import { CommandField } from './fields/CommandField';
 import { DeployField } from './fields/DeployField';
@@ -629,6 +630,7 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({ serviceName, disabled }) 
   const currentEnvironment: Record<string, string> = config?.environment || {};
   const currentLabels: Record<string, string> = config?.labels || {};
   const currentRestart: string | undefined = config?.restart;
+  const currentInit = config?.init === true;
 
   const currentNetworks: Record<string, ServiceNetworkConfig | null> = config?.networks
     ? Object.fromEntries(
@@ -743,7 +745,7 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({ serviceName, disabled }) 
   const handleHealthcheckChange = useCallback(
     (healthcheck: HealthcheckChange | null | undefined) => {
       if (healthcheck !== undefined) {
-        updateService(serviceName, { healthcheck: healthcheck ?? undefined });
+        updateService(serviceName, { healthcheck: healthcheck ?? {} });
       }
     },
     [serviceName, updateService]
@@ -806,6 +808,12 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({ serviceName, disabled }) 
         <ImageField image={currentImage} onChange={handleImageChange} disabled={disabled} />
 
         <RestartField restart={currentRestart} onChange={handleRestartChange} disabled={disabled} />
+
+        <InitField
+          init={currentInit}
+          onChange={(init) => updateService(serviceName, { init })}
+          disabled={disabled}
+        />
 
         <PortsField ports={currentPorts} onChange={handlePortsChange} disabled={disabled} />
 

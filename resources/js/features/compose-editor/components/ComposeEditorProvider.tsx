@@ -546,7 +546,11 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
         ...(changes.labels && { labels: changes.labels }),
         ...(changes.restart && { restart: changes.restart }),
         ...(changes.networks && { networks: changes.networks }),
-        ...(changes.healthcheck && { healthcheck: changes.healthcheck }),
+        ...(changes.healthcheck && {
+          healthcheck:
+            Object.keys(changes.healthcheck).length === 0 ? undefined : changes.healthcheck,
+        }),
+        ...(typeof changes.init === 'boolean' && { init: changes.init || undefined }),
         ...(changes.depends_on && { depends_on: changes.depends_on }),
         ...(changes.command && { command: changes.command.values }),
         ...(changes.entrypoint && { entrypoint: changes.entrypoint.values }),

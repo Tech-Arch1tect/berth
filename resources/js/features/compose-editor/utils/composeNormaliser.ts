@@ -326,6 +326,7 @@ export function normaliseServiceConfig(service: unknown): ComposeServiceConfig {
     env_file: normaliseEnvFile(s.env_file),
     depends_on: normaliseDependsOn(s.depends_on),
     healthcheck: s.healthcheck as ComposeHealthcheck | undefined,
+    init: s.init === true ? true : undefined,
     deploy: s.deploy as ComposeDeploy | undefined,
     networks: s.networks as
       Record<string, { aliases?: string[]; ipv4_address?: string } | null> | undefined,

@@ -112,6 +112,7 @@ export interface ComposeServiceConfig {
   env_file?: string[];
   depends_on?: Record<string, ComposeDependsOn>;
   healthcheck?: ComposeHealthcheck;
+  init?: boolean;
   deploy?: ComposeDeploy;
   networks?: Record<string, { aliases?: string[]; ipv4_address?: string } | null>;
   labels?: Record<string, string>;
@@ -138,6 +139,7 @@ export interface RawComposeServiceConfig {
   env_file?: string[] | string;
   depends_on?: RawComposeDependsOn;
   healthcheck?: ComposeHealthcheck;
+  init?: boolean;
   deploy?: ComposeDeploy;
   networks?: Record<string, { aliases?: string[]; ipv4_address?: string } | null> | string[];
   labels?: Record<string, string> | string[];
