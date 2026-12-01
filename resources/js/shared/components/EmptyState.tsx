@@ -10,6 +10,10 @@ export interface EmptyStateProps {
     label: string;
     onClick: () => void;
   };
+  secondaryAction?: {
+    label: string;
+    onClick: () => void;
+  };
   variant?: 'default' | 'error' | 'warning' | 'info';
   size?: 'sm' | 'md' | 'lg';
 }
@@ -19,6 +23,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   title,
   description,
   action,
+  secondaryAction,
   variant = 'default',
   size = 'md',
 }) => {
@@ -70,10 +75,19 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         <p className={cn('mb-6 max-w-md mx-auto', theme.text.muted)}>{description}</p>
       )}
 
-      {action && (
-        <button onClick={action.onClick} className={theme.buttons.primary}>
-          {action.label}
-        </button>
+      {(action || secondaryAction) && (
+        <div className="flex flex-wrap justify-center gap-3">
+          {action && (
+            <button onClick={action.onClick} className={theme.buttons.primary}>
+              {action.label}
+            </button>
+          )}
+          {secondaryAction && (
+            <button onClick={secondaryAction.onClick} className={theme.buttons.secondary}>
+              {secondaryAction.label}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

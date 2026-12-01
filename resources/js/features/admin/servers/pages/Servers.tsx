@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from '@tanstack/react-router';
 import { Modal } from '../../../../shared/components/Modal';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { Table } from '../../../../shared/components/Table';
@@ -56,6 +57,7 @@ const EMPTY_FORM: ServerForm = {
 export default function AdminServers() {
   useDocumentTitle('Servers');
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const [showForm, setShowForm] = useState(false);
   const [editingServerId, setEditingServerId] = useState<number | null>(null);
   const [testingConnection, setTestingConnection] = useState<number | null>(null);
@@ -340,6 +342,18 @@ export default function AdminServers() {
         )}
       >
         {testingConnection === server.id ? 'Testing...' : 'Test'}
+      </button>
+      <button
+        onClick={() =>
+          navigate({
+            to: '/admin/servers/$serverid/host-access',
+            params: { serverid: String(server.id) },
+          })
+        }
+        aria-label={`Manage host access for stacks on ${server.name}`}
+        className={cn('inline-flex min-h-[44px] items-center text-sm', theme.buttons.secondary)}
+      >
+        Host access
       </button>
       {server.is_active ? (
         <button

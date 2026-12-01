@@ -12,6 +12,8 @@ import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { ComposeEditorModal } from '../../compose-editor/components/ComposeEditorModal';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { useGetApiV1ServersServerid } from '../../../api/generated/servers/servers';
+import { useAuth } from '../../../shared/auth/auth-context';
+import { userIsAdmin } from '../../../shared/auth/roles';
 
 import {
   PERM_STACKS_MANAGE,
@@ -74,6 +76,7 @@ export default function StackDetails() {
   const { tab = 'overview' } = route.useSearch();
   const navigate = route.useNavigate();
   const router = useRouter();
+  const isAdmin = userIsAdmin(useAuth().user);
   const href = useLocation({ select: (location) => location.href });
   const [drillIn, setDrillIn] = useState<{
     href: string;
@@ -183,6 +186,18 @@ export default function StackDetails() {
               label: 'Try Again',
               onClick: () => stack.refetch(),
             }}
+            secondaryAction={
+              isAdmin
+                ? {
+                    label: 'Review host access',
+                    onClick: () =>
+                      void navigate({
+                        to: '/admin/servers/$serverid/host-access',
+                        params: { serverid: String(serverid) },
+                      }),
+                  }
+                : undefined
+            }
           />
         ) : stack.stackDetails ? (
           <div className="h-full flex flex-col">
