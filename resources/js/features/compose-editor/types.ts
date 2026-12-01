@@ -113,6 +113,7 @@ export interface ComposeServiceConfig {
   depends_on?: Record<string, ComposeDependsOn>;
   healthcheck?: ComposeHealthcheck;
   init?: boolean;
+  secrets?: ServiceSecretEntry[];
   deploy?: ComposeDeploy;
   networks?: Record<string, { aliases?: string[]; ipv4_address?: string } | null>;
   labels?: Record<string, string>;
@@ -174,6 +175,8 @@ export interface ComposeVolumeConfig {
   external?: boolean;
   labels?: Record<string, string>;
 }
+
+export type ServiceSecretEntry = string | Record<string, unknown>;
 
 export interface ComposeSecretConfig {
   file?: string;

@@ -10,6 +10,7 @@ import { PortsField } from './fields/PortsField';
 import { VolumeMountsField } from './fields/VolumeMountsField';
 import { HealthcheckField } from './fields/HealthcheckField';
 import { InitField } from './fields/InitField';
+import { ServiceSecrets } from './ServiceSecrets';
 import { DependsOnField } from './fields/DependsOnField';
 import { CommandField } from './fields/CommandField';
 import { DeployField } from './fields/DeployField';
@@ -46,6 +47,7 @@ interface ComposeEditorModalProps {
   serverId: number;
   stackName: string;
   composeFile: string;
+  canManageSecrets: boolean;
 }
 
 const SECTION_TABS: { key: EditorSection; label: string }[] = [
@@ -60,7 +62,8 @@ const SECTION_TABS: { key: EditorSection; label: string }[] = [
 const ComposeEditorContent: React.FC<{
   serverId: number;
   stackName: string;
-}> = ({ serverId, stackName }) => {
+  canManageSecrets: boolean;
+}> = ({ serverId, stackName, canManageSecrets }) => {
   const {
     state,
     isDirty,
@@ -349,7 +352,13 @@ const ComposeEditorContent: React.FC<{
             </div>
             <div className="flex-1 border-t pt-4 lg:border-t-0 lg:pt-0 lg:border-l border-zinc-200 dark:border-zinc-700 lg:pl-4 overflow-y-auto">
               {state.selectedService ? (
-                <ServiceEditor serviceName={state.selectedService} disabled={saving} />
+                <ServiceEditor
+                  serviceName={state.selectedService}
+                  disabled={saving}
+                  serverId={serverId}
+                  stackName={stackName}
+                  canManageSecrets={canManageSecrets}
+                />
               ) : (
                 <p className={theme.text.muted}>Select a service to edit</p>
               )}
@@ -578,9 +587,18 @@ const ConfigsSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
 interface ServiceEditorProps {
   serviceName: string;
   disabled: boolean;
+  serverId: number;
+  stackName: string;
+  canManageSecrets: boolean;
 }
 
-const ServiceEditor: React.FC<ServiceEditorProps> = ({ serviceName, disabled }) => {
+const ServiceEditor: React.FC<ServiceEditorProps> = ({
+  serviceName,
+  disabled,
+  serverId,
+  stackName,
+  canManageSecrets,
+}) => {
   const { state, getServiceConfig, updateService, getEffectiveNetworks, getEffectiveVolumes } =
     useComposeEditor();
   const config = getServiceConfig(serviceName);
@@ -830,6 +848,17 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({ serviceName, disabled }) 
           disabled={disabled}
         />
 
+        {canManageSecrets && (
+          <ServiceSecrets
+            serverId={serverId}
+            stackName={stackName}
+            serviceName={serviceName}
+            environment={currentEnvironment}
+            onEnvironmentChange={handleEnvironmentChange}
+            disabled={disabled}
+          />
+        )}
+
         <LabelsField labels={currentLabels} onChange={handleLabelsChange} disabled={disabled} />
 
         <NetworksField
@@ -883,6 +912,7 @@ export const ComposeEditorModal: React.FC<ComposeEditorModalProps> = ({
   serverId,
   stackName,
   composeFile,
+  canManageSecrets,
 }) => {
   return (
     <Modal
@@ -896,7 +926,11 @@ export const ComposeEditorModal: React.FC<ComposeEditorModalProps> = ({
       fullScreenOnMobile
     >
       <ComposeEditorProvider>
-        <ComposeEditorContent serverId={serverId} stackName={stackName} />
+        <ComposeEditorContent
+          serverId={serverId}
+          stackName={stackName}
+          canManageSecrets={canManageSecrets}
+        />
       </ComposeEditorProvider>
     </Modal>
   );

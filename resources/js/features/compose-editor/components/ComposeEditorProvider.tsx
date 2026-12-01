@@ -551,6 +551,7 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
             Object.keys(changes.healthcheck).length === 0 ? undefined : changes.healthcheck,
         }),
         ...(typeof changes.init === 'boolean' && { init: changes.init || undefined }),
+        ...(changes.secrets && { secrets: changes.secrets }),
         ...(changes.depends_on && { depends_on: changes.depends_on }),
         ...(changes.command && { command: changes.command.values }),
         ...(changes.entrypoint && { entrypoint: changes.entrypoint.values }),

@@ -304,6 +304,7 @@ export default function StackDetails() {
           serverId={serverid}
           stackName={stackname}
           composeFile={stack.stackDetails?.compose_file || 'compose.yaml'}
+          canManageSecrets={canManageSecrets}
         />
       </ServerStackProvider>
     </>

@@ -11,6 +11,7 @@ import type {
   ComposeVolumeConfig,
   ComposeSecretConfig,
   ComposeConfigConfig,
+  ServiceSecretEntry,
 } from '../types';
 
 function splitByColonRespectingVars(str: string): string[] {
@@ -327,6 +328,7 @@ export function normaliseServiceConfig(service: unknown): ComposeServiceConfig {
     depends_on: normaliseDependsOn(s.depends_on),
     healthcheck: s.healthcheck as ComposeHealthcheck | undefined,
     init: s.init === true ? true : undefined,
+    secrets: Array.isArray(s.secrets) ? (s.secrets as ServiceSecretEntry[]) : undefined,
     deploy: s.deploy as ComposeDeploy | undefined,
     networks: s.networks as
       Record<string, { aliases?: string[]; ipv4_address?: string } | null> | undefined,
