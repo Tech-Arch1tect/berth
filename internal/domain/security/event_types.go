@@ -66,12 +66,13 @@ const (
 )
 
 const (
-	EventStackCreated         = "stack.created"
-	EventStackDeleted         = "stack.deleted"
-	EventStackSecretsViewed   = "stack.secrets.viewed"
-	EventStackSecretSet       = "stack.secret.set"
-	EventStackSecretGenerated = "stack.secret.generated"
-	EventStackSecretDeleted   = "stack.secret.deleted"
+	EventStackCreated              = "stack.created"
+	EventStackDeleted              = "stack.deleted"
+	EventStackSecretsViewed        = "stack.secrets.viewed"
+	EventStackSecretSet            = "stack.secret.set"
+	EventStackSecretGenerated      = "stack.secret.generated"
+	EventStackSecretDeleted        = "stack.secret.deleted"
+	EventStackComposeGrantsUpdated = "stack.compose_grants.updated"
 )
 
 const (
@@ -149,7 +150,8 @@ func GetEventCategory(eventType string) string {
 		return "apikey"
 
 	case EventStackCreated, EventStackDeleted, EventStackSecretsViewed,
-		EventStackSecretSet, EventStackSecretGenerated, EventStackSecretDeleted:
+		EventStackSecretSet, EventStackSecretGenerated, EventStackSecretDeleted,
+		EventStackComposeGrantsUpdated:
 		return "stack"
 
 	case EventDockerPruneExecuted, EventDockerResourceDeleted:
@@ -193,6 +195,7 @@ func GetEventSeverity(eventType string) string {
 		EventAPIKeyCreated, EventAPIKeyScopeAdded, EventAPIKeyScopeRemoved,
 		EventStackCreated, EventStackSecretsViewed, EventDockerResourceDeleted,
 		EventStackSecretSet, EventStackSecretGenerated, EventStackSecretDeleted,
+		EventStackComposeGrantsUpdated,
 		EventAuthorizationDenied:
 		return "high"
 

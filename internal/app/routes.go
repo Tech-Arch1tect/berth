@@ -11,6 +11,7 @@ import (
 	"berth/internal/domain/authz"
 	authzengine "berth/internal/domain/authz/engine"
 	"berth/internal/domain/backups"
+	"berth/internal/domain/composegrants"
 	"berth/internal/domain/dataexport"
 	"berth/internal/domain/files"
 	"berth/internal/domain/imageupdates"
@@ -91,7 +92,7 @@ func registerRoutes(g *Graph) {
 		g.ImageUpdatesAPIHandler, g.APIKeyHandler, g.VersionHandler, g.RegistryAPIHandler, g.SecretsAPIHandler)
 	adminRegistrar := registerAdminAPIRoutes(api, generalApiRateLimit, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc,
 		g.RBACAPIHandler, g.OperationLogsHandler,
-		g.ServerAPIHandler, g.DataExportHandler, g.SecurityHandler, g.S3BucketsAPIHandler, g.BackupsAPIHandler, authzEngine)
+		g.ServerAPIHandler, g.DataExportHandler, g.SecurityHandler, g.S3BucketsAPIHandler, g.BackupsAPIHandler, g.ComposeGrantsAPIHandler, authzEngine)
 	wsRegistrar := registerAPIWebSocketRoutes(e, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc, g.WSHandler, g.WSEventsHandler, g.OperationsStreamHandler, authzEngine)
 
 	auditRegistrars := []*authz.Registrar{publicRegistrar, protectedRegistrar, adminRegistrar}
@@ -197,7 +198,7 @@ func registerProtectedAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middle
 func registerAdminAPIRoutes(api *echo.Group, generalApiRateLimit echo.MiddlewareFunc, jwtSvc *tokens.Service, apiKeySvc *apikey.Service, userProvider auth.UserProvider, auditor auth.APIKeyAuthAuditor,
 	rbacAPIHandler *rbac.APIHandler, operationLogsHandler *operationlogs.Handler,
 	serverAPIHandler *server.APIHandler, migrationHandler *dataexport.Handler, securityHandler *security.Handler, s3BucketsHandler *s3buckets.APIHandler,
-	backupsAPIHandler *backups.APIHandler, authzEngine *authzengine.Engine) *authz.Registrar {
+	backupsAPIHandler *backups.APIHandler, composeGrantsAPIHandler *composegrants.APIHandler, authzEngine *authzengine.Engine) *authz.Registrar {
 
 	if rbacAPIHandler == nil {
 		return nil
@@ -228,6 +229,9 @@ func registerAdminAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middleware
 	}
 	if backupsAPIHandler != nil {
 		backupsAPIHandler.RegisterAdminAPIRoutes(adminRegistrar)
+	}
+	if composeGrantsAPIHandler != nil {
+		composeGrantsAPIHandler.RegisterAdminAPIRoutes(adminRegistrar)
 	}
 
 	return adminRegistrar

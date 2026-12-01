@@ -14,6 +14,7 @@ import (
 	"berth/internal/domain/auth/totp"
 	authzengine "berth/internal/domain/authz/engine"
 	"berth/internal/domain/backups"
+	"berth/internal/domain/composegrants"
 	"berth/internal/domain/dataexport"
 	"berth/internal/domain/files"
 	"berth/internal/domain/imageupdates"
@@ -95,46 +96,47 @@ type Graph struct {
 	SecurityAuditSvc    *security.AuditService
 	SecurityHandler     *security.Handler
 
-	AgentSvc               *agent.Service
-	RBACSvc                *rbac.Service
-	AuthzEngine            *authzengine.Engine
-	RBACAPIHandler         *rbac.APIHandler
-	APIKeySvc              *apikey.Service
-	APIKeyHandler          *apikey.Handler
-	SetupSvc               *setup.Service
-	ServerSvc              *server.Service
-	ServerAPIHandler       *server.APIHandler
-	S3BucketsSvc           *s3buckets.Service
-	S3BucketsAPIHandler    *s3buckets.APIHandler
-	ServerUserAPIHandler   *server.UserAPIHandler
-	StackSvc               *stack.Service
-	StackAPIHandler        *stack.APIHandler
-	MaintSvc               *maintenance.Service
-	MaintAPIHandler        *maintenance.APIHandler
-	FilesSvc               *files.Service
-	FilesAPIHandler        *files.APIHandler
-	SecretsAPIHandler      *secrets.APIHandler
-	BackupsSvc             *backups.Service
-	BackupsAPIHandler      *backups.APIHandler
-	LogsSvc                *logs.Service
-	LogsHandler            *logs.Handler
-	RegistrySvc            *registry.Service
-	RegistryAPIHandler     *registry.APIHandler
-	OperationLogsSvc       *operationlogs.Service
-	OperationLogsHandler   *operationlogs.Handler
-	DataExportSvc          *dataexport.Service
-	DataExportHandler      *dataexport.Handler
-	ImageUpdatesSvc        *imageupdates.Service
-	ImageUpdatesAPIHandler *imageupdates.APIHandler
-	VersionHandler         *version.Handler
-	VulnscanSvc            *vulnscan.Service
-	VulnscanHandler        *vulnscan.Handler
-	VulnscanPoller         *vulnscan.Poller
-	WSEventRegistry        *websocket.StackEventRegistry
-	WSEventsHandler        *websocket.EventsHandler
-	WSAgentMgr             *websocket.AgentManager
-	WSServiceMgr           *websocket.ServiceManager
-	WSHandler              *websocket.Handler
+	AgentSvc                *agent.Service
+	RBACSvc                 *rbac.Service
+	AuthzEngine             *authzengine.Engine
+	RBACAPIHandler          *rbac.APIHandler
+	APIKeySvc               *apikey.Service
+	APIKeyHandler           *apikey.Handler
+	SetupSvc                *setup.Service
+	ServerSvc               *server.Service
+	ServerAPIHandler        *server.APIHandler
+	S3BucketsSvc            *s3buckets.Service
+	S3BucketsAPIHandler     *s3buckets.APIHandler
+	ServerUserAPIHandler    *server.UserAPIHandler
+	StackSvc                *stack.Service
+	StackAPIHandler         *stack.APIHandler
+	MaintSvc                *maintenance.Service
+	MaintAPIHandler         *maintenance.APIHandler
+	FilesSvc                *files.Service
+	FilesAPIHandler         *files.APIHandler
+	SecretsAPIHandler       *secrets.APIHandler
+	ComposeGrantsAPIHandler *composegrants.APIHandler
+	BackupsSvc              *backups.Service
+	BackupsAPIHandler       *backups.APIHandler
+	LogsSvc                 *logs.Service
+	LogsHandler             *logs.Handler
+	RegistrySvc             *registry.Service
+	RegistryAPIHandler      *registry.APIHandler
+	OperationLogsSvc        *operationlogs.Service
+	OperationLogsHandler    *operationlogs.Handler
+	DataExportSvc           *dataexport.Service
+	DataExportHandler       *dataexport.Handler
+	ImageUpdatesSvc         *imageupdates.Service
+	ImageUpdatesAPIHandler  *imageupdates.APIHandler
+	VersionHandler          *version.Handler
+	VulnscanSvc             *vulnscan.Service
+	VulnscanHandler         *vulnscan.Handler
+	VulnscanPoller          *vulnscan.Poller
+	WSEventRegistry         *websocket.StackEventRegistry
+	WSEventsHandler         *websocket.EventsHandler
+	WSAgentMgr              *websocket.AgentManager
+	WSServiceMgr            *websocket.ServiceManager
+	WSHandler               *websocket.Handler
 
 	RetentionWorker *retention.Worker
 
@@ -243,6 +245,7 @@ func Build(
 	g.FilesSvc = files.NewService(g.AgentSvc, g.ServerSvc, g.AuthzEngine, logger)
 	g.FilesAPIHandler = files.NewAPIHandler(g.FilesSvc, g.SecurityAuditSvc)
 	g.SecretsAPIHandler = secrets.NewAPIHandler(secrets.NewService(g.AgentSvc, g.ServerSvc, logger), g.SecurityAuditSvc, logger)
+	g.ComposeGrantsAPIHandler = composegrants.NewAPIHandler(composegrants.NewService(g.AgentSvc, g.ServerSvc, logger), g.SecurityAuditSvc, logger)
 
 	g.BackupsSvc = backups.NewService(g.AgentSvc, g.ServerSvc, g.AuthzEngine, g.S3BucketsSvc, logger)
 	g.BackupsAPIHandler = backups.NewAPIHandler(g.BackupsSvc, g.SecurityAuditSvc)

@@ -34,6 +34,9 @@ GET	/api/v1/admin/servers/:id/backup-storage	internal/domain/backups.(*APIHandle
 POST	/api/v1/admin/servers/:id/backup-storage/abandon	internal/domain/backups.(*APIHandler).AbandonBackupStorage-fm
 POST	/api/v1/admin/servers/:id/backup-storage/delete-all	internal/domain/backups.(*APIHandler).DeleteAllBackups-fm
 POST	/api/v1/admin/servers/:id/test	internal/domain/server.(*APIHandler).TestConnection-fm
+GET	/api/v1/admin/servers/:serverid/compose-grants	internal/domain/composegrants.(*APIHandler).Overview-fm
+GET	/api/v1/admin/servers/:serverid/stacks/:stackname/compose-grants	internal/domain/composegrants.(*APIHandler).Get-fm
+PUT	/api/v1/admin/servers/:serverid/stacks/:stackname/compose-grants	internal/domain/composegrants.(*APIHandler).Put-fm
 GET	/api/v1/admin/users	internal/domain/rbac.(*APIHandler).ListUsers-fm
 POST	/api/v1/admin/users	internal/domain/rbac.(*APIHandler).CreateUser-fm
 DELETE	/api/v1/admin/users/:id	internal/domain/rbac.(*APIHandler).DeleteUser-fm

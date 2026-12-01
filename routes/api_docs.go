@@ -8,6 +8,7 @@ import (
 	"berth/internal/domain/apikey"
 	"berth/internal/domain/auth"
 	"berth/internal/domain/backups"
+	"berth/internal/domain/composegrants"
 	"berth/internal/domain/dataexport"
 	"berth/internal/domain/files"
 	"berth/internal/domain/imageupdates"
@@ -959,6 +960,55 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Secret or stack not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "apiKey", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/admin/servers/{serverid}/compose-grants").
+		Tags("compose-grants").
+		Summary("List compose grants of a server's stacks").
+		Description("Lists, for each stack the caller can read, its compose grants, the policy violations of its current compose content and any load error, plus the grant types the agent accepts. Requires admin.servers.read; an API key also limits the stacks to its own stacks.read patterns.").
+		PathParam("serverid", "Server ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[composegrants.ServerOverview]{}, "Compose grants of the server's stacks").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Server not found").
+		Response(http.StatusConflict, response.ErrorResponseBody{}, "Server is not active").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "apiKey", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/admin/servers/{serverid}/stacks/{stackname}/compose-grants").
+		Tags("compose-grants").
+		Summary("Get a stack's compose grants").
+		Description("Returns the stack's compose grants, the policy violations of its current compose content, any load error and the grant types the agent accepts. Requires admin.servers.read and stacks.read on the stack.").
+		PathParam("serverid", "Server ID").TypeInt().Required().
+		PathParam("stackname", "Stack name").Required().
+		Response(http.StatusOK, response.Response[composegrants.Status]{}, "Compose grants of the stack").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid stack name").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Server or stack not found").
+		Response(http.StatusConflict, response.ErrorResponseBody{}, "Server is not active").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's grants or compose content cannot be read").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "apiKey", "session").
+		Build()
+
+	apiDoc.Document("PUT", "/api/v1/admin/servers/{serverid}/stacks/{stackname}/compose-grants").
+		Tags("compose-grants").
+		Summary("Replace a stack's compose grants").
+		Description("Replaces the whole grant document of the stack and returns its new status. Unknown fields are refused. The agent refuses grant types outside its configured ceiling and host paths that overlap another stack's grants. Every attempt is audited. Requires admin.servers.write and stacks.read on the stack.").
+		PathParam("serverid", "Server ID").TypeInt().Required().
+		PathParam("stackname", "Stack name").Required().
+		Body(composegrants.Grants{}, "The complete grant document").
+		Response(http.StatusOK, response.Response[composegrants.Status]{}, "Grants stored").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid grant document, or a grant the agent refuses").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Server or stack not found").
+		Response(http.StatusConflict, response.ErrorResponseBody{}, "Server is not active").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's compose content cannot be read").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()
