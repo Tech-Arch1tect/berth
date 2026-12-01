@@ -294,6 +294,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's compose files cannot be used; the message gives the reason").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()
@@ -320,6 +321,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's compose files cannot be used; the message gives the reason").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()
@@ -334,6 +336,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's compose files cannot be used; the message gives the reason").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()
@@ -349,6 +352,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's compose files cannot be used; the message gives the reason").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()
@@ -363,6 +367,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's compose files cannot be used; the message gives the reason").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()
@@ -391,6 +396,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Stack not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's compose files cannot be used; the message gives the reason").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()
@@ -587,7 +593,8 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusOK, response.Response[logs.LogsData]{}, "Stack logs").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").
-		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Server not found").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Server or stack not found").
+		Response(http.StatusUnprocessableEntity, response.ErrorResponseBody{}, "The stack's compose files cannot be used; the message gives the reason").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()
@@ -606,7 +613,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Access denied").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Container name is required").
-		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Server not found").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Server not found, or the container is not part of this stack").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "apiKey", "session").
 		Build()

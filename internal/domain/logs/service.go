@@ -4,6 +4,7 @@ import (
 	"berth/internal/domain/authz"
 	"berth/internal/domain/rbac/permnames"
 	"berth/internal/domain/server"
+	"berth/internal/domain/stack"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,7 +17,10 @@ import (
 	"go.uber.org/zap"
 )
 
-var ErrInsufficientPermissions = errors.New("insufficient permissions to view logs")
+var (
+	ErrInsufficientPermissions = errors.New("insufficient permissions to view logs")
+	ErrContainerNotInStack     = errors.New("container not found in this stack")
+)
 
 type logsAgentClient interface {
 	MakeRequest(ctx context.Context, server *server.Server, method, endpoint string, payload any) (*http.Response, error)
@@ -243,7 +247,7 @@ func (s *Service) makeLogRequest(ctx context.Context, serverModel *server.Server
 			zap.Int("status_code", resp.StatusCode),
 			zap.String("endpoint", fullEndpoint),
 		)
-		return nil, fmt.Errorf("agent returned status %d", resp.StatusCode)
+		return nil, agentLogsStatusError(resp)
 	}
 
 	var logsData LogsData
@@ -261,4 +265,11 @@ func (s *Service) makeLogRequest(ctx context.Context, serverModel *server.Server
 	)
 
 	return &logsData, nil
+}
+
+func agentLogsStatusError(resp *http.Response) error {
+	if resp.StatusCode == http.StatusForbidden {
+		return ErrContainerNotInStack
+	}
+	return stack.AgentStackStatusError(resp)
 }

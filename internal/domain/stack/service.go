@@ -329,7 +329,7 @@ func (s *Service) fetchStackDetailsFromAgent(ctx context.Context, server *server
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, agentStackStatusError(resp.StatusCode)
+		return nil, AgentStackStatusError(resp)
 	}
 
 	var stackDetails StackDetails
@@ -402,7 +402,7 @@ func (s *Service) fetchStackNetworksFromAgent(ctx context.Context, server *serve
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, agentStackStatusError(resp.StatusCode)
+		return nil, AgentStackStatusError(resp)
 	}
 
 	var networks []Network
@@ -467,7 +467,7 @@ func (s *Service) fetchStackVolumesFromAgent(ctx context.Context, server *server
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, agentStackStatusError(resp.StatusCode)
+		return nil, AgentStackStatusError(resp)
 	}
 
 	var volumes []Volume
@@ -519,7 +519,7 @@ func (s *Service) fetchStackEnvironmentVariablesFromAgent(ctx context.Context, s
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, agentStackStatusError(resp.StatusCode)
+		return nil, AgentStackStatusError(resp)
 	}
 
 	var environmentVariables map[string][]ServiceEnvironment
@@ -614,7 +614,7 @@ func (s *Service) fetchContainerImageDetailsFromAgent(ctx context.Context, serve
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, agentStackStatusError(resp.StatusCode)
+		return nil, AgentStackStatusError(resp)
 	}
 
 	var imageDetails []ContainerImageDetails
@@ -657,7 +657,7 @@ func (s *Service) fetchComposeConfigFromAgent(ctx context.Context, server *serve
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, agentStackStatusError(resp.StatusCode)
+		return nil, AgentStackStatusError(resp)
 	}
 
 	var composeConfig RawComposeConfig
@@ -722,9 +722,17 @@ func (s *Service) updateComposeOnAgent(ctx context.Context, server *server.Serve
 	return &result, nil
 }
 
-func agentStackStatusError(status int) error {
-	if status == http.StatusNotFound {
+func AgentStackStatusError(resp *http.Response) error {
+	switch resp.StatusCode {
+	case http.StatusNotFound:
 		return ErrStackNotFound
+	case http.StatusUnprocessableEntity:
+		var agentError struct {
+			Error string `json:"error"`
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&agentError); err == nil && agentError.Error != "" {
+			return &ComposeRejectedError{Reason: agentError.Error}
+		}
 	}
-	return fmt.Errorf("agent returned status %d", status)
+	return fmt.Errorf("agent returned status %d", resp.StatusCode)
 }

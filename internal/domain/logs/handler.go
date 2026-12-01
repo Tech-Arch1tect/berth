@@ -2,14 +2,34 @@ package logs
 
 import (
 	"berth/internal/domain/authz"
+	"berth/internal/domain/stack"
 	"berth/internal/pkg/echoparams"
 	"berth/internal/pkg/response"
 	"errors"
+	"net/http"
 	"strconv"
 
 	"github.com/labstack/echo/v4"
 	"gorm.io/gorm"
 )
+
+func respondLogsError(c echo.Context, err error) error {
+	var rejected *stack.ComposeRejectedError
+	switch {
+	case errors.Is(err, ErrInsufficientPermissions):
+		return response.Forbidden(c, "Insufficient permissions")
+	case errors.Is(err, gorm.ErrRecordNotFound):
+		return response.NotFound(c, "Server not found")
+	case errors.Is(err, stack.ErrStackNotFound):
+		return response.NotFound(c, "Stack not found")
+	case errors.Is(err, ErrContainerNotInStack):
+		return response.NotFound(c, "Container not found in this stack")
+	case errors.As(err, &rejected):
+		return response.Err(c, http.StatusUnprocessableEntity, response.CodeUnprocessableEntity, rejected.Reason)
+	default:
+		return response.Internal(c, "Internal server error")
+	}
+}
 
 type Handler struct {
 	service *Service
@@ -43,14 +63,7 @@ func (h *Handler) GetStackLogs(c echo.Context) error {
 
 	logsData, err := h.service.GetStackLogs(c.Request().Context(), req)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrInsufficientPermissions):
-			return response.Forbidden(c, "Insufficient permissions")
-		case errors.Is(err, gorm.ErrRecordNotFound):
-			return response.NotFound(c, "Server not found")
-		default:
-			return response.Internal(c, "Internal server error")
-		}
+		return respondLogsError(c, err)
 	}
 
 	return response.OK(c, *logsData)
@@ -84,14 +97,7 @@ func (h *Handler) GetContainerLogs(c echo.Context) error {
 
 	logsData, err := h.service.GetContainerLogs(c.Request().Context(), req)
 	if err != nil {
-		switch {
-		case errors.Is(err, ErrInsufficientPermissions):
-			return response.Forbidden(c, "Insufficient permissions")
-		case errors.Is(err, gorm.ErrRecordNotFound):
-			return response.NotFound(c, "Server not found")
-		default:
-			return response.Internal(c, "Internal server error")
-		}
+		return respondLogsError(c, err)
 	}
 
 	return response.OK(c, *logsData)
