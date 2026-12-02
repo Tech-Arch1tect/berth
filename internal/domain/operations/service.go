@@ -146,6 +146,7 @@ func (s *Service) StartOperation(ctx context.Context, p authz.Principal, serverI
 		return nil, fmt.Errorf("insufficient permissions for operation '%s' on stack '%s' (requires %s)", req.Command, stackname, requiredPermission)
 	}
 
+	agentReq := agentOperationRequest{OperationRequest: req}
 	if req.Command == "up" || req.Command == "pull" {
 		credentials, err := s.fetchRegistryCredentials(ctx, p, serverID, stackname)
 		if err != nil {
@@ -155,7 +156,7 @@ func (s *Service) StartOperation(ctx context.Context, p authz.Principal, serverI
 				zap.String("stack_name", stackname),
 			)
 		} else if len(credentials) > 0 {
-			req.RegistryCredentials = credentials
+			agentReq.RegistryCredentials = credentials
 			s.logger.Info("added registry credentials to operation",
 				zap.Int("credential_count", len(credentials)),
 				zap.String("stack_name", stackname),
@@ -163,7 +164,6 @@ func (s *Service) StartOperation(ctx context.Context, p authz.Principal, serverI
 		}
 	}
 
-	agentReq := agentOperationRequest{OperationRequest: req}
 	if req.Command == "create-backup" || req.Command == "restore-backup" {
 		if !serverModel.BackupsEnabled || serverModel.BackupPassword == "" {
 			s.logger.Warn("backup operation refused: backups are not enabled for this server",

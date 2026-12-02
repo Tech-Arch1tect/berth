@@ -9,16 +9,16 @@ import (
 var ErrOperationCommandRequired = errors.New("command is required")
 
 type OperationRequest struct {
-	Command             string               `json:"command"`
-	Options             []string             `json:"options"`
-	Services            []string             `json:"services"`
-	RegistryCredentials []RegistryCredential `json:"registry_credentials,omitempty"`
+	Command  string   `json:"command"`
+	Options  []string `json:"options"`
+	Services []string `json:"services"`
 }
 
 type agentOperationRequest struct {
 	OperationRequest
-	BackupPassword string                  `json:"backup_password,omitempty"`
-	S3Repository   *s3buckets.S3Repository `json:"s3_repository,omitempty"`
+	RegistryCredentials []RegistryCredential    `json:"registry_credentials,omitempty"`
+	BackupPassword      string                  `json:"backup_password,omitempty"`
+	S3Repository        *s3buckets.S3Repository `json:"s3_repository,omitempty"`
 }
 
 func (r *OperationRequest) Validate() error {
