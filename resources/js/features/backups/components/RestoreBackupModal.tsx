@@ -13,6 +13,7 @@ interface RestoreBackupModalProps {
   isStarting: boolean;
   onClose: () => void;
   onConfirm: (componentIds: string[], keepExtraFiles: boolean, sparse: boolean) => void;
+  canStopStack: boolean;
 }
 
 export function RestoreBackupModal(props: RestoreBackupModalProps) {
@@ -26,6 +27,7 @@ function RestoreBackupForm({
   isStarting,
   onClose,
   onConfirm,
+  canStopStack,
 }: RestoreBackupModalProps) {
   const restorable = restorableComponents(run);
   const [selected, setSelected] = useState(
@@ -60,8 +62,10 @@ function RestoreBackupForm({
         <div className="flex w-full flex-col gap-2">
           <p className={cn('text-xs', 'text-red-700 dark:text-red-400')}>
             This overwrites the selected data of {stackname} with its state from{' '}
-            {formatDate(run.started_at)}. The stack is stopped for the restore and started again
-            afterwards.
+            {formatDate(run.started_at)}.{' '}
+            {canStopStack
+              ? 'The stack is stopped for the restore and started again afterwards.'
+              : 'Stopping the stack needs the stacks.manage permission, so the restore is refused while any of its containers run.'}
           </p>
           <div className="flex gap-2 justify-end">
             <button

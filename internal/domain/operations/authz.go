@@ -3,6 +3,7 @@ package operations
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"berth/internal/domain/authz"
 	"berth/internal/domain/rbac/permnames"
@@ -35,12 +36,25 @@ func operationRequirement(c echo.Context) ([]authz.Requirement, error) {
 		return nil, echo.NewHTTPError(http.StatusBadRequest, "invalid request body")
 	}
 
-	return []authz.Requirement{{
+	reqs := []authz.Requirement{{
 		Kind:       authz.KindStack,
 		Permission: permissionForCommand(req.Command),
 		ServerID:   serverID,
 		Stack:      stackname,
-	}}, nil
+	}}
+	if stopsContainers(req) {
+		reqs = append(reqs, authz.Requirement{Kind: authz.KindStack, Permission: permnames.StacksManage, ServerID: serverID, Stack: stackname})
+	}
+	return reqs, nil
+}
+
+func stopsContainers(req OperationRequest) bool {
+	if req.Command != "create-backup" && req.Command != "restore-backup" {
+		return false
+	}
+	return slices.ContainsFunc(req.Options, func(option string) bool {
+		return option == "--stop" || option == "--pause"
+	})
 }
 
 func (h *StreamHandler) streamRequirement(c echo.Context) ([]authz.Requirement, error) {

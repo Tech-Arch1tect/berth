@@ -56,6 +56,7 @@ function Harness({
         run={selectedRun}
         stackname="app"
         isStarting={false}
+        canStopStack
         onClose={() => setIsOpen(false)}
         onConfirm={onConfirm}
       />

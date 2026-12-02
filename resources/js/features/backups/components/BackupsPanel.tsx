@@ -37,6 +37,7 @@ interface BackupsPanelProps {
   stackname: string;
   canManage: boolean;
   canRestore: boolean;
+  canStopStack: boolean;
   canBrowseFiles: boolean;
 }
 
@@ -45,6 +46,7 @@ export function BackupsPanel({
   stackname,
   canManage,
   canRestore,
+  canStopStack,
   canBrowseFiles,
 }: BackupsPanelProps) {
   const [page, setPage] = useState(1);
@@ -146,7 +148,13 @@ export function BackupsPanel({
     try {
       await operations.startOperation({
         command: 'restore-backup',
-        options: buildRestoreOptions(selectedRun.id, componentIds, keepExtraFiles, sparse),
+        options: buildRestoreOptions(
+          selectedRun.id,
+          componentIds,
+          keepExtraFiles,
+          sparse,
+          canStopStack
+        ),
         services: [],
       });
       setRestoreOpen(false);
@@ -442,6 +450,7 @@ export function BackupsPanel({
         isOpen={optionsOpen}
         stackname={stackname}
         isStarting={isStarting}
+        canStopStack={canStopStack}
         onClose={() => setOptionsOpen(false)}
         onConfirm={startBackup}
       />
@@ -451,6 +460,7 @@ export function BackupsPanel({
           run={selectedRun}
           stackname={stackname}
           isStarting={isStarting}
+          canStopStack={canStopStack}
           onClose={() => setRestoreOpen(false)}
           onConfirm={startRestore}
         />

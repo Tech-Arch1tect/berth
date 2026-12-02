@@ -10,6 +10,7 @@ interface BackupOptionsModalProps {
   isStarting: boolean;
   onClose: () => void;
   onConfirm: (stopMode: StopMode, label: string) => void;
+  canStopStack: boolean;
 }
 
 const CHOICES: Array<{ value: StopMode; label: string; description: string }> = [
@@ -39,6 +40,7 @@ export function BackupOptionsModal({
   isStarting,
   onClose,
   onConfirm,
+  canStopStack,
 }: BackupOptionsModalProps) {
   const [stopMode, setStopMode] = useState<StopMode>('');
   const [label, setLabel] = useState('');
@@ -69,7 +71,7 @@ export function BackupOptionsModal({
           </button>
           <button
             type="button"
-            onClick={() => onConfirm(stopMode, label)}
+            onClick={() => onConfirm(canStopStack ? stopMode : '', label)}
             disabled={isStarting || !labelValid}
             className={cn(
               'px-4 py-2 rounded-lg text-sm font-medium min-h-[44px]',
@@ -116,33 +118,40 @@ export function BackupOptionsModal({
         <legend className={cn('text-sm font-medium mb-2', theme.text.strong)}>
           While the backup runs
         </legend>
-        {CHOICES.map((choice) => (
-          <label
-            key={choice.value || 'live'}
-            className={cn(
-              'flex gap-3 rounded-lg border p-3 cursor-pointer min-h-[44px]',
-              stopMode === choice.value
-                ? 'border-teal-500 ring-1 ring-teal-500'
-                : 'border-zinc-200 dark:border-zinc-700'
-            )}
-          >
-            <input
-              type="radio"
-              name="backup-stop-mode"
-              className="mt-1 shrink-0"
-              checked={stopMode === choice.value}
-              onChange={() => setStopMode(choice.value)}
-            />
-            <span>
-              <span className={cn('block text-sm font-medium', theme.text.strong)}>
-                {choice.label}
+        {CHOICES.map((choice) => {
+          const unavailable = choice.value !== '' && !canStopStack;
+          return (
+            <label
+              key={choice.value || 'live'}
+              className={cn(
+                'flex gap-3 rounded-lg border p-3 min-h-[44px]',
+                unavailable ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
+                stopMode === choice.value
+                  ? 'border-teal-500 ring-1 ring-teal-500'
+                  : 'border-zinc-200 dark:border-zinc-700'
+              )}
+            >
+              <input
+                type="radio"
+                name="backup-stop-mode"
+                className="mt-1 shrink-0"
+                checked={stopMode === choice.value}
+                disabled={unavailable}
+                onChange={() => setStopMode(choice.value)}
+              />
+              <span>
+                <span className={cn('block text-sm font-medium', theme.text.strong)}>
+                  {choice.label}
+                </span>
+                <span className={cn('block text-xs mt-0.5', theme.text.muted)}>
+                  {unavailable
+                    ? 'Needs the stacks.manage permission on this stack.'
+                    : choice.description}
+                </span>
               </span>
-              <span className={cn('block text-xs mt-0.5', theme.text.muted)}>
-                {choice.description}
-              </span>
-            </span>
-          </label>
-        ))}
+            </label>
+          );
+        })}
       </fieldset>
     </Modal>
   );

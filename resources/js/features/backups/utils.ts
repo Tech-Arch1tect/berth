@@ -57,13 +57,16 @@ export function buildRestoreOptions(
   backupId: string,
   componentIds: string[],
   keepExtraFiles: boolean,
-  sparse: boolean
+  sparse: boolean,
+  stopStack: boolean
 ): string[] {
   const options = ['--backup-id', backupId];
   for (const id of componentIds) {
     options.push('--component', id);
   }
-  options.push('--stop');
+  if (stopStack) {
+    options.push('--stop');
+  }
   if (keepExtraFiles) {
     options.push('--keep-extra-files');
   }
