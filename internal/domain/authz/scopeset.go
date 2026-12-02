@@ -8,12 +8,19 @@ import (
 
 const ScopeSetKey = "_authz_scope_set"
 
+const AgentStackName = "berth-agent"
+
+func RolePatternCovers(stackName, pattern string) bool {
+	return stackName != AgentStackName && patterns.Matches(stackName, pattern)
+}
+
 type ScopeSet struct {
 	serverIDs    []uint
 	rolePatterns map[uint][]string
 	keyPatterns  map[uint][]string
 	hasKey       bool
 	universal    bool
+	adminRole    bool
 }
 
 func NewScopeSet(serverIDs []uint, rolePatterns, keyPatterns map[uint][]string, hasKey, universal bool) ScopeSet {
@@ -24,6 +31,11 @@ func NewScopeSet(serverIDs []uint, rolePatterns, keyPatterns map[uint][]string, 
 		hasKey:       hasKey,
 		universal:    universal,
 	}
+}
+
+func (s ScopeSet) WithAdminRole() ScopeSet {
+	s.adminRole = true
+	return s
 }
 
 func (s ScopeSet) AllowsServer(serverID uint) bool {
@@ -46,7 +58,7 @@ func (s ScopeSet) AllowsStack(serverID uint, stackName string) bool {
 	if !ok {
 		return false
 	}
-	if !matchAny(stackName, rolePs) {
+	if !s.coveredByRole(stackName, rolePs) {
 		return false
 	}
 	if !s.hasKey {
@@ -66,6 +78,15 @@ func (s ScopeSet) ServerIDs() []uint {
 	out := make([]uint, len(s.serverIDs))
 	copy(out, s.serverIDs)
 	return out
+}
+
+func (s ScopeSet) coveredByRole(stackName string, rolePatterns []string) bool {
+	for _, pattern := range rolePatterns {
+		if (s.adminRole && patterns.Matches(stackName, pattern)) || RolePatternCovers(stackName, pattern) {
+			return true
+		}
+	}
+	return false
 }
 
 func matchAny(s string, patternList []string) bool {

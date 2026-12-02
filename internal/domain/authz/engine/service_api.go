@@ -125,7 +125,7 @@ func (e *Engine) StackPermissions(p authz.Principal, serverID uint, stackname st
 
 		permissionSet := make(map[string]bool)
 		for _, srsp := range srsps {
-			if patterns.Matches(stackname, srsp.StackPattern) {
+			if authz.RolePatternCovers(stackname, srsp.StackPattern) {
 				permissionSet[srsp.Permission.Name] = true
 			}
 		}

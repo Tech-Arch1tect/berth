@@ -44,7 +44,11 @@ func (e *Engine) AuthorizedScope(p authz.Principal) (authz.ScopeSet, error) {
 		}
 	}
 
-	return authz.NewScopeSet(serverIDs, filteredPatterns, keyPatterns, p.Key() != nil, false), nil
+	scope := authz.NewScopeSet(serverIDs, filteredPatterns, keyPatterns, p.Key() != nil, false)
+	if p.IsAdmin() {
+		scope = scope.WithAdminRole()
+	}
+	return scope, nil
 }
 
 func (e *Engine) computeRoleScope(p authz.Principal) ([]uint, map[uint][]string, error) {

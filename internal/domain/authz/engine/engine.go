@@ -207,7 +207,7 @@ func (e *Engine) checkUserStackPermission(p authz.Principal, serverID uint, stac
 	}
 
 	for _, srsp := range srsps {
-		if srsp.Permission.Name == permName && patterns.Matches(stack, srsp.StackPattern) {
+		if srsp.Permission.Name == permName && authz.RolePatternCovers(stack, srsp.StackPattern) {
 			return true, nil
 		}
 	}
