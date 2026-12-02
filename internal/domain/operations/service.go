@@ -634,6 +634,7 @@ func (s *Service) fetchRegistryCredentials(serverID uint, stackname string) ([]R
 			Registry:     cred.Registry,
 			Username:     cred.Username,
 			Password:     cred.Password,
+			StackPattern: cred.StackPattern,
 			ImagePattern: cred.ImagePattern,
 		})
 	}

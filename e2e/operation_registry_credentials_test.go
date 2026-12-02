@@ -61,12 +61,17 @@ func TestOperationsSendOnlyStoredRegistryCredentials(t *testing.T) {
 		credentials, ok := start(command)["registry_credentials"].([]any)
 		require.True(t, ok, "stored credentials not sent for %s", command)
 		require.Len(t, credentials, 2)
-		first, second := credentials[0].(map[string]any), credentials[1].(map[string]any)
-		assert.Equal(t, "acme-bot", first["username"])
-		assert.Equal(t, "ghcr.io/acme/*", first["image_pattern"])
-		assert.Equal(t, "stored-secret", first["password"])
-		assert.Equal(t, "any-stack", second["username"])
-		assert.NotContains(t, second, "image_pattern")
+		byUser := map[string]map[string]any{}
+		for _, credential := range credentials {
+			byUser[credential.(map[string]any)["username"].(string)] = credential.(map[string]any)
+		}
+		require.Contains(t, byUser, "acme-bot")
+		require.Contains(t, byUser, "any-stack")
+		assert.Equal(t, "app", byUser["acme-bot"]["stack_pattern"])
+		assert.Equal(t, "ghcr.io/acme/*", byUser["acme-bot"]["image_pattern"])
+		assert.Equal(t, "stored-secret", byUser["acme-bot"]["password"])
+		assert.Equal(t, "*", byUser["any-stack"]["stack_pattern"])
+		assert.NotContains(t, byUser["any-stack"], "image_pattern")
 	}
 	assert.NotContains(t, start("restart"), "registry_credentials")
 }

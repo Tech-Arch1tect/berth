@@ -6,6 +6,7 @@ type RegistryCredential struct {
 	Registry     string `json:"registry"`
 	Username     string `json:"username"`
 	Password     string `json:"password"`
+	StackPattern string `json:"stack_pattern"`
 	ImagePattern string `json:"image_pattern,omitempty"`
 }
 

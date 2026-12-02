@@ -7,7 +7,6 @@ import (
 	"berth/internal/pkg/patterns"
 	"errors"
 	"fmt"
-	"slices"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -25,6 +24,7 @@ type RegistryCredential struct {
 	Registry     string
 	Username     string
 	Password     string
+	StackPattern string
 	ImagePattern string
 }
 
@@ -324,9 +324,6 @@ func (s *Service) DecryptedCredentialsForStack(serverID uint, stackName string) 
 	if err != nil {
 		return nil, err
 	}
-	slices.SortStableFunc(matched, func(a, b server.ServerRegistryCredential) int {
-		return stackPatternRank(a.StackPattern, stackName) - stackPatternRank(b.StackPattern, stackName)
-	})
 	credentials := make([]RegistryCredential, 0, len(matched))
 	for _, cred := range matched {
 		password, err := s.crypto.Decrypt(cred.Password)
@@ -337,19 +334,9 @@ func (s *Service) DecryptedCredentialsForStack(serverID uint, stackName string) 
 			Registry:     cred.RegistryURL,
 			Username:     cred.Username,
 			Password:     password,
+			StackPattern: cred.StackPattern,
 			ImagePattern: cred.ImagePattern,
 		})
 	}
 	return credentials, nil
-}
-
-func stackPatternRank(pattern, stackName string) int {
-	switch pattern {
-	case stackName:
-		return 0
-	case "*":
-		return 2
-	default:
-		return 1
-	}
 }
