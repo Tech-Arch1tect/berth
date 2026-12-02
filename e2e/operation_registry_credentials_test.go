@@ -20,9 +20,6 @@ func TestOperationsSendOnlyStoredRegistryCredentials(t *testing.T) {
 	adminClient := app.SessionHelper.SimulateLogin(t, app.AuthHelper, admin.Username, admin.Password)
 	token := app.AuthHelper.JWTLogin(t, admin.Username, admin.Password)
 	mockAgent, srv := app.CreateTestServerWithAgent(t, "op-registry-server")
-	mockAgent.RegisterJSONHandler("/api/stacks/app/files/read", map[string]any{
-		"path": "docker-compose.yml", "content": "services:\n  web:\n    image: ghcr.io/acme/web:1\n", "size": 1,
-	})
 	bodies := make(chan map[string]any, 4)
 	mockAgent.RegisterHandler("/api/stacks/app/operations", func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
@@ -50,16 +47,26 @@ func TestOperationsSendOnlyStoredRegistryCredentials(t *testing.T) {
 	assert.NotContains(t, start("restart"), "registry_credentials")
 	assert.NotContains(t, start("up"), "registry_credentials")
 
-	created, err := adminClient.Post("/api/v1/servers/"+Itoa(srv.ID)+"/registries", map[string]any{
-		"stack_pattern": "*", "registry_url": "ghcr.io", "username": "ci-bot", "password": "stored-secret",
-	})
-	require.NoError(t, err)
-	require.Equal(t, http.StatusCreated, created.StatusCode, created.GetString())
+	for _, credential := range []map[string]any{
+		{"stack_pattern": "*", "registry_url": "ghcr.io", "username": "any-stack", "password": "stored-secret"},
+		{"stack_pattern": "app", "registry_url": "ghcr.io", "image_pattern": "ghcr.io/acme/*", "username": "acme-bot", "password": "stored-secret"},
+		{"stack_pattern": "other-*", "registry_url": "ghcr.io", "username": "other-bot", "password": "stored-secret"},
+	} {
+		created, err := adminClient.Post("/api/v1/servers/"+Itoa(srv.ID)+"/registries", credential)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusCreated, created.StatusCode, created.GetString())
+	}
 
-	credentials, ok := start("up")["registry_credentials"].([]any)
-	require.True(t, ok, "stored credential not sent for up")
-	require.Len(t, credentials, 1)
-	assert.Equal(t, "ghcr.io", credentials[0].(map[string]any)["registry"])
-	assert.Equal(t, "ci-bot", credentials[0].(map[string]any)["username"])
+	for _, command := range []string{"up", "pull"} {
+		credentials, ok := start(command)["registry_credentials"].([]any)
+		require.True(t, ok, "stored credentials not sent for %s", command)
+		require.Len(t, credentials, 2)
+		first, second := credentials[0].(map[string]any), credentials[1].(map[string]any)
+		assert.Equal(t, "acme-bot", first["username"])
+		assert.Equal(t, "ghcr.io/acme/*", first["image_pattern"])
+		assert.Equal(t, "stored-secret", first["password"])
+		assert.Equal(t, "any-stack", second["username"])
+		assert.NotContains(t, second, "image_pattern")
+	}
 	assert.NotContains(t, start("restart"), "registry_credentials")
 }

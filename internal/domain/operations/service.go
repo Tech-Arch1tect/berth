@@ -3,8 +3,6 @@ package operations
 import (
 	"berth/internal/domain/authz"
 	"berth/internal/domain/backups"
-	"berth/internal/domain/compose"
-	"berth/internal/domain/files"
 	"berth/internal/domain/registry"
 	"berth/internal/domain/s3buckets"
 	"berth/internal/domain/server"
@@ -24,7 +22,6 @@ import (
 	"time"
 
 	"go.uber.org/zap"
-	"gorm.io/gorm"
 )
 
 type opsServerProvider interface {
@@ -37,11 +34,7 @@ type opsAuthorizer interface {
 }
 
 type opsRegistryProvider interface {
-	GetCredentialForStack(serverID uint, stackName, registryURL string) (*registry.RegistryCredential, error)
-}
-
-type opsFileReader interface {
-	ReadFile(ctx context.Context, p authz.Principal, serverID uint, stackname, path string) (*files.FileContent, error)
+	DecryptedCredentialsForStack(serverID uint, stackName string) ([]registry.RegistryCredential, error)
 }
 
 type opsBucketResolver interface {
@@ -63,7 +56,6 @@ type Service struct {
 	authzSvc      opsAuthorizer
 	auditSvc      *AuditService
 	registrySvc   opsRegistryProvider
-	filesSvc      opsFileReader
 	bucketSvc     opsBucketResolver
 	backupStorage opsBackupStorage
 	logger        *zap.Logger
@@ -81,13 +73,12 @@ func (s *Service) SetBackupStorage(storage opsBackupStorage) {
 	s.backupStorage = storage
 }
 
-func NewService(serverSvc opsServerProvider, authzSvc opsAuthorizer, auditSvc *AuditService, registrySvc opsRegistryProvider, filesSvc opsFileReader, logger *zap.Logger) *Service {
+func NewService(serverSvc opsServerProvider, authzSvc opsAuthorizer, auditSvc *AuditService, registrySvc opsRegistryProvider, logger *zap.Logger) *Service {
 	return &Service{
 		serverSvc:   serverSvc,
 		authzSvc:    authzSvc,
 		auditSvc:    auditSvc,
 		registrySvc: registrySvc,
-		filesSvc:    filesSvc,
 		logger:      logger,
 	}
 }
@@ -148,7 +139,7 @@ func (s *Service) StartOperation(ctx context.Context, p authz.Principal, serverI
 
 	agentReq := agentOperationRequest{OperationRequest: req}
 	if req.Command == "up" || req.Command == "pull" {
-		credentials, err := s.fetchRegistryCredentials(ctx, p, serverID, stackname)
+		credentials, err := s.fetchRegistryCredentials(serverID, stackname)
 		if err != nil {
 			s.logger.Warn("failed to fetch registry credentials, proceeding without them",
 				zap.Error(err),
@@ -632,67 +623,19 @@ func (w *AuditWriter) Write(p []byte) (n int, err error) {
 	return len(p), nil
 }
 
-func (s *Service) fetchRegistryCredentials(ctx context.Context, p authz.Principal, serverID uint, stackname string) ([]RegistryCredential, error) {
-
-	fileContent, err := s.filesSvc.ReadFile(ctx, p, serverID, stackname, "docker-compose.yml")
+func (s *Service) fetchRegistryCredentials(serverID uint, stackname string) ([]RegistryCredential, error) {
+	stored, err := s.registrySvc.DecryptedCredentialsForStack(serverID, stackname)
 	if err != nil {
-
-		fileContent, err = s.filesSvc.ReadFile(ctx, p, serverID, stackname, "docker-compose.yaml")
-		if err != nil {
-			return nil, fmt.Errorf("failed to read compose file: %w", err)
-		}
+		return nil, err
 	}
-
-	registries, err := compose.ExtractRegistries(fileContent.Content)
-	if err != nil {
-		return nil, fmt.Errorf("failed to extract registries: %w", err)
-	}
-
-	if len(registries) == 0 {
-		s.logger.Debug("no registries found in compose file",
-			zap.String("stack_name", stackname),
-		)
-		return nil, nil
-	}
-
-	s.logger.Debug("extracted registries from compose file",
-		zap.String("stack_name", stackname),
-		zap.Strings("registries", registries),
-	)
-
-	var credentials []RegistryCredential
-	for _, registry := range registries {
-		normalizedRegistry := compose.NormalizeRegistryURL(registry)
-
-		cred, err := s.registrySvc.GetCredentialForStack(serverID, stackname, normalizedRegistry)
-		if err != nil {
-			if errors.Is(err, gorm.ErrRecordNotFound) {
-				s.logger.Debug("no credential found for registry",
-					zap.String("stack_name", stackname),
-					zap.String("registry", normalizedRegistry),
-				)
-				continue
-			}
-			s.logger.Warn("failed to get credential for registry",
-				zap.Error(err),
-				zap.String("stack_name", stackname),
-				zap.String("registry", normalizedRegistry),
-			)
-			continue
-		}
-
-		s.logger.Debug("found credential for registry",
-			zap.String("stack_name", stackname),
-			zap.String("registry", normalizedRegistry),
-			zap.String("username", cred.Username),
-		)
-
+	credentials := make([]RegistryCredential, 0, len(stored))
+	for _, cred := range stored {
 		credentials = append(credentials, RegistryCredential{
-			Registry: cred.Registry,
-			Username: cred.Username,
-			Password: cred.Password,
+			Registry:     cred.Registry,
+			Username:     cred.Username,
+			Password:     cred.Password,
+			ImagePattern: cred.ImagePattern,
 		})
 	}
-
 	return credentials, nil
 }

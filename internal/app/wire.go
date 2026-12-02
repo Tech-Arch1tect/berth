@@ -273,7 +273,7 @@ func Build(
 	g.RegistrySvc = registry.NewService(db, g.Crypto, logger)
 	g.RegistryAPIHandler = registry.NewAPIHandler(g.RegistrySvc, g.AuthzEngine, g.SecurityAuditSvc)
 
-	g.OperationsSvc = operations.NewService(g.ServerSvc, g.AuthzEngine, g.OperationsAuditSvc, g.RegistrySvc, g.FilesSvc, logger)
+	g.OperationsSvc = operations.NewService(g.ServerSvc, g.AuthzEngine, g.OperationsAuditSvc, g.RegistrySvc, logger)
 	g.OperationsSvc.SetBucketResolver(g.S3BucketsSvc)
 	g.OperationsSvc.SetBackupStorage(g.BackupsSvc)
 	g.OperationsStreamHandler = operations.NewStreamHandler(g.OperationsSvc, g.OriginCheck, logger)

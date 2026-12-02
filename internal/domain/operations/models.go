@@ -3,9 +3,10 @@ package operations
 import "time"
 
 type RegistryCredential struct {
-	Registry string `json:"registry"`
-	Username string `json:"username"`
-	Password string `json:"password"`
+	Registry     string `json:"registry"`
+	Username     string `json:"username"`
+	Password     string `json:"password"`
+	ImagePattern string `json:"image_pattern,omitempty"`
 }
 
 type OperationStartData struct {

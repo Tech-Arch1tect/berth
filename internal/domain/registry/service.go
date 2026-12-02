@@ -6,6 +6,7 @@ import (
 	"berth/internal/pkg/patterns"
 	"errors"
 	"fmt"
+	"slices"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -20,9 +21,10 @@ type Service struct {
 }
 
 type RegistryCredential struct {
-	Registry string
-	Username string
-	Password string
+	Registry     string
+	Username     string
+	Password     string
+	ImagePattern string
 }
 
 func NewService(db *gorm.DB, crypto *crypto.Crypto, logger *zap.Logger) *Service {
@@ -267,67 +269,6 @@ func (s *Service) GetCredential(credID uint) (*server.ServerRegistryCredential, 
 	return &credential, nil
 }
 
-func (s *Service) GetCredentialForStack(serverID uint, stackName, registryURL string) (*RegistryCredential, error) {
-	s.logger.Debug("getting credential for stack",
-		zap.Uint("server_id", serverID),
-		zap.String("stack_name", stackName),
-		zap.String("registry_url", registryURL),
-	)
-
-	var credentials []server.ServerRegistryCredential
-	err := s.db.Where("server_id = ? AND registry_url = ?", serverID, registryURL).
-		Order("stack_pattern").
-		Find(&credentials).Error
-	if err != nil {
-		s.logger.Error("failed to query credentials",
-			zap.Error(err),
-			zap.Uint("server_id", serverID),
-			zap.String("registry_url", registryURL),
-		)
-		return nil, err
-	}
-
-	var matchedCredential *server.ServerRegistryCredential
-	for i := range credentials {
-		if patterns.Matches(stackName, credentials[i].StackPattern) {
-			if matchedCredential == nil ||
-				(credentials[i].StackPattern != "*" && matchedCredential.StackPattern == "*") ||
-				(credentials[i].StackPattern == stackName) {
-				matchedCredential = &credentials[i]
-			}
-		}
-	}
-
-	if matchedCredential == nil {
-		s.logger.Debug("no matching credential found for stack",
-			zap.Uint("server_id", serverID),
-			zap.String("stack_name", stackName),
-			zap.String("registry_url", registryURL),
-		)
-		return nil, gorm.ErrRecordNotFound
-	}
-
-	decryptedPassword, err := s.crypto.Decrypt(matchedCredential.Password)
-	if err != nil {
-		s.logger.Error("failed to decrypt password",
-			zap.Error(err),
-			zap.Uint("credential_id", matchedCredential.ID),
-		)
-		return nil, fmt.Errorf("failed to decrypt password: %w", err)
-	}
-
-	s.logger.Debug("credential found and decrypted",
-		zap.Uint("credential_id", matchedCredential.ID),
-		zap.String("stack_pattern", matchedCredential.StackPattern),
-	)
-
-	return &RegistryCredential{
-		Registry: matchedCredential.RegistryURL,
-		Username: matchedCredential.Username,
-		Password: decryptedPassword,
-	}, nil
-}
-
 // GetDecryptedCredentialByID retrieves and decrypts a credential by ID
 func (s *Service) GetDecryptedCredentialByID(credID uint) (*RegistryCredential, error) {
 	var credential server.ServerRegistryCredential
@@ -374,4 +315,39 @@ func (s *Service) GetCredentialsForStack(serverID uint, stackName string) ([]ser
 	}
 
 	return matched, nil
+}
+
+func (s *Service) DecryptedCredentialsForStack(serverID uint, stackName string) ([]RegistryCredential, error) {
+	matched, err := s.GetCredentialsForStack(serverID, stackName)
+	if err != nil {
+		return nil, err
+	}
+	slices.SortStableFunc(matched, func(a, b server.ServerRegistryCredential) int {
+		return stackPatternRank(a.StackPattern, stackName) - stackPatternRank(b.StackPattern, stackName)
+	})
+	credentials := make([]RegistryCredential, 0, len(matched))
+	for _, cred := range matched {
+		password, err := s.crypto.Decrypt(cred.Password)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decrypt the password of registry credential %d: %w", cred.ID, err)
+		}
+		credentials = append(credentials, RegistryCredential{
+			Registry:     cred.RegistryURL,
+			Username:     cred.Username,
+			Password:     password,
+			ImagePattern: cred.ImagePattern,
+		})
+	}
+	return credentials, nil
+}
+
+func stackPatternRank(pattern, stackName string) int {
+	switch pattern {
+	case stackName:
+		return 0
+	case "*":
+		return 2
+	default:
+		return 1
+	}
 }
