@@ -16,6 +16,6 @@ func (h *APIHandler) RegisterProtectedAPIRoutes(reg *authz.Registrar) {
 	reg.GET("/servers/:serverid/stacks/:stackname/environment", h.GetStackEnvironmentVariables, authz.Stack(permnames.StacksRead))
 	reg.GET("/servers/:serverid/stacks/:stackname/images", h.GetContainerImageDetails, authz.Stack(permnames.StacksRead))
 	reg.GET("/servers/:serverid/stacks/:stackname/compose", h.GetComposeConfig, authz.Stack(permnames.FilesRead))
-	reg.PATCH("/servers/:serverid/stacks/:stackname/compose", h.UpdateCompose, authz.Stack(permnames.FilesWrite))
+	reg.PATCH("/servers/:serverid/stacks/:stackname/compose", h.UpdateCompose, authz.StackAll(permnames.FilesRead, permnames.FilesWrite))
 	reg.GET("/servers/:serverid/stacks/:stackname/stats", h.GetStackStats, authz.Stack(permnames.StacksRead))
 }

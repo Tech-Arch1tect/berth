@@ -49,12 +49,12 @@ func TestStoppingTheStackForABackupNeedsStacksManage(t *testing.T) {
 	assert.Equal(t, http.StatusOK, start(backupUser.userJWT, "create-backup", "--label", "x"))
 	assert.Equal(t, http.StatusOK, start(restoreUser.userJWT, "restore-backup", "--backup-id", "r1"))
 
-	grantStacksManage(t, adminClient, backupUser.roleID, srv.ID)
+	grantStackPermission(t, adminClient, backupUser.roleID, srv.ID, permnames.StacksManage)
 	assert.Equal(t, http.StatusOK, start(backupUser.userJWT, "create-backup", "--stop"))
 	assert.Equal(t, http.StatusForbidden, start(backupUser.plainKey, "create-backup", "--stop"))
 }
 
-func grantStacksManage(t *testing.T, adminClient *e2etesting.HTTPClient, roleID, serverID uint) {
+func grantStackPermission(t *testing.T, adminClient *e2etesting.HTTPClient, roleID, serverID uint, permission string) {
 	t.Helper()
 	permsResp, err := adminClient.Get("/api/v1/admin/permissions")
 	require.NoError(t, err)
@@ -62,7 +62,7 @@ func grantStacksManage(t *testing.T, adminClient *e2etesting.HTTPClient, roleID,
 	require.NoError(t, permsResp.GetJSON(&permList))
 	var permID uint
 	for _, p := range permList.Data.Permissions {
-		if p.Name == permnames.StacksManage {
+		if p.Name == permission {
 			permID = p.ID
 		}
 	}

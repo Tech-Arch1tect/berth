@@ -279,6 +279,14 @@ func TestAuthzStackComposeWrite(t *testing.T) {
 	}
 
 	_, jwtWrite, _ := f.UserWithRole("write", f.Server, permnames.FilesWrite, "prod-*")
+	readWrite := func(pattern string) []RoleGrant {
+		return []RoleGrant{
+			{Server: f.Server, Permission: permnames.FilesRead, StackPattern: pattern},
+			{Server: f.Server, Permission: permnames.FilesWrite, StackPattern: pattern},
+			{Server: f.Server, Permission: permnames.StacksRead, StackPattern: pattern},
+		}
+	}
+	_, jwtReadWrite := f.UserWithRoles("read-write", []RoleSpec{{Name: "read-write", Grants: readWrite("prod-*")}})
 	_, jwtRead, _ := f.UserWithRole("read-only", f.Server, permnames.FilesRead, "prod-*")
 	_, jwtStacksOnly, _ := f.UserWithRole("stacks-only-w", f.Server, permnames.StacksRead, "prod-*")
 	_, jwtAdmin := f.Admin("write-admin")
@@ -286,8 +294,13 @@ func TestAuthzStackComposeWrite(t *testing.T) {
 	noScopeOwner, _, _ := f.UserWithRole("noscope-owner", f.Server, permnames.FilesWrite, "*")
 	keyNoScope := f.APIKeyFor(noScopeOwner, "noscope-key", nil)
 
-	matchingOwner, _, _ := f.UserWithRole("matching-owner", f.Server, permnames.FilesWrite, "prod-*")
+	matchingOwner, _ := f.UserWithRoles("matching-owner", []RoleSpec{{Name: "matching-owner", Grants: readWrite("prod-*")}})
 	keyMatching := f.APIKeyFor(matchingOwner, "matching-key", []ScopeSpec{
+		keyScope(&f.Server.ID, permnames.FilesRead, "prod-*"),
+		keyScope(&f.Server.ID, permnames.FilesWrite, "prod-*"),
+		keyScope(&f.Server.ID, permnames.StacksRead, "prod-*"),
+	})
+	keyWriteOnly := f.APIKeyFor(matchingOwner, "write-only-key", []ScopeSpec{
 		keyScope(&f.Server.ID, permnames.FilesWrite, "prod-*"),
 		keyScope(&f.Server.ID, permnames.StacksRead, "prod-*"),
 	})
@@ -302,12 +315,17 @@ func TestAuthzStackComposeWrite(t *testing.T) {
 		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: prodURL, Body: body}, "", 401)
 		assertNoComposeWrite(t)
 	})
-	t.Run("JWT files.write on in-pattern is admitted", func(t *testing.T) {
-		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: prodURL, Body: body}, bearer(jwtWrite), 200)
+	t.Run("JWT files.read and files.write on in-pattern is admitted", func(t *testing.T) {
+		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: prodURL, Body: body}, bearer(jwtReadWrite), 200)
 	})
-	t.Run("JWT files.write on out-of-pattern returns 403 with no agent call", func(t *testing.T) {
+	t.Run("JWT files.write without files.read returns 403 with no agent call", func(t *testing.T) {
 		f.Agent.ResetCalls()
-		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: stagingURL, Body: body}, bearer(jwtWrite), 403)
+		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: prodURL, Body: body}, bearer(jwtWrite), 403)
+		assertNoComposeWrite(t)
+	})
+	t.Run("JWT files.read and files.write on out-of-pattern returns 403 with no agent call", func(t *testing.T) {
+		f.Agent.ResetCalls()
+		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: stagingURL, Body: body}, bearer(jwtReadWrite), 403)
 		assertNoComposeWrite(t)
 	})
 	t.Run("JWT files.read only returns 403 with no agent call", func(t *testing.T) {
@@ -328,8 +346,13 @@ func TestAuthzStackComposeWrite(t *testing.T) {
 		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: prodURL, Body: body}, bearer(keyNoScope), 403)
 		assertNoComposeWrite(t)
 	})
-	t.Run("API key with files.write+stacks.read scopes is admitted", func(t *testing.T) {
+	t.Run("API key with files.read+files.write+stacks.read scopes is admitted", func(t *testing.T) {
 		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: prodURL, Body: body}, bearer(keyMatching), 200)
+	})
+	t.Run("API key without files.read scope returns 403 with no agent call", func(t *testing.T) {
+		f.Agent.ResetCalls()
+		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodPatch, Path: prodURL, Body: body}, bearer(keyWriteOnly), 403)
+		assertNoComposeWrite(t)
 	})
 	t.Run("API key with wrong permission returns 403 with no agent call", func(t *testing.T) {
 		f.Agent.ResetCalls()

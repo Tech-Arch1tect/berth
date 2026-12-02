@@ -29,6 +29,7 @@ interface StackToolbarProps {
   services: ComposeService[];
   connectionStatus: WebSocketConnectionStatus;
   canManage: boolean;
+  canEditCompose: boolean;
   isOperationRunning: boolean;
   runningOperation?: string;
   isRefreshing: boolean;
@@ -48,6 +49,7 @@ export const StackToolbar: React.FC<StackToolbarProps> = ({
   services,
   connectionStatus,
   canManage,
+  canEditCompose,
   isOperationRunning,
   runningOperation,
   isRefreshing,
@@ -281,31 +283,31 @@ export const StackToolbar: React.FC<StackToolbarProps> = ({
           )}
         </div>
 
+        {canEditCompose && (
+          <button
+            onClick={onOpenComposeEditor}
+            className={cn(
+              'p-2 rounded-md transition-colors',
+              'hover:bg-zinc-100 dark:hover:bg-zinc-800',
+              theme.text.muted
+            )}
+            title="Compose Editor"
+          >
+            <PencilSquareIcon className="w-4 h-4" />
+          </button>
+        )}
         {canManage && (
-          <>
-            <button
-              onClick={onOpenComposeEditor}
-              className={cn(
-                'p-2 rounded-md transition-colors',
-                'hover:bg-zinc-100 dark:hover:bg-zinc-800',
-                theme.text.muted
-              )}
-              title="Compose Editor"
-            >
-              <PencilSquareIcon className="w-4 h-4" />
-            </button>
-            <button
-              onClick={onAdvancedOperations}
-              className={cn(
-                'p-2 rounded-md transition-colors',
-                'hover:bg-zinc-100 dark:hover:bg-zinc-800',
-                theme.text.muted
-              )}
-              title="Advanced operations"
-            >
-              <Cog6ToothIcon className="w-4 h-4" />
-            </button>
-          </>
+          <button
+            onClick={onAdvancedOperations}
+            className={cn(
+              'p-2 rounded-md transition-colors',
+              'hover:bg-zinc-100 dark:hover:bg-zinc-800',
+              theme.text.muted
+            )}
+            title="Advanced operations"
+          >
+            <Cog6ToothIcon className="w-4 h-4" />
+          </button>
         )}
       </div>
     </div>

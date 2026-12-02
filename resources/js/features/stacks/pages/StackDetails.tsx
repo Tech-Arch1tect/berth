@@ -216,6 +216,7 @@ export default function StackDetails() {
                   services={stack.stackDetails.services || []}
                   connectionStatus={stack.connectionStatus}
                   canManage={canManageStack}
+                  canEditCompose={canViewFiles && canWriteFiles}
                   isOperationRunning={stack.quickOperationState.isRunning}
                   runningOperation={stack.quickOperationState.operation}
                   isRefreshing={stack.isFetching}

@@ -405,7 +405,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("PATCH", "/api/v1/servers/{serverid}/stacks/{stackname}/compose").
 		Tags("compose").
 		Summary("Update compose configuration").
-		Description("Updates the Docker Compose configuration with the specified changes. Supports preview mode to see changes without applying. Requires files.write permission.").
+		Description("Updates the Docker Compose configuration with the specified changes. Supports preview mode to see changes without applying. The answer holds the whole file, so this requires both files.read and files.write.").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		PathParam("stackname", "Stack name").Required().
 		Body(stack.UpdateComposeRequest{}, "Changes to apply to the compose file").
