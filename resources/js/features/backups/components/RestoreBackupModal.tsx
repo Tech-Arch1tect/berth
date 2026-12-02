@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import type { Run } from '../../../api/generated/models';
+import type { Component, Run } from '../../../api/generated/models';
 import { Modal } from '../../../shared/components/Modal';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { formatDate } from '../../../shared/utils/formatters';
-import { describeComponent, restorableComponents } from '../utils';
+import { describeComponent, restorableComponents, restoreDenialReason } from '../utils';
 
 interface RestoreBackupModalProps {
   isOpen: boolean;
@@ -14,6 +14,8 @@ interface RestoreBackupModalProps {
   onClose: () => void;
   onConfirm: (componentIds: string[], keepExtraFiles: boolean, sparse: boolean) => void;
   canStopStack: boolean;
+  canWriteFiles: boolean;
+  canManageSecrets: boolean;
 }
 
 export function RestoreBackupModal(props: RestoreBackupModalProps) {
@@ -28,10 +30,15 @@ function RestoreBackupForm({
   onClose,
   onConfirm,
   canStopStack,
+  canWriteFiles,
+  canManageSecrets,
 }: RestoreBackupModalProps) {
   const restorable = restorableComponents(run);
+  const denial = (component: Component) =>
+    restoreDenialReason(component, { canWriteFiles, canManageSecrets });
   const [selected, setSelected] = useState(
-    () => new Set(restorable.map((component) => component.id))
+    () =>
+      new Set(restorable.filter((component) => !denial(component)).map((component) => component.id))
   );
   const [keepExtraFiles, setKeepExtraFiles] = useState(false);
   const [sparse, setSparse] = useState(true);
@@ -82,7 +89,15 @@ function RestoreBackupForm({
             </button>
             <button
               type="button"
-              onClick={() => onConfirm([...selected], keepExtraFiles, sparse)}
+              onClick={() =>
+                onConfirm(
+                  restorable
+                    .filter((component) => selected.has(component.id) && !denial(component))
+                    .map((component) => component.id),
+                  keepExtraFiles,
+                  sparse
+                )
+              }
               disabled={isStarting || selected.size === 0}
               className={cn(
                 'px-4 py-2 rounded-lg text-sm font-medium min-h-[44px]',
@@ -104,11 +119,13 @@ function RestoreBackupForm({
           </legend>
           {restorable.map((component) => {
             const { label, detail } = describeComponent(component);
+            const reason = denial(component);
             return (
               <label
                 key={component.id}
                 className={cn(
-                  'flex gap-3 rounded-lg border p-3 cursor-pointer min-h-[44px]',
+                  'flex gap-3 rounded-lg border p-3 min-h-[44px]',
+                  reason ? 'cursor-not-allowed opacity-60' : 'cursor-pointer',
                   selected.has(component.id)
                     ? 'border-teal-500 ring-1 ring-teal-500'
                     : 'border-zinc-200 dark:border-zinc-700'
@@ -118,7 +135,8 @@ function RestoreBackupForm({
                   type="checkbox"
                   className="mt-1 shrink-0"
                   checked={selected.has(component.id)}
-                  onChange={() => toggle(component.id)}
+                  disabled={reason !== null}
+                  onChange={() => reason === null && toggle(component.id)}
                 />
                 <span className="min-w-0">
                   <span className={cn('block text-sm font-medium', theme.text.strong)}>
@@ -128,6 +146,9 @@ function RestoreBackupForm({
                     <span className={cn('block text-xs font-mono break-all', theme.text.muted)}>
                       {detail}
                     </span>
+                  )}
+                  {reason && (
+                    <span className={cn('block text-xs mt-0.5', theme.text.muted)}>{reason}</span>
                   )}
                 </span>
               </label>

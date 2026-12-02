@@ -68,7 +68,16 @@ const firstPage = listing([
 const secondPage = listing([run('ancient', 'failed', 7 * 1024, 2 * 1024 * 1024)]);
 
 const panel = (
-  <BackupsPanel serverid={1} stackname="app" canManage canRestore canStopStack canBrowseFiles />
+  <BackupsPanel
+    serverid={1}
+    stackname="app"
+    canManage
+    canRestore
+    canStopStack
+    canWriteFiles
+    canManageSecrets
+    canBrowseFiles
+  />
 );
 const figure = (label: string) =>
   screen.getByText(label, { exact: false }).previousElementSibling?.textContent;
@@ -114,7 +123,16 @@ describe('BackupsPanel headline', () => {
       0: listing([run('latest', 'running', 5 * 1024, 11 * 1024 * 1024), ...firstPage.runs]),
     };
     rerender(
-      <BackupsPanel serverid={1} stackname="app" canManage canRestore canStopStack canBrowseFiles />
+      <BackupsPanel
+        serverid={1}
+        stackname="app"
+        canManage
+        canRestore
+        canStopStack
+        canWriteFiles
+        canManageSecrets
+        canBrowseFiles
+      />
     );
     expect(screen.getByText('Last backup · running')).toBeTruthy();
     expect(figure('Data size at last backup')).toBe('5 KiB');

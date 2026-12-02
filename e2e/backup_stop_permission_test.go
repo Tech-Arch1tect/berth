@@ -47,11 +47,52 @@ func TestStoppingTheStackForABackupNeedsStacksManage(t *testing.T) {
 	mockAgent.AssertNotCalled(t, http.MethodPost, "/operations")
 
 	assert.Equal(t, http.StatusOK, start(backupUser.userJWT, "create-backup", "--label", "x"))
-	assert.Equal(t, http.StatusOK, start(restoreUser.userJWT, "restore-backup", "--backup-id", "r1"))
+	assert.Equal(t, http.StatusOK, start(restoreUser.userJWT, "restore-backup", "--backup-id", "r1", "--component", "volume:app_data"))
 
 	grantStackPermission(t, adminClient, backupUser.roleID, srv.ID, permnames.StacksManage)
 	assert.Equal(t, http.StatusOK, start(backupUser.userJWT, "create-backup", "--stop"))
 	assert.Equal(t, http.StatusForbidden, start(backupUser.plainKey, "create-backup", "--stop"))
+}
+
+func TestRestoringFilesOrSecretsNeedsTheirOwnPermission(t *testing.T) {
+	t.Parallel()
+	app := SetupTestApp(t)
+	admin := &e2etesting.TestUser{Username: "restore-parts-admin", Email: "restore-parts-admin@example.com", Password: "password123"}
+	app.CreateAdminTestUser(t, admin)
+	adminClient := app.SessionHelper.SimulateLogin(t, app.AuthHelper, admin.Username, admin.Password)
+	mockAgent, srv := app.CreateTestServerWithAgent(t, "restore-parts-server")
+	mockAgent.RegisterJSONHandler("/api/stacks/app/operations", map[string]any{"operationId": "op-1"})
+	user := setupDoubleScopeFixture(t, app, adminClient, "restore-parts-user", permnames.BackupsRestore, srv.ID)
+
+	restore := func(components ...string) int {
+		options := []string{"--backup-id", "r1"}
+		for _, component := range components {
+			options = append(options, "--component", component)
+		}
+		resp, err := app.HTTPClient.Request(&e2etesting.RequestOptions{
+			Method: http.MethodPost, Path: "/api/v1/servers/" + Itoa(srv.ID) + "/stacks/app/operations",
+			Body:    map[string]any{"command": "restore-backup", "options": options},
+			Headers: map[string]string{"Authorization": "Bearer " + user.userJWT},
+		})
+		require.NoError(t, err)
+		return resp.StatusCode
+	}
+	TagTest(t, "POST", "/api/v1/servers/:serverid/stacks/:stackname/operations", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
+
+	assert.Equal(t, http.StatusForbidden, restore())
+	assert.Equal(t, http.StatusForbidden, restore("stack-directory"))
+	assert.Equal(t, http.StatusForbidden, restore("volume:app_data", "secrets"))
+	mockAgent.AssertNotCalled(t, http.MethodPost, "/operations")
+	assert.Equal(t, http.StatusOK, restore("volume:app_data", "bind-mount:/srv/app"))
+
+	grantStackPermission(t, adminClient, user.roleID, srv.ID, permnames.FilesWrite)
+	assert.Equal(t, http.StatusOK, restore("stack-directory"))
+	assert.Equal(t, http.StatusForbidden, restore("secrets"))
+	assert.Equal(t, http.StatusForbidden, restore())
+
+	grantStackPermission(t, adminClient, user.roleID, srv.ID, permnames.SecretsManage)
+	assert.Equal(t, http.StatusOK, restore("secrets"))
+	assert.Equal(t, http.StatusOK, restore())
 }
 
 func grantStackPermission(t *testing.T, adminClient *e2etesting.HTTPClient, roleID, serverID uint, permission string) {

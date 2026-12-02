@@ -57,6 +57,8 @@ function Harness({
         stackname="app"
         isStarting={false}
         canStopStack
+        canWriteFiles
+        canManageSecrets
         onClose={() => setIsOpen(false)}
         onConfirm={onConfirm}
       />
@@ -120,5 +122,34 @@ describe('RestoreBackupModal', () => {
     click('Refetch run');
     expect(checkbox(/^Volume\s*cache$/).checked).toBe(false);
     expect(checkbox(/Sparse restore/).checked).toBe(false);
+  });
+
+  it('leaves out the stack directory and secrets for users who may not write them', () => {
+    const onConfirm = vi.fn();
+    const mixed = run('run-3', [
+      { ...component('c-dir', '', 'snap-4'), kind: 'stack-directory', source_path: '/stacks/app' },
+      { ...component('c-secrets', '', 'snap-5'), kind: 'secrets', source_path: '/secrets/app' },
+      component('c-data', 'data', 'snap-6'),
+    ]);
+    render(
+      <RestoreBackupModal
+        isOpen
+        run={mixed}
+        stackname="app"
+        isStarting={false}
+        canStopStack
+        canWriteFiles={false}
+        canManageSecrets={false}
+        onClose={vi.fn()}
+        onConfirm={onConfirm}
+      />
+    );
+    expect(checkbox(/^Stack directory/).checked).toBe(false);
+    expect(checkbox(/^Stack directory/).disabled).toBe(true);
+    expect(checkbox(/^Secrets/).disabled).toBe(true);
+    expect(screen.getByText('Restoring secrets needs the secrets.manage permission.')).toBeTruthy();
+    fireEvent.click(checkbox(/^Secrets/));
+    click('Restore 1 component');
+    expect(onConfirm).toHaveBeenCalledWith(['c-data'], false, true);
   });
 });

@@ -386,7 +386,7 @@ func TestAuthzOperationsBodyResolverDispatch(t *testing.T) {
 	t.Run("'restore-backup' dispatches to backups.restore; backups.manage is denied", func(t *testing.T) {
 		assertStatus(t, app, &e2etesting.RequestOptions{
 			Method: http.MethodPost, Path: url,
-			Body: map[string]any{"command": "restore-backup"},
+			Body: map[string]any{"command": "restore-backup", "options": []string{"--component", "volume:prod-web_data"}},
 		}, bearer(jwtBackupsRestore), 200)
 
 		f.Agent.ResetCalls()

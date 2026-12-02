@@ -42,19 +42,44 @@ func operationRequirement(c echo.Context) ([]authz.Requirement, error) {
 		ServerID:   serverID,
 		Stack:      stackname,
 	}}
-	if stopsContainers(req) {
-		reqs = append(reqs, authz.Requirement{Kind: authz.KindStack, Permission: permnames.StacksManage, ServerID: serverID, Stack: stackname})
+	for _, permission := range extraPermissions(req) {
+		reqs = append(reqs, authz.Requirement{Kind: authz.KindStack, Permission: permission, ServerID: serverID, Stack: stackname})
 	}
 	return reqs, nil
 }
 
-func stopsContainers(req OperationRequest) bool {
+func extraPermissions(req OperationRequest) []string {
 	if req.Command != "create-backup" && req.Command != "restore-backup" {
-		return false
+		return nil
 	}
-	return slices.ContainsFunc(req.Options, func(option string) bool {
-		return option == "--stop" || option == "--pause"
-	})
+	var permissions []string
+	if slices.ContainsFunc(req.Options, func(option string) bool { return option == "--stop" || option == "--pause" }) {
+		permissions = append(permissions, permnames.StacksManage)
+	}
+	if req.Command == "restore-backup" {
+		permissions = append(permissions, restoredComponentPermissions(req.Options)...)
+	}
+	return permissions
+}
+
+func restoredComponentPermissions(options []string) []string {
+	var components []string
+	for i, option := range options {
+		if option == "--component" && i+1 < len(options) {
+			components = append(components, options[i+1])
+		}
+	}
+	if len(components) == 0 {
+		return []string{permnames.FilesWrite, permnames.SecretsManage}
+	}
+	var permissions []string
+	if slices.Contains(components, "stack-directory") {
+		permissions = append(permissions, permnames.FilesWrite)
+	}
+	if slices.Contains(components, "secrets") {
+		permissions = append(permissions, permnames.SecretsManage)
+	}
+	return permissions
 }
 
 func (h *StreamHandler) streamRequirement(c echo.Context) ([]authz.Requirement, error) {

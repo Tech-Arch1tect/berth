@@ -323,6 +323,8 @@ export const StackContent: FC<StackContentProps> = ({
             canManage={permissions.canManageBackups}
             canRestore={permissions.canRestoreBackups}
             canStopStack={permissions.canManage}
+            canWriteFiles={permissions.canWriteFiles}
+            canManageSecrets={permissions.canManageSecrets}
             canBrowseFiles={permissions.canViewBackups && permissions.canViewFiles}
           />
         </div>

@@ -38,6 +38,8 @@ interface BackupsPanelProps {
   canManage: boolean;
   canRestore: boolean;
   canStopStack: boolean;
+  canWriteFiles: boolean;
+  canManageSecrets: boolean;
   canBrowseFiles: boolean;
 }
 
@@ -47,6 +49,8 @@ export function BackupsPanel({
   canManage,
   canRestore,
   canStopStack,
+  canWriteFiles,
+  canManageSecrets,
   canBrowseFiles,
 }: BackupsPanelProps) {
   const [page, setPage] = useState(1);
@@ -461,6 +465,8 @@ export function BackupsPanel({
           stackname={stackname}
           isStarting={isStarting}
           canStopStack={canStopStack}
+          canWriteFiles={canWriteFiles}
+          canManageSecrets={canManageSecrets}
           onClose={() => setRestoreOpen(false)}
           onConfirm={startRestore}
         />

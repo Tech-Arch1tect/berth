@@ -23,6 +23,19 @@ export function buildCreateBackupOptions(stopMode: StopMode, label = ''): string
   return options;
 }
 
+export function restoreDenialReason(
+  component: Component,
+  permissions: { canWriteFiles: boolean; canManageSecrets: boolean }
+): string | null {
+  if (component.kind === 'stack-directory' && !permissions.canWriteFiles) {
+    return 'Restoring the stack directory needs the files.write permission.';
+  }
+  if (component.kind === 'secrets' && !permissions.canManageSecrets) {
+    return 'Restoring secrets needs the secrets.manage permission.';
+  }
+  return null;
+}
+
 export function describeComponent(component: Component): { label: string; detail: string } {
   switch (component.kind) {
     case 'stack-directory':
