@@ -12,6 +12,7 @@ import (
 	"gorm.io/driver/postgres"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 func sqliteDSNWithImmediateTransactions(dsn string) string {
@@ -66,10 +67,38 @@ func OpenDatabase(cfg *config.Config, logger *zap.Logger, models ...any) (*gorm.
 		if err := db.AutoMigrate(models...); err != nil {
 			return nil, fmt.Errorf("failed to auto-migrate models: %w", err)
 		}
+		if err := dropReplacedIndexes(db, models); err != nil {
+			return nil, err
+		}
 		logger.Info("auto-migration completed",
 			zap.Int("model_count", len(models)),
 			zap.Duration("migration_duration", time.Since(migrationStart)))
 	}
 
 	return db, nil
+}
+
+type indexReplacer interface {
+	ReplacedIndexes() []string
+}
+
+func dropReplacedIndexes(db *gorm.DB, models []any) error {
+	for _, model := range models {
+		replacer, ok := model.(indexReplacer)
+		if !ok {
+			continue
+		}
+		for _, name := range replacer.ReplacedIndexes() {
+			var err error
+			if db.Dialector.Name() != "mysql" {
+				err = db.Exec("DROP INDEX IF EXISTS ?", clause.Table{Name: name}).Error
+			} else if db.Migrator().HasIndex(model, name) {
+				err = db.Migrator().DropIndex(model, name)
+			}
+			if err != nil {
+				return fmt.Errorf("failed to drop replaced index %s: %w", name, err)
+			}
+		}
+	}
+	return nil
 }

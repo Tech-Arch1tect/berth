@@ -12,7 +12,7 @@ import (
 	"gorm.io/gorm"
 )
 
-var ErrCredentialExists = errors.New("registry credential already exists for this server/stack/registry combination")
+var ErrCredentialExists = errors.New("a registry credential already exists for this stack pattern, registry and image pattern")
 
 type Service struct {
 	db     *gorm.DB
@@ -65,7 +65,7 @@ func (s *Service) CreateCredential(serverID uint, stackPattern, registryURL, ima
 	}
 
 	var existing server.ServerRegistryCredential
-	err := s.db.Where("server_id = ? AND stack_pattern = ? AND registry_url = ?", serverID, stackPattern, registryURL).First(&existing).Error
+	err := s.db.Where("server_id = ? AND stack_pattern = ? AND registry_url = ? AND image_pattern = ?", serverID, stackPattern, registryURL, imagePattern).First(&existing).Error
 	if err == nil {
 		s.logger.Warn("registry credential already exists",
 			zap.Uint("server_id", serverID),
@@ -169,7 +169,7 @@ func (s *Service) UpdateCredential(credID uint, stackPattern, registryURL, image
 	}
 
 	var existing server.ServerRegistryCredential
-	err := s.db.Where("server_id = ? AND stack_pattern = ? AND registry_url = ? AND id != ?", credential.ServerID, credential.StackPattern, credential.RegistryURL, credential.ID).First(&existing).Error
+	err := s.db.Where("server_id = ? AND stack_pattern = ? AND registry_url = ? AND image_pattern = ? AND id != ?", credential.ServerID, credential.StackPattern, credential.RegistryURL, credential.ImagePattern, credential.ID).First(&existing).Error
 	if err == nil {
 		s.logger.Warn("registry credential already exists",
 			zap.Uint("credential_id", credID),
