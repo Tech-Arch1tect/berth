@@ -2,8 +2,10 @@ package registry
 
 import (
 	"errors"
+	"regexp"
 	"time"
 
+	"berth/internal/domain/compose"
 	"berth/internal/domain/server"
 )
 
@@ -11,7 +13,14 @@ var (
 	ErrCredentialFieldsRequired       = errors.New("registry_url, username, and password are required")
 	ErrCredentialUpdateFieldsRequired = errors.New("registry_url and username are required")
 	ErrCredentialStackPatternTooLong  = errors.New("stack_pattern must be 160 characters or fewer")
+	ErrCredentialRegistryURLInvalid   = errors.New("registry_url must be a registry host with an optional port, for example ghcr.io or registry.example.com:5000")
 )
+
+var registryHostPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$`)
+
+func validRegistryHost(registryURL string) bool {
+	return registryHostPattern.MatchString(compose.NormalizeRegistryURL(registryURL))
+}
 
 type CreateCredentialRequest struct {
 	StackPattern string `json:"stack_pattern,omitempty"`
@@ -27,6 +36,9 @@ func (r *CreateCredentialRequest) Validate() error {
 	}
 	if len(r.StackPattern) > 160 {
 		return ErrCredentialStackPatternTooLong
+	}
+	if !validRegistryHost(r.RegistryURL) {
+		return ErrCredentialRegistryURLInvalid
 	}
 	return nil
 }
@@ -45,6 +57,9 @@ func (r *UpdateCredentialRequest) Validate() error {
 	}
 	if len(r.StackPattern) > 160 {
 		return ErrCredentialStackPatternTooLong
+	}
+	if !validRegistryHost(r.RegistryURL) {
+		return ErrCredentialRegistryURLInvalid
 	}
 	return nil
 }

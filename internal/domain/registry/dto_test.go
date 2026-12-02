@@ -18,6 +18,8 @@ func TestUpdateCredentialRequest_Validate(t *testing.T) {
 		{"password optional", UpdateCredentialRequest{RegistryURL: "ghcr.io", Username: "alice", Password: ""}, nil},
 		{"with password change", UpdateCredentialRequest{RegistryURL: "ghcr.io", Username: "alice", Password: "newpw"}, nil},
 		{"all fields present", UpdateCredentialRequest{StackPattern: "*", RegistryURL: "ghcr.io", ImagePattern: "myrepo/*", Username: "alice", Password: "pw"}, nil},
+		{"registry with scheme and port", UpdateCredentialRequest{RegistryURL: "http://Registry.Example.com:5000/", Username: "alice"}, nil},
+		{"registry with a path", UpdateCredentialRequest{RegistryURL: "registry.example.com/team", Username: "alice"}, ErrCredentialRegistryURLInvalid},
 	}
 
 	for _, tt := range tests {
@@ -49,6 +51,10 @@ func TestCreateCredentialRequest_Validate(t *testing.T) {
 		{"all empty", func(r *CreateCredentialRequest) { *r = CreateCredentialRequest{} }, ErrCredentialFieldsRequired},
 		{"stack_pattern optional", func(r *CreateCredentialRequest) { r.StackPattern = "" }, nil},
 		{"image_pattern optional", func(r *CreateCredentialRequest) { r.ImagePattern = "" }, nil},
+		{"registry with scheme", func(r *CreateCredentialRequest) { r.RegistryURL = "HTTPS://GHCR.io/" }, nil},
+		{"registry with a path", func(r *CreateCredentialRequest) { r.RegistryURL = "ghcr.io/acme" }, ErrCredentialRegistryURLInvalid},
+		{"registry that is an option", func(r *CreateCredentialRequest) { r.RegistryURL = "--config=/tmp" }, ErrCredentialRegistryURLInvalid},
+		{"registry with a space", func(r *CreateCredentialRequest) { r.RegistryURL = "ghcr io" }, ErrCredentialRegistryURLInvalid},
 	}
 
 	for _, tt := range tests {

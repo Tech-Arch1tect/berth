@@ -15,6 +15,8 @@ func TestNormalizeRegistryURL(t *testing.T) {
 		{"docker.io", "docker.io"},
 		{"localhost:5000", "localhost:5000"},
 		{"http://localhost:5000/", "localhost:5000"},
+		{"HTTPS://GHCR.IO/", "ghcr.io"},
+		{" Http://Registry.Example.com:5000 ", "registry.example.com:5000"},
 		{"", ""},
 	}
 

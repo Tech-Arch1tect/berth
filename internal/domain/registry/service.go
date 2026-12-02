@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"berth/internal/domain/compose"
 	"berth/internal/domain/server"
 	"berth/internal/pkg/crypto"
 	"berth/internal/pkg/patterns"
@@ -41,6 +42,7 @@ func (s *Service) Logger() *zap.Logger {
 
 // CreateCredential creates a new registry credential with encrypted password
 func (s *Service) CreateCredential(serverID uint, stackPattern, registryURL, imagePattern, username, password string) (*server.ServerRegistryCredential, error) {
+	registryURL = compose.NormalizeRegistryURL(registryURL)
 	s.logger.Info("creating registry credential",
 		zap.Uint("server_id", serverID),
 		zap.String("stack_pattern", stackPattern),
@@ -143,7 +145,7 @@ func (s *Service) UpdateCredential(credID uint, stackPattern, registryURL, image
 	}
 
 	if registryURL != "" {
-		credential.RegistryURL = registryURL
+		credential.RegistryURL = compose.NormalizeRegistryURL(registryURL)
 	}
 
 	if imagePattern != "" {
