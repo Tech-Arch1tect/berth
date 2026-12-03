@@ -106,7 +106,8 @@ export const RegistriesContent: FC<RegistriesContentProps> = ({
                   className={cn(theme.forms.input, 'rounded-xl')}
                 />
                 <p className={cn('mt-1 text-xs', theme.text.subtle)}>
-                  Specific image pattern for more granular control
+                  Images this credential is used for; * matches anything, including /. Leave empty
+                  for every image on the registry that no other credential covers.
                 </p>
               </div>
 
