@@ -105,7 +105,7 @@ export function BackupOptionsModal({
         />
         {!labelValid && (
           <p className={cn('mt-1 text-xs', theme.text.danger)}>
-            Letters, numbers, spaces and . , _ - + ( ) / : ' only, starting with a letter or number.
+            Letters, numbers, spaces and . _ - + ( ) / : ' only, starting with a letter or number.
           </p>
         )}
         {labelValid && trimmed.length > 0 && (

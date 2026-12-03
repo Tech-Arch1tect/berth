@@ -4,7 +4,7 @@ export type StopMode = '' | 'stop' | 'pause';
 
 export const BACKUP_LABEL_MAX_LENGTH = 100;
 
-const backupLabelPattern = /^[A-Za-z0-9][A-Za-z0-9 .,_+()/:'-]*$/;
+const backupLabelPattern = /^[A-Za-z0-9][A-Za-z0-9 ._+()/:'-]*$/;
 
 export function isValidBackupLabel(label: string): boolean {
   const trimmed = label.trim();

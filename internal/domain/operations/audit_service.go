@@ -62,7 +62,7 @@ func (s *AuditService) SetSecurityAuditor(auditor transactionSecurityAuditor) {
 
 const maxOperationLogBackupLabelLength = 100
 
-var operationLogBackupLabelRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 .,_+()/:'-]*$`)
+var operationLogBackupLabelRegex = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._+()/:'-]*$`)
 
 type operationLogRequestFields struct {
 	Options  []string
