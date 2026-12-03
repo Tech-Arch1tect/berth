@@ -1,7 +1,13 @@
 import type { Grants, StackStatus, Violation } from '../../../api/generated/models';
 
 export type ListKind =
-  'networks' | 'volumes' | 'capabilities' | 'devices' | 'host_namespaces' | 'build';
+  | 'networks'
+  | 'volumes'
+  | 'container_names'
+  | 'capabilities'
+  | 'devices'
+  | 'host_namespaces'
+  | 'build';
 export type SwitchKind = 'docker_socket' | 'privileged';
 export type GrantKind = ListKind | SwitchKind | 'host_paths';
 
@@ -17,6 +23,11 @@ export const GRANT_TYPES: GrantType[] = [
     kind: 'volumes',
     label: 'Volumes',
     description: 'Volumes owned by other stacks or created outside Berth, one name per line.',
+  },
+  {
+    kind: 'container_names',
+    label: 'Container names',
+    description: 'Names the stack may set with container_name, one per line.',
   },
   {
     kind: 'capabilities',
@@ -67,6 +78,7 @@ export interface GrantsDraft {
 const LIST_KINDS: ListKind[] = [
   'networks',
   'volumes',
+  'container_names',
   'capabilities',
   'devices',
   'host_namespaces',
@@ -126,8 +138,16 @@ export function stackPolicyState(stack: StackStatus): StackPolicyState {
   return stack.violations.length > 0 ? 'refused' : 'allowed';
 }
 
-function isListKind(kind: string): kind is 'networks' | 'volumes' | 'capabilities' | 'devices' {
-  return kind === 'networks' || kind === 'volumes' || kind === 'capabilities' || kind === 'devices';
+type DirectListKind = 'networks' | 'volumes' | 'container_names' | 'capabilities' | 'devices';
+
+function isListKind(kind: string): kind is DirectListKind {
+  return (
+    kind === 'networks' ||
+    kind === 'volumes' ||
+    kind === 'container_names' ||
+    kind === 'capabilities' ||
+    kind === 'devices'
+  );
 }
 
 export function canGrantDirectly(violation: Violation, ceiling: string[]): boolean {

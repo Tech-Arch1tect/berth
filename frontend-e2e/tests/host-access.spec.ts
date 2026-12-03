@@ -5,6 +5,7 @@ const REFUSED = 'media';
 const noGrants = {
   networks: [],
   volumes: [],
+  container_names: [],
   capabilities: [],
   devices: [],
   host_paths: [],

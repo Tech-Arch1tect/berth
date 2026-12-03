@@ -21,6 +21,7 @@ type HostPathGrant struct {
 type Grants struct {
 	Networks       []string        `json:"networks"`
 	Volumes        []string        `json:"volumes"`
+	ContainerNames []string        `json:"container_names"`
 	Capabilities   []string        `json:"capabilities"`
 	Devices        []string        `json:"devices"`
 	HostPaths      []HostPathGrant `json:"host_paths"`
