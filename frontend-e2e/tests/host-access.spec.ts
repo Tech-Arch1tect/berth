@@ -6,6 +6,7 @@ const noGrants = {
   networks: [],
   volumes: [],
   container_names: [],
+  external_links: [],
   capabilities: [],
   devices: [],
   host_paths: [],

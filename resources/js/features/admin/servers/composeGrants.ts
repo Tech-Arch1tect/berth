@@ -4,6 +4,7 @@ export type ListKind =
   | 'networks'
   | 'volumes'
   | 'container_names'
+  | 'external_links'
   | 'capabilities'
   | 'devices'
   | 'host_namespaces'
@@ -28,6 +29,11 @@ export const GRANT_TYPES: GrantType[] = [
     kind: 'container_names',
     label: 'Container names',
     description: 'Names the stack may set with container_name, one per line.',
+  },
+  {
+    kind: 'external_links',
+    label: 'External links',
+    description: 'Containers outside the stack it may link with external_links, one per line.',
   },
   {
     kind: 'capabilities',
@@ -79,6 +85,7 @@ const LIST_KINDS: ListKind[] = [
   'networks',
   'volumes',
   'container_names',
+  'external_links',
   'capabilities',
   'devices',
   'host_namespaces',
@@ -138,13 +145,15 @@ export function stackPolicyState(stack: StackStatus): StackPolicyState {
   return stack.violations.length > 0 ? 'refused' : 'allowed';
 }
 
-type DirectListKind = 'networks' | 'volumes' | 'container_names' | 'capabilities' | 'devices';
+type DirectListKind =
+  'networks' | 'volumes' | 'container_names' | 'external_links' | 'capabilities' | 'devices';
 
 function isListKind(kind: string): kind is DirectListKind {
   return (
     kind === 'networks' ||
     kind === 'volumes' ||
     kind === 'container_names' ||
+    kind === 'external_links' ||
     kind === 'capabilities' ||
     kind === 'devices'
   );

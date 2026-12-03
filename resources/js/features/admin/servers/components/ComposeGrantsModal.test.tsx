@@ -18,6 +18,7 @@ const noGrants = {
   networks: [],
   volumes: [],
   container_names: [],
+  external_links: [],
   capabilities: [],
   devices: [],
   host_paths: [],
@@ -29,12 +30,13 @@ const noGrants = {
 
 const refusedStack: StackStatus = {
   name: 'media',
-  ceiling: ['networks', 'container_names', 'capabilities', 'host_paths'],
+  ceiling: ['networks', 'container_names', 'external_links', 'capabilities', 'host_paths'],
   grants: { ...noGrants, networks: ['proxy'] },
   violations: [
     { service: 'web', key: 'networks', value: 'shared-db', grant: 'networks' },
     { service: 'web', key: 'cap_add', value: 'NET_ADMIN', grant: 'capabilities' },
     { service: 'web', key: 'container_name', value: 'media-proxy', grant: 'container_names' },
+    { service: 'web', key: 'external_links', value: 'shared-cache', grant: 'external_links' },
     { service: 'web', key: 'privileged', value: 'true', grant: 'privileged' },
     { service: 'web', key: 'volumes', value: '/srv/media', grant: 'host_paths' },
     { service: 'web', key: 'provider', value: '/bin/sh' },
@@ -62,13 +64,15 @@ describe('ComposeGrantsModal', () => {
     expect(screen.getByRole('button', { name: 'Grant shared-db' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Grant NET_ADMIN' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Grant media-proxy' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Grant shared-cache' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Grant true' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Grant /srv/media' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Grant /bin/sh' })).toBeNull();
     expect(screen.getByText('Cannot be granted')).toBeTruthy();
     expect(
-      screen.getByText(/Needs a privileged grant, which this server's agent does not accept/)
+      screen.getByText(/Needs the Privileged grant, which this server's agent does not accept/)
     ).toBeTruthy();
+    expect(screen.getByText('Needs the External links grant')).toBeTruthy();
   });
 
   it('disables grant types outside the ceiling', () => {
@@ -86,6 +90,7 @@ describe('ComposeGrantsModal', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Grant shared-db' }));
     fireEvent.click(screen.getByRole('button', { name: 'Grant NET_ADMIN' }));
     fireEvent.click(screen.getByRole('button', { name: 'Grant media-proxy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Grant shared-cache' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add host path' }));
     fireEvent.change(screen.getByLabelText('Host path 1'), { target: { value: ' /srv/media ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -98,6 +103,7 @@ describe('ComposeGrantsModal', () => {
         ...noGrants,
         networks: ['proxy', 'shared-db'],
         container_names: ['media-proxy'],
+        external_links: ['shared-cache'],
         capabilities: ['NET_ADMIN'],
         host_paths: [{ path: '/srv/media', read_only: true }],
       },

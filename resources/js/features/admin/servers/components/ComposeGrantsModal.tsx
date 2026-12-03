@@ -17,6 +17,8 @@ import {
   type ListKind,
 } from '../composeGrants';
 
+const grantLabel = (kind: string) => GRANT_TYPES.find((type) => type.kind === kind)?.label ?? kind;
+
 interface ComposeGrantsModalProps {
   serverid: number;
   stack: StackStatus;
@@ -251,8 +253,8 @@ export function ComposeGrantsModal({ serverid, stack, onClose, onSaved }: Compos
                       {violation.reason ??
                         (violation.grant
                           ? accepted(violation.grant)
-                            ? `Needs a ${violation.grant} grant`
-                            : `Needs a ${violation.grant} grant, which this server's agent does not accept`
+                            ? `Needs the ${grantLabel(violation.grant)} grant`
+                            : `Needs the ${grantLabel(violation.grant)} grant, which this server's agent does not accept`
                           : 'Cannot be granted')}
                     </span>
                   </span>
