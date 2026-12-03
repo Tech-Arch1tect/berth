@@ -27,8 +27,10 @@ func BuildConfig(t *testing.T, modifiers ...func(*config.Config)) *config.Config
 			URL:  "http://localhost:8080",
 		},
 		Server: config.ServerConfig{
-			Host: "localhost",
-			Port: "0",
+			Host:        "localhost",
+			Port:        "0",
+			MaxBodyMB:   1,
+			MaxUploadMB: 100,
 		},
 		Database: config.DatabaseConfig{
 			Driver:      "sqlite",

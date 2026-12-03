@@ -73,7 +73,31 @@ func NewEcho(cfg *config.Config, logger *zap.Logger) *echo.Echo {
 	e.HideBanner = false
 	configureTrustedProxies(e, cfg.Server.TrustedProxies, logger)
 	e.Use(logging.RequestLogger(logger))
+	e.Use(limitRequestBodies(cfg.Server.MaxBodyMB<<20, cfg.Server.MaxUploadMB<<20))
 	return e
+}
+
+var uploadRoutes = map[string]bool{
+	"/api/v1/servers/:serverid/stacks/:stackname/files/upload": true,
+	"/api/v1/servers/:serverid/stacks/:stackname/files/write":  true,
+	"/api/v1/migration/import":                                 true,
+}
+
+func limitRequestBodies(defaultLimit, uploadLimit int64) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			limit := defaultLimit
+			if uploadRoutes[c.Path()] {
+				limit = uploadLimit
+			}
+			request := c.Request()
+			if request.ContentLength > limit {
+				return echo.NewHTTPError(http.StatusRequestEntityTooLarge, "request body too large")
+			}
+			request.Body = http.MaxBytesReader(c.Response(), request.Body, limit)
+			return next(c)
+		}
+	}
 }
 
 func configureTrustedProxies(e *echo.Echo, trustedProxies []string, logger *zap.Logger) {

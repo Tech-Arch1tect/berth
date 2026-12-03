@@ -42,6 +42,8 @@ type ServerConfig struct {
 	Port           string   `env:"PORT" envDefault:"8080"`
 	Host           string   `env:"HOST" envDefault:"localhost"`
 	TrustedProxies []string `env:"TRUSTED_PROXIES" envSeparator:","`
+	MaxBodyMB      int64    `env:"MAX_BODY_MB" envDefault:"1"`
+	MaxUploadMB    int64    `env:"MAX_UPLOAD_MB" envDefault:"100"`
 }
 
 type LogConfig struct {
