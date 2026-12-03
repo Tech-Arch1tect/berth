@@ -79,7 +79,11 @@ func (h *UserAPIHandler) GetServerStatistics(c echo.Context) error {
 	if _, err := h.service.GetActiveServerForUser(ctx, serverID, p); err != nil {
 		return response.NotFound(c, "Server not found")
 	}
-	statistics, err := h.service.GetServerStatistics(ctx, p, serverID)
+	scope, ok := authz.GetScopeSet(c)
+	if !ok {
+		return response.Internal(c, "Failed to fetch server statistics")
+	}
+	statistics, err := h.service.GetServerStatistics(ctx, serverID, scope)
 	if err != nil {
 		return response.Internal(c, "Failed to fetch server statistics")
 	}

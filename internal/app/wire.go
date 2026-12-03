@@ -230,7 +230,7 @@ func Build(
 
 	g.SetupSvc = setup.NewService(db, g.RBACSvc, logger)
 
-	g.ServerSvc = server.NewService(db, g.Crypto, g.AuthzEngine, g.RBACSvc, g.AgentSvc, logger)
+	g.ServerSvc = server.NewService(db, g.Crypto, g.AuthzEngine, g.AgentSvc, logger)
 	g.ServerAPIHandler = server.NewAPIHandler(g.ServerSvc, g.SecurityAuditSvc)
 	g.S3BucketsSvc = s3buckets.NewService(db, g.Crypto, logger)
 	g.S3BucketsAPIHandler = s3buckets.NewAPIHandler(g.S3BucketsSvc, g.SecurityAuditSvc)

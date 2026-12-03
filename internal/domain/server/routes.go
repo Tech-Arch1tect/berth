@@ -8,7 +8,7 @@ import (
 func (h *UserAPIHandler) RegisterProtectedAPIRoutes(reg *authz.Registrar) {
 	reg.GET("/servers", h.ListServers, authz.Authenticated().WithListScope().RequireAPIKeyScope(permnames.ServersRead))
 	reg.GET("/servers/:serverid", h.GetServer, authz.Server(permnames.StacksRead).RequireAPIKeyScope(permnames.ServersRead))
-	reg.GET("/servers/:serverid/statistics", h.GetServerStatistics, authz.Server(permnames.StacksRead).RequireAPIKeyScope(permnames.ServersRead))
+	reg.GET("/servers/:serverid/statistics", h.GetServerStatistics, authz.Server(permnames.StacksRead).WithListScope().RequireAPIKeyScope(permnames.ServersRead))
 }
 
 func (h *APIHandler) RegisterAdminAPIRoutes(reg *authz.Registrar) {

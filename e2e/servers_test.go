@@ -37,11 +37,9 @@ func TestServerEndpointsJWT(t *testing.T) {
 
 	mockAgent, testServer := app.CreateTestServerWithAgent(t, "test-server-jwt")
 	mockAgent.RegisterJSONHandler("/api/health", map[string]string{"status": "ok"})
-	mockAgent.RegisterJSONHandler("/api/stacks/summary", map[string]interface{}{
-		"stacks": []map[string]interface{}{
-			{"name": "stack1", "healthy": true},
-			{"name": "stack2", "healthy": false},
-		},
+	mockAgent.RegisterJSONHandler("/api/stacks", []map[string]any{
+		{"name": "stack1", "is_healthy": true},
+		{"name": "stack2", "is_healthy": false},
 	})
 
 	t.Run("GET /api/v1/servers returns servers list", func(t *testing.T) {
@@ -145,6 +143,7 @@ func TestServerEndpointsJWT(t *testing.T) {
 		var statsResp response.Response[server.ServerStatisticsData]
 		require.NoError(t, resp.GetJSON(&statsResp))
 		assert.True(t, statsResp.Success)
+		assert.Equal(t, server.StackStatistics{TotalStacks: 2, HealthyStacks: 1, UnhealthyStacks: 1}, statsResp.Data.Statistics)
 	})
 
 	t.Run("GET /api/v1/admin/servers returns all servers", func(t *testing.T) {

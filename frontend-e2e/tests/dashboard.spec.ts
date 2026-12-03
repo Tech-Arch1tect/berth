@@ -12,11 +12,13 @@ test.describe('dashboard', () => {
   test('renders seeded server with statistics from the agent', async ({ page, api, auth }) => {
     const admin = await api.seedAdmin();
     const server = await api.seedServerWithAgent('atlas-prod');
-    await api.registerAgentHandler(server.agentId, '/stacks/summary', 200, {
-      total_stacks: 5,
-      healthy_stacks: 4,
-      unhealthy_stacks: 1,
-    });
+    await api.registerAgentHandler(server.agentId, '/stacks', 200, [
+      { name: 'web', is_healthy: true },
+      { name: 'api', is_healthy: true },
+      { name: 'db', is_healthy: true },
+      { name: 'queue', is_healthy: true },
+      { name: 'cron', is_healthy: false },
+    ]);
 
     await auth.loginDirectly(admin);
     await page.goto('/');
@@ -34,11 +36,7 @@ test.describe('dashboard', () => {
   }) => {
     const admin = await api.seedAdmin();
     const server = await api.seedServerWithAgent('atlas-staging');
-    await api.registerAgentHandler(server.agentId, '/stacks/summary', 200, {
-      total_stacks: 0,
-      healthy_stacks: 0,
-      unhealthy_stacks: 0,
-    });
+    await api.registerAgentHandler(server.agentId, '/stacks', 200, []);
 
     await auth.loginDirectly(admin);
     await page.goto('/');

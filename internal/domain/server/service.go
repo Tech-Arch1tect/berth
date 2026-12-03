@@ -9,9 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"slices"
-	"strings"
 	"sync"
 
 	"go.uber.org/zap"
@@ -22,10 +20,6 @@ var ErrServerInactive = errors.New("server is not active")
 
 type serverAuthorizer interface {
 	ReachableServerIDs(p authz.Principal) ([]uint, error)
-}
-
-type stackPatternProvider interface {
-	GetUserAccessibleStackPatterns(userID, serverID uint) ([]string, error)
 }
 
 type serverAgentClient interface {
@@ -60,7 +54,6 @@ type Service struct {
 	db              *gorm.DB
 	crypto          *berthcrypto.Crypto
 	authzSvc        serverAuthorizer
-	patternSvc      stackPatternProvider
 	agentSvc        serverAgentClient
 	agentLife       agentLifecycle
 	backupStorage   backupStorageGuard
@@ -71,14 +64,13 @@ type Service struct {
 	signer          *agentsign.Signer
 }
 
-func NewService(db *gorm.DB, crypto *berthcrypto.Crypto, authzSvc serverAuthorizer, patternSvc stackPatternProvider, agentSvc serverAgentClient, logger *zap.Logger) *Service {
+func NewService(db *gorm.DB, crypto *berthcrypto.Crypto, authzSvc serverAuthorizer, agentSvc serverAgentClient, logger *zap.Logger) *Service {
 	return &Service{
-		db:         db,
-		crypto:     crypto,
-		authzSvc:   authzSvc,
-		patternSvc: patternSvc,
-		agentSvc:   agentSvc,
-		logger:     logger,
+		db:       db,
+		crypto:   crypto,
+		authzSvc: authzSvc,
+		agentSvc: agentSvc,
+		logger:   logger,
 	}
 }
 
@@ -611,41 +603,13 @@ func (s *Service) ListServersByIDs(serverIDs []uint) ([]ServerInfo, error) {
 	return responses, nil
 }
 
-func (s *Service) GetServerStatistics(ctx context.Context, p authz.Principal, serverID uint) (*StackStatistics, error) {
-
-	accessibleServerIDs, err := s.authzSvc.ReachableServerIDs(p)
-	if err != nil {
-		return nil, err
-	}
-
-	hasAccess := slices.Contains(accessibleServerIDs, serverID)
-
-	if !hasAccess {
-		return nil, fmt.Errorf("user does not have access to server")
-	}
-
-	patterns, err := s.patternSvc.GetUserAccessibleStackPatterns(p.UserID(), serverID)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get user accessible patterns: %w", err)
-	}
-
-	if len(patterns) == 0 {
-		return &StackStatistics{
-			TotalStacks:     0,
-			HealthyStacks:   0,
-			UnhealthyStacks: 0,
-		}, nil
-	}
-
+func (s *Service) GetServerStatistics(ctx context.Context, serverID uint, scope authz.ScopeSet) (*StackStatistics, error) {
 	server, err := s.GetServer(serverID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get server: %w", err)
 	}
 
-	patternsParam := strings.Join(patterns, ",")
-	endpoint := fmt.Sprintf("/stacks/summary?patterns=%s", url.QueryEscape(patternsParam))
-
-	resp, err := s.agentSvc.MakeReadRequest(ctx, server, "GET", endpoint, nil)
+	resp, err := s.agentSvc.MakeReadRequest(ctx, server, "GET", "/stacks", nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make request to agent: %w", err)
 	}
@@ -655,10 +619,25 @@ func (s *Service) GetServerStatistics(ctx context.Context, p authz.Principal, se
 		return nil, fmt.Errorf("agent returned error: %s", resp.Status)
 	}
 
-	var stackSummary StackStatistics
-	if err := json.NewDecoder(resp.Body).Decode(&stackSummary); err != nil {
+	var stacks []struct {
+		Name      string `json:"name"`
+		IsHealthy bool   `json:"is_healthy"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&stacks); err != nil {
 		return nil, fmt.Errorf("failed to decode agent response: %w", err)
 	}
 
-	return &stackSummary, nil
+	statistics := &StackStatistics{}
+	for _, stack := range stacks {
+		if !scope.AllowsStack(serverID, stack.Name) {
+			continue
+		}
+		statistics.TotalStacks++
+		if stack.IsHealthy {
+			statistics.HealthyStacks++
+		} else {
+			statistics.UnhealthyStacks++
+		}
+	}
+	return statistics, nil
 }

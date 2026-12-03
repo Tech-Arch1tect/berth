@@ -124,7 +124,7 @@ func TestAuthzUserServerStatistics(t *testing.T) {
 	t.Parallel()
 	app := e2e.SetupTestApp(t)
 	f := NewAuthzFixture(t, app)
-	f.Agent.RegisterJSONHandler("/api/stacks/summary", map[string]any{})
+	f.Agent.RegisterJSONHandler("/api/stacks", []map[string]any{})
 
 	sid := e2e.Itoa(f.Server.ID)
 	statsURL := "/api/v1/servers/" + sid + "/statistics"
