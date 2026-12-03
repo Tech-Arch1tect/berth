@@ -30,6 +30,14 @@ func (e *ComposeRejectedError) Error() string {
 	return e.Reason
 }
 
+type StackNameUnavailableError struct {
+	Reason string
+}
+
+func (e *StackNameUnavailableError) Error() string {
+	return e.Reason
+}
+
 type stackAgentClient interface {
 	MakeRequest(ctx context.Context, server *server.Server, method, endpoint string, payload any) (*http.Response, error)
 	MakeReadRequest(ctx context.Context, server *server.Server, method, endpoint string, payload any) (*http.Response, error)
@@ -207,6 +215,9 @@ func (s *Service) createStackOnAgent(ctx context.Context, server *server.Server,
 		if result.Error != "" {
 			if strings.Contains(strings.ToLower(result.Error), "already exists") {
 				return nil, fmt.Errorf("%w: %s", ErrStackAlreadyExists, result.Error)
+			}
+			if resp.StatusCode == http.StatusConflict {
+				return nil, &StackNameUnavailableError{Reason: result.Error}
 			}
 			return nil, fmt.Errorf("agent error: %s", result.Error)
 		}

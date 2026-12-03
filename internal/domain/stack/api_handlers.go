@@ -21,9 +21,12 @@ type stackAuditLogger interface {
 
 func (h *APIHandler) respondServiceError(c echo.Context, err error) error {
 	var rejected *ComposeRejectedError
+	var unavailable *StackNameUnavailableError
 	switch {
 	case errors.As(err, &rejected):
 		return response.Err(c, http.StatusUnprocessableEntity, response.CodeUnprocessableEntity, rejected.Reason)
+	case errors.As(err, &unavailable):
+		return response.Conflict(c, unavailable.Reason)
 	case errors.Is(err, ErrPermissionDenied):
 		return response.Forbidden(c, "Insufficient permissions")
 	case errors.Is(err, ErrStackAlreadyExists):
