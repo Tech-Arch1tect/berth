@@ -2,6 +2,7 @@ package files
 
 import (
 	"errors"
+	"mime"
 
 	"berth/internal/domain/authz"
 	"berth/internal/domain/security"
@@ -311,7 +312,11 @@ func (h *APIHandler) DownloadFile(c echo.Context) error {
 
 	c.Response().Header().Set("Content-Type", "application/octet-stream")
 	if filename != "" {
-		c.Response().Header().Set("Content-Disposition", "attachment; filename=\""+filename+"\"")
+		disposition := mime.FormatMediaType("attachment", map[string]string{"filename": filename})
+		if disposition == "" {
+			disposition = "attachment"
+		}
+		c.Response().Header().Set("Content-Disposition", disposition)
 	}
 
 	return c.Stream(200, "application/octet-stream", result.Body)
