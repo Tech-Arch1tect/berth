@@ -2,6 +2,7 @@ package operations
 
 import (
 	"errors"
+	"net/http"
 	"time"
 
 	"berth/internal/domain/authz"
@@ -13,6 +14,7 @@ import (
 	"berth/internal/pkg/validation"
 
 	"github.com/labstack/echo/v4"
+	"go.uber.org/zap"
 )
 
 type Handler struct {
@@ -129,13 +131,26 @@ func (h *Handler) StartOperation(c echo.Context) error {
 
 	resp, err := h.service.StartOperation(c.Request().Context(), p, serverID, stackname, req)
 	if err != nil {
+		var rejected *OperationRejectedError
 		switch {
 		case errors.Is(err, backups.ErrBackupsNotEnabled), errors.Is(err, backups.ErrRepositoryBusy):
 			return response.Conflict(c, err.Error())
 		case errors.Is(err, server.ErrBackupStorageUnavailable):
 			return response.ServiceUnavailable(c, err.Error())
+		case errors.Is(err, ErrOperationForbidden):
+			return response.Forbidden(c, "Insufficient permissions")
+		case errors.As(err, &rejected) && rejected.Status == http.StatusConflict:
+			return response.Conflict(c, rejected.Reason)
+		case errors.As(err, &rejected):
+			return response.BadRequest(c, rejected.Reason)
 		default:
-			return response.Internal(c, err.Error())
+			h.service.logger.Error("failed to start operation",
+				zap.Error(err),
+				zap.Uint("server_id", serverID),
+				zap.String("stack_name", stackname),
+				zap.String("operation_command", req.Command),
+			)
+			return response.Internal(c, "Failed to start operation")
 		}
 	}
 

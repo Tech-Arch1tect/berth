@@ -6,7 +6,17 @@ import (
 	"berth/internal/domain/s3buckets"
 )
 
-var ErrOperationCommandRequired = errors.New("command is required")
+var (
+	ErrOperationCommandRequired = errors.New("command is required")
+	ErrOperationForbidden       = errors.New("insufficient permissions")
+)
+
+type OperationRejectedError struct {
+	Status int
+	Reason string
+}
+
+func (e *OperationRejectedError) Error() string { return e.Reason }
 
 type OperationRequest struct {
 	Command  string   `json:"command"`

@@ -134,7 +134,7 @@ func (s *Service) StartOperation(ctx context.Context, p authz.Principal, serverI
 			zap.String("operation_command", req.Command),
 			zap.String("required_permission", requiredPermission),
 		)
-		return nil, fmt.Errorf("insufficient permissions for operation '%s' on stack '%s' (requires %s)", req.Command, stackname, requiredPermission)
+		return nil, fmt.Errorf("%w: operation '%s' on stack '%s' requires %s", ErrOperationForbidden, req.Command, stackname, requiredPermission)
 	}
 
 	agentReq := agentOperationRequest{OperationRequest: req}
@@ -227,6 +227,9 @@ func (s *Service) StartOperation(ctx context.Context, p authz.Principal, serverI
 			zap.String("operation_command", req.Command),
 			zap.String("stack_name", stackname),
 		)
+		if agentResp.StatusCode >= 400 && agentResp.StatusCode < 500 {
+			return nil, &OperationRejectedError{Status: agentResp.StatusCode, Reason: errorMsg}
+		}
 		return nil, fmt.Errorf("agent error: %s", errorMsg)
 	}
 
