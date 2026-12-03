@@ -14,6 +14,8 @@ import (
 
 var ErrCredentialExists = errors.New("a registry credential already exists for this stack pattern, registry and image pattern")
 
+var ErrCredentialRegistryChanged = errors.New("the registry of a credential cannot be changed; delete it and create a credential for the new registry")
+
 type Service struct {
 	db     *gorm.DB
 	crypto *crypto.Crypto
@@ -145,7 +147,11 @@ func (s *Service) UpdateCredential(credID uint, stackPattern, registryURL, image
 	}
 
 	if registryURL != "" {
-		credential.RegistryURL = compose.NormalizeRegistryURL(registryURL)
+		normalised := compose.NormalizeRegistryURL(registryURL)
+		if normalised != compose.NormalizeRegistryURL(credential.RegistryURL) {
+			return nil, ErrCredentialRegistryChanged
+		}
+		credential.RegistryURL = normalised
 	}
 
 	if imagePattern != "" {

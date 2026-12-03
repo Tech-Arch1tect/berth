@@ -39,13 +39,13 @@ func TestRegistryCredentialsStoreTheRegistryHost(t *testing.T) {
 	}
 
 	updatePath := path + "/" + Itoa(credential.Data.Credential.ID)
-	updated, err := client.Put(updatePath, map[string]any{"stack_pattern": "*", "registry_url": "http://Registry.Example.com:5000/", "username": "ci-bot"})
+	updated, err := client.Put(updatePath, map[string]any{"stack_pattern": "*", "registry_url": "http://GHCR.io/", "username": "ci-bot"})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, updated.StatusCode, updated.GetString())
 	require.NoError(t, updated.GetJSON(&credential))
-	assert.Equal(t, "registry.example.com:5000", credential.Data.Credential.RegistryURL)
+	assert.Equal(t, "ghcr.io", credential.Data.Credential.RegistryURL)
 
-	refused, err := client.Put(updatePath, map[string]any{"stack_pattern": "*", "registry_url": "registry.example.com:5000/team", "username": "ci-bot"})
+	refused, err := client.Put(updatePath, map[string]any{"stack_pattern": "*", "registry_url": "ghcr.io/team", "username": "ci-bot"})
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadRequest, refused.StatusCode)
 
@@ -54,5 +54,5 @@ func TestRegistryCredentialsStoreTheRegistryHost(t *testing.T) {
 	var stored RegistryCredentialsListResponse
 	require.NoError(t, list.GetJSON(&stored))
 	require.Len(t, stored.Data.Credentials, 1)
-	assert.Equal(t, "registry.example.com:5000", stored.Data.Credentials[0].RegistryURL)
+	assert.Equal(t, "ghcr.io", stored.Data.Credentials[0].RegistryURL)
 }
