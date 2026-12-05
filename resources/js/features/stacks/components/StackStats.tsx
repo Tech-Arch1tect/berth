@@ -56,9 +56,21 @@ const formatPercent = (value: number | null | undefined, digits = 0): string =>
 const formatRate = (value: number | null | undefined): string =>
   value === null || value === undefined ? missing : `${formatBytes(value)}/s`;
 
+const formatSize = (value: number | null | undefined): string =>
+  value === null || value === undefined ? missing : formatBytes(value);
+
+const formatCount = (value: number | null | undefined): string =>
+  value === null || value === undefined ? missing : formatNumber(value);
+
+const formatSeconds = (value: number | null | undefined): string =>
+  value === null || value === undefined ? missing : `${value.toFixed(2)} s`;
+
+const formatLoad = (value: number | null | undefined): string =>
+  value === null || value === undefined ? missing : value.toFixed(2);
+
 const isRunning = (container: ContainerStats) => container.state === 'running';
 
-const sumRates = (containers: ContainerStats[], pick: (c: ContainerStats) => number | null) => {
+const sumKnown = (containers: ContainerStats[], pick: (c: ContainerStats) => number | null) => {
   const measured = containers.map(pick).filter((value): value is number => value !== null);
   return measured.length === 0 ? null : measured.reduce((total, value) => total + value, 0);
 };
@@ -146,18 +158,25 @@ const DetailPanel = ({ title, children }: { title: string; children: React.React
 
 const memoryDetail = (container: ContainerStats): string => {
   if (!isRunning(container)) return container.state;
-  if (container.memory_limit > 0) {
-    return `${formatPercent(container.memory_percent_of_limit)} of ${formatBytes(container.memory_limit)}`;
+  if (container.memory_working_set_bytes === null) return missing;
+  if (container.memory_limit_bytes !== null) {
+    return `${formatPercent(container.memory_percent_of_limit)} of ${formatBytes(container.memory_limit_bytes)}`;
   }
   return `no limit, ${formatPercent(container.memory_percent_of_host, 1)} of host`;
 };
 
 const cpuDetail = (container: ContainerStats): string => {
   if (!isRunning(container)) return container.state;
-  if (container.cpu_quota_cores > 0) {
-    return `${formatPercent(container.cpu_percent_of_quota)} of ${container.cpu_quota_cores} limit`;
+  if (container.cpu_user_seconds === null) return missing;
+  if (container.cpu_limit_cores !== null) {
+    return `${formatPercent(container.cpu_percent_of_limit)} of ${container.cpu_limit_cores} limit`;
   }
   return `no limit, ${formatPercent(container.cpu_percent_of_host, 1)} of host`;
+};
+
+const limitText = (limit: string | null, measured: boolean): string => {
+  if (limit !== null) return limit;
+  return measured ? 'none set' : missing;
 };
 
 const ContainerRow = ({
@@ -170,12 +189,11 @@ const ContainerRow = ({
   onToggle: () => void;
 }) => {
   const running = isRunning(container);
-  const memoryTone =
-    container.memory_limit > 0 ? toneFor(container.memory_percent_of_limit) : 'neutral';
-  const cpuTone =
-    container.cpu_quota_cores > 0 ? toneFor(container.cpu_percent_of_quota) : 'neutral';
+  const memoryTone = toneFor(container.memory_percent_of_limit);
+  const cpuTone = toneFor(container.cpu_percent_of_limit);
   const throttled = container.cpu_throttled_percent ?? 0;
-  const alarming = container.oom_kills > 0 || throttled >= 1;
+  const oomKills = container.oom_kills ?? 0;
+  const alarming = oomKills > 0 || throttled >= 1;
 
   return (
     <div
@@ -214,8 +232,8 @@ const ContainerRow = ({
         </span>
         <span className="flex flex-shrink-0 flex-wrap items-center justify-end gap-1">
           {!running ? <Badge tone="neutral">{container.state}</Badge> : null}
-          {container.oom_kills > 0 ? (
-            <Badge tone="danger">{`${container.oom_kills} OOM ${container.oom_kills === 1 ? 'kill' : 'kills'}`}</Badge>
+          {oomKills > 0 ? (
+            <Badge tone="danger">{`${oomKills} OOM ${oomKills === 1 ? 'kill' : 'kills'}`}</Badge>
           ) : null}
           {throttled >= 1 ? (
             <Badge tone="warning">{`throttled ${formatPercent(throttled)}`}</Badge>
@@ -229,14 +247,14 @@ const ContainerRow = ({
           value={running ? `${formatCores(container.cpu_usage_cores)} cores` : missing}
           detail={cpuDetail(container)}
           tone={cpuTone}
-          meter={container.cpu_quota_cores > 0 ? container.cpu_percent_of_quota : null}
+          meter={container.cpu_percent_of_limit}
         />
         <Metric
           label="Memory"
-          value={running ? formatBytes(container.memory_working_set) : missing}
+          value={running ? formatSize(container.memory_working_set_bytes) : missing}
           detail={memoryDetail(container)}
           tone={memoryTone}
-          meter={container.memory_limit > 0 ? container.memory_percent_of_limit : null}
+          meter={container.memory_percent_of_limit}
         />
         <Metric
           label="Network"
@@ -258,60 +276,63 @@ const ContainerRow = ({
             <DetailRow label="In use" value={`${formatCores(container.cpu_usage_cores)} cores`} />
             <DetailRow
               label="Limit"
-              value={
-                container.cpu_quota_cores > 0 ? `${container.cpu_quota_cores} cores` : 'none set'
-              }
+              value={limitText(
+                container.cpu_limit_cores === null ? null : `${container.cpu_limit_cores} cores`,
+                container.cpu_user_seconds !== null
+              )}
             />
-            <DetailRow label="Of limit" value={formatPercent(container.cpu_percent_of_quota, 1)} />
+            <DetailRow label="Of limit" value={formatPercent(container.cpu_percent_of_limit, 1)} />
             <DetailRow label="Of host" value={formatPercent(container.cpu_percent_of_host, 1)} />
             <DetailRow
               label="Throttled"
               value={formatPercent(container.cpu_throttled_percent, 1)}
             />
-            <DetailRow label="User time" value={`${formatNumber(container.cpu_user_time)} ms`} />
-            <DetailRow
-              label="System time"
-              value={`${formatNumber(container.cpu_system_time)} ms`}
-            />
+            <DetailRow label="User time" value={formatSeconds(container.cpu_user_seconds)} />
+            <DetailRow label="System time" value={formatSeconds(container.cpu_system_seconds)} />
           </DetailPanel>
 
           <DetailPanel title="Memory">
-            <DetailRow label="Working set" value={formatBytes(container.memory_working_set)} />
-            <DetailRow label="Total in use" value={formatBytes(container.memory_current)} />
-            <DetailRow label="Anonymous" value={formatBytes(container.memory_anon)} />
-            <DetailRow label="Page cache" value={formatBytes(container.memory_file)} />
+            <DetailRow label="Working set" value={formatSize(container.memory_working_set_bytes)} />
+            <DetailRow label="Total in use" value={formatSize(container.memory_current_bytes)} />
+            <DetailRow label="Anonymous" value={formatSize(container.memory_anon_bytes)} />
+            <DetailRow label="Page cache" value={formatSize(container.memory_file_bytes)} />
             <DetailRow
               label="Reclaimable cache"
-              value={formatBytes(container.memory_inactive_file)}
+              value={formatSize(container.memory_inactive_file_bytes)}
             />
-            <DetailRow label="Swap" value={formatBytes(container.memory_swap)} />
-            <DetailRow label="Peak" value={formatBytes(container.memory_peak)} />
+            <DetailRow label="Swap" value={formatSize(container.memory_swap_bytes)} />
+            <DetailRow label="Peak" value={formatSize(container.memory_peak_bytes)} />
             <DetailRow
               label="Limit"
-              value={container.memory_limit > 0 ? formatBytes(container.memory_limit) : 'none set'}
+              value={limitText(
+                container.memory_limit_bytes === null
+                  ? null
+                  : formatBytes(container.memory_limit_bytes),
+                container.memory_working_set_bytes !== null
+              )}
             />
-            <DetailRow label="Limit reached" value={formatNumber(container.memory_limit_hits)} />
-            <DetailRow label="OOM kills" value={formatNumber(container.oom_kills)} />
+            <DetailRow label="Limit reached" value={formatCount(container.memory_limit_hits)} />
+            <DetailRow label="OOM kills" value={formatCount(container.oom_kills)} />
           </DetailPanel>
 
           <DetailPanel title="Network">
             <DetailRow label="In" value={formatRate(container.network_rx_bytes_per_second)} />
             <DetailRow label="Out" value={formatRate(container.network_tx_bytes_per_second)} />
-            <DetailRow label="Received" value={formatBytes(container.network_rx_bytes)} />
-            <DetailRow label="Sent" value={formatBytes(container.network_tx_bytes)} />
-            <DetailRow label="Packets in" value={formatNumber(container.network_rx_packets)} />
-            <DetailRow label="Packets out" value={formatNumber(container.network_tx_packets)} />
+            <DetailRow label="Received" value={formatSize(container.network_rx_bytes)} />
+            <DetailRow label="Sent" value={formatSize(container.network_tx_bytes)} />
+            <DetailRow label="Packets in" value={formatCount(container.network_rx_packets)} />
+            <DetailRow label="Packets out" value={formatCount(container.network_tx_packets)} />
           </DetailPanel>
 
           <DetailPanel title="Disk">
             <DetailRow label="Read" value={formatRate(container.block_read_bytes_per_second)} />
             <DetailRow label="Write" value={formatRate(container.block_write_bytes_per_second)} />
-            <DetailRow label="Read total" value={formatBytes(container.block_read_bytes)} />
-            <DetailRow label="Written total" value={formatBytes(container.block_write_bytes)} />
-            <DetailRow label="Read ops" value={formatNumber(container.block_read_ops)} />
-            <DetailRow label="Write ops" value={formatNumber(container.block_write_ops)} />
-            <DetailRow label="Page faults" value={formatNumber(container.page_faults)} />
-            <DetailRow label="Major faults" value={formatNumber(container.page_major_faults)} />
+            <DetailRow label="Read total" value={formatSize(container.block_read_bytes)} />
+            <DetailRow label="Written total" value={formatSize(container.block_write_bytes)} />
+            <DetailRow label="Read ops" value={formatCount(container.block_read_ops)} />
+            <DetailRow label="Write ops" value={formatCount(container.block_write_ops)} />
+            <DetailRow label="Page faults" value={formatCount(container.page_faults)} />
+            <DetailRow label="Major faults" value={formatCount(container.page_major_faults)} />
           </DetailPanel>
         </div>
       ) : null}
@@ -321,14 +342,16 @@ const ContainerRow = ({
 
 const Summary = ({ stats }: { stats: StackStatsData }) => {
   const running = stats.containers.filter(isRunning);
-  const cores = sumRates(running, (c) => c.cpu_usage_cores);
-  const memory = running.reduce((total, c) => total + c.memory_working_set, 0);
-  const oomKills = stats.containers.reduce((total, c) => total + c.oom_kills, 0);
+  const cores = sumKnown(running, (c) => c.cpu_usage_cores);
+  const memory = sumKnown(running, (c) => c.memory_working_set_bytes);
+  const oomKills = sumKnown(stats.containers, (c) => c.oom_kills);
   const throttled = running.filter((c) => (c.cpu_throttled_percent ?? 0) >= 1).length;
-  const unlimited = running.filter((c) => c.memory_limit === 0).length;
+  const unlimited = running.filter(
+    (c) => c.memory_working_set_bytes !== null && c.memory_limit_bytes === null
+  ).length;
 
   const hostCores = stats.host.cpu_cores;
-  const hostMemory = stats.host.memory_total;
+  const hostMemory = stats.host.memory_total_bytes;
 
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -337,7 +360,7 @@ const Summary = ({ stats }: { stats: StackStatsData }) => {
         label="CPU in use"
         value={cores === null ? missing : formatCores(cores)}
         detail={
-          hostCores > 0
+          hostCores !== null && hostCores > 0
             ? `of ${hostCores} host cores${cores === null ? '' : ` (${((cores / hostCores) * 100).toFixed(1)}%)`}`
             : 'cores'
         }
@@ -345,9 +368,9 @@ const Summary = ({ stats }: { stats: StackStatsData }) => {
       <StatTile
         icon={CircleStackIcon}
         label="Memory in use"
-        value={formatBytes(memory)}
+        value={formatSize(memory)}
         detail={
-          hostMemory > 0
+          memory !== null && hostMemory !== null && hostMemory > 0
             ? `of ${formatBytes(hostMemory)} on the host (${((memory / hostMemory) * 100).toFixed(1)}%)`
             : 'working set'
         }
@@ -364,9 +387,15 @@ const Summary = ({ stats }: { stats: StackStatsData }) => {
       <StatTile
         icon={FireIcon}
         label="OOM kills"
-        value={formatNumber(oomKills)}
-        detail={oomKills === 0 ? 'no container has been killed' : 'since the containers started'}
-        tone={oomKills === 0 ? 'neutral' : 'danger'}
+        value={formatCount(oomKills)}
+        detail={
+          oomKills === null
+            ? 'not measured'
+            : oomKills === 0
+              ? 'no container has been killed'
+              : 'since the containers started'
+        }
+        tone={oomKills ? 'danger' : 'neutral'}
       />
       <div className="col-span-2 lg:col-span-4">
         <div
@@ -381,8 +410,8 @@ const Summary = ({ stats }: { stats: StackStatsData }) => {
             {running.length} of {stats.containers.length} containers running
           </span>
           <span>
-            host load {stats.host.load_1.toFixed(2)}, {stats.host.load_5.toFixed(2)},{' '}
-            {stats.host.load_15.toFixed(2)}
+            host load {formatLoad(stats.host.load_1)}, {formatLoad(stats.host.load_5)},{' '}
+            {formatLoad(stats.host.load_15)}
           </span>
           {unlimited > 0 ? (
             <span>
@@ -390,17 +419,8 @@ const Summary = ({ stats }: { stats: StackStatsData }) => {
             </span>
           ) : null}
           <span className="ml-auto flex items-center gap-1.5">
-            {stats.sample_window_seconds === null ? (
-              <>
-                <span className="h-2 w-2 rounded-full bg-zinc-400" />
-                Waiting for the next sample
-              </>
-            ) : (
-              <>
-                <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-                Live
-              </>
-            )}
+            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+            Live
           </span>
         </div>
       </div>

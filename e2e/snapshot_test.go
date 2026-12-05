@@ -559,12 +559,12 @@ func TestSnapshotServerAPI(t *testing.T) {
 		"collected_at":          "2026-07-28T12:00:00Z",
 		"sample_window_seconds": 1.0,
 		"host": map[string]interface{}{
-			"memory_total": 8589934592, "memory_available": 4294967296, "cpu_cores": 4,
+			"memory_total_bytes": 8589934592, "memory_available_bytes": 4294967296, "cpu_cores": 4,
 		},
 		"containers": []map[string]interface{}{
 			{
 				"name": "snap-stack-web-1", "service_name": "web", "state": "running",
-				"cpu_usage_cores": 0.25, "memory_working_set": 52428800, "memory_limit": 268435456,
+				"cpu_usage_cores": 0.25, "memory_working_set_bytes": 52428800, "memory_limit_bytes": 268435456,
 			},
 		},
 	})

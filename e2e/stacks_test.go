@@ -94,31 +94,40 @@ func TestStackEndpointsJWT(t *testing.T) {
 		"collected_at":          "2026-07-28T12:00:00Z",
 		"sample_window_seconds": 1.0,
 		"host": map[string]interface{}{
-			"memory_total":     8589934592,
-			"memory_available": 4294967296,
-			"cpu_cores":        4,
-			"load_1":           1.5,
+			"memory_total_bytes":     8589934592,
+			"memory_available_bytes": 4294967296,
+			"cpu_cores":              4,
+			"load_1":                 1.5,
+			"load_5":                 nil,
 		},
 		"containers": []map[string]interface{}{
 			{
-				"name":                    "test-stack-web-1",
-				"service_name":            "web",
-				"state":                   "running",
-				"cpu_usage_cores":         0.25,
-				"cpu_quota_cores":         0.5,
-				"cpu_percent_of_quota":    50.0,
-				"memory_working_set":      52428800,
-				"memory_limit":            268435456,
-				"memory_percent_of_limit": 19.53,
-				"oom_kills":               2,
+				"name":                     "test-stack-web-1",
+				"service_name":             "web",
+				"state":                    "running",
+				"started_at":               "2026-07-28T11:00:00Z",
+				"cpu_usage_cores":          0.25,
+				"cpu_limit_cores":          0.5,
+				"cpu_percent_of_limit":     50.0,
+				"cpu_user_seconds":         12.5,
+				"memory_working_set_bytes": 52428800,
+				"memory_limit_bytes":       268435456,
+				"memory_percent_of_limit":  19.53,
+				"oom_kills":                2,
 			},
 			{
-				"name":               "test-stack-worker-1",
-				"service_name":       "worker",
-				"state":              "running",
-				"cpu_usage_cores":    0.1,
-				"memory_working_set": 10485760,
-				"memory_limit":       0,
+				"name":                     "test-stack-worker-1",
+				"service_name":             "worker",
+				"state":                    "running",
+				"cpu_usage_cores":          0.1,
+				"memory_working_set_bytes": 10485760,
+				"memory_limit_bytes":       nil,
+				"network_rx_bytes":         0,
+			},
+			{
+				"name":         "test-stack-cron-1",
+				"service_name": "cron",
+				"state":        "exited",
 			},
 		},
 	})
@@ -242,26 +251,44 @@ func TestStackEndpointsJWT(t *testing.T) {
 		assert.True(t, statsResp.Success)
 		assert.Equal(t, "test-stack", statsResp.Data.StackName)
 
-		assert.Equal(t, uint64(8589934592), statsResp.Data.Host.MemoryTotal)
-		assert.Equal(t, 4, statsResp.Data.Host.CPUCores)
-		require.Len(t, statsResp.Data.Containers, 2)
+		require.NotNil(t, statsResp.Data.Host.MemoryTotalBytes)
+		assert.Equal(t, uint64(8589934592), *statsResp.Data.Host.MemoryTotalBytes)
+		require.NotNil(t, statsResp.Data.Host.CPUCores)
+		assert.Equal(t, 4, *statsResp.Data.Host.CPUCores)
+		assert.Nil(t, statsResp.Data.Host.Load5)
+		require.Len(t, statsResp.Data.Containers, 3)
 
 		limited := statsResp.Data.Containers[0]
 		assert.Equal(t, "running", limited.State)
-		assert.Equal(t, 0.5, limited.CPUQuotaCores)
-		assert.Equal(t, uint64(268435456), limited.MemoryLimit)
-		assert.Equal(t, uint64(52428800), limited.MemoryWorkingSet)
-		assert.Equal(t, uint64(2), limited.OOMKills)
+		require.NotNil(t, limited.StartedAt)
+		require.NotNil(t, limited.CPULimitCores)
+		assert.Equal(t, 0.5, *limited.CPULimitCores)
+		require.NotNil(t, limited.MemoryLimitBytes)
+		assert.Equal(t, uint64(268435456), *limited.MemoryLimitBytes)
+		require.NotNil(t, limited.MemoryWorkingSetBytes)
+		assert.Equal(t, uint64(52428800), *limited.MemoryWorkingSetBytes)
+		require.NotNil(t, limited.OOMKills)
+		assert.Equal(t, uint64(2), *limited.OOMKills)
+		require.NotNil(t, limited.CPUUserSeconds)
+		assert.Equal(t, 12.5, *limited.CPUUserSeconds)
 		require.NotNil(t, limited.CPUUsageCores)
 		assert.Equal(t, 0.25, *limited.CPUUsageCores)
 		require.NotNil(t, limited.MemoryPercentOfLimit)
 		assert.Equal(t, 19.53, *limited.MemoryPercentOfLimit)
 
 		unlimited := statsResp.Data.Containers[1]
-		assert.Zero(t, unlimited.MemoryLimit)
-		assert.Zero(t, unlimited.CPUQuotaCores)
+		assert.Nil(t, unlimited.MemoryLimitBytes)
+		assert.Nil(t, unlimited.CPULimitCores)
 		assert.Nil(t, unlimited.MemoryPercentOfLimit)
-		assert.Nil(t, unlimited.CPUPercentOfQuota)
+		assert.Nil(t, unlimited.CPUPercentOfLimit)
+		require.NotNil(t, unlimited.NetworkRxBytes)
+		assert.Equal(t, uint64(0), *unlimited.NetworkRxBytes)
+
+		stopped := statsResp.Data.Containers[2]
+		assert.Equal(t, "exited", stopped.State)
+		assert.Nil(t, stopped.StartedAt)
+		assert.Nil(t, stopped.MemoryWorkingSetBytes)
+		assert.Nil(t, stopped.OOMKills)
 	})
 }
 
