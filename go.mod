@@ -7,7 +7,7 @@ require (
 	github.com/labstack/echo/v4 v4.15.4
 	github.com/pquerna/otp v1.5.0
 	github.com/stretchr/testify v1.11.1
-	github.com/tech-arch1tect/berth-agent v0.5.14
+	github.com/tech-arch1tect/berth-agent v0.5.15
 	go.uber.org/zap v1.28.0
 	golang.org/x/crypto v0.55.0
 	gopkg.in/yaml.v3 v3.0.1
