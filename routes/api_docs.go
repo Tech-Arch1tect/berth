@@ -1989,7 +1989,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Description("Returns one run of a visible job with the result for each server, including the operation log IDs of its pull and up steps. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		PathParam("runid", "Run ID").TypeInt().Required().
-		Response(http.StatusOK, response.Response[schedules.RunDetail]{}, "Run and per-server results").
+		Response(http.StatusOK, response.Response[schedules.JobRunDetail]{}, "Run and per-server results").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job or run ID").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").

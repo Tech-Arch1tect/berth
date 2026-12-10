@@ -81,7 +81,7 @@ type JobServerInfo struct {
 	ServerName string `json:"server_name"`
 }
 
-type RunSummary struct {
+type JobRunSummary struct {
 	ID           uint       `json:"id"`
 	ScheduledFor time.Time  `json:"scheduled_for"`
 	StartedAt    time.Time  `json:"started_at"`
@@ -104,7 +104,7 @@ type JobInfo struct {
 	PausedAt       *time.Time      `json:"paused_at"`
 	PausedBy       *UserRef        `json:"paused_by"`
 	NextRuns       []time.Time     `json:"next_runs"`
-	LastRun        *RunSummary     `json:"last_run"`
+	LastRun        *JobRunSummary  `json:"last_run"`
 	CanEdit        bool            `json:"can_edit"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
@@ -112,10 +112,10 @@ type JobInfo struct {
 
 type JobDetail struct {
 	JobInfo
-	RecentRuns []RunSummary `json:"recent_runs"`
+	RecentRuns []JobRunSummary `json:"recent_runs"`
 }
 
-type RunTargetInfo struct {
+type JobRunTargetInfo struct {
 	ServerID           uint   `json:"server_id"`
 	ServerName         string `json:"server_name"`
 	Position           int    `json:"position"`
@@ -125,9 +125,9 @@ type RunTargetInfo struct {
 	UpOperationLogID   *uint  `json:"up_operation_log_id"`
 }
 
-type RunDetail struct {
-	RunSummary
-	Targets []RunTargetInfo `json:"targets"`
+type JobRunDetail struct {
+	JobRunSummary
+	Targets []JobRunTargetInfo `json:"targets"`
 }
 
 type NextRunsData struct {

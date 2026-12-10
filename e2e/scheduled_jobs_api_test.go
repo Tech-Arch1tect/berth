@@ -307,10 +307,10 @@ func TestScheduledJobRunDetailShowsEachServer(t *testing.T) {
 	resp, err := f.watcher.Get("/api/v1/schedules/" + Itoa(job.ID) + "/runs/" + Itoa(run.ID))
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, resp.StatusCode, resp.GetString())
-	var detail response.Response[schedules.RunDetail]
+	var detail response.Response[schedules.JobRunDetail]
 	require.NoError(t, resp.GetJSON(&detail))
 	assert.Equal(t, schedules.RunFailed, detail.Data.Outcome)
-	assert.Equal(t, []schedules.RunTargetInfo{
+	assert.Equal(t, []schedules.JobRunTargetInfo{
 		{ServerID: f.first.ID, ServerName: "sapi-run-first", Position: 0, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", PullOperationLogID: &pullID, UpOperationLogID: &upID},
 		{ServerID: f.second.ID, ServerName: "sapi-run-second", Position: 1, State: schedules.TargetNotReached},
 	}, detail.Data.Targets)

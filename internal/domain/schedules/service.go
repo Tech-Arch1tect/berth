@@ -73,14 +73,14 @@ func (s *Service) Get(ctx context.Context, p authz.Principal, id uint) (*JobDeta
 	if err := s.db.WithContext(ctx).Where("job_id = ?", id).Order("id DESC").Limit(recentRunCount).Find(&runs).Error; err != nil {
 		return nil, fmt.Errorf("failed to read scheduled job runs: %w", err)
 	}
-	detail := &JobDetail{JobInfo: infos[0], RecentRuns: make([]RunSummary, 0, len(runs))}
+	detail := &JobDetail{JobInfo: infos[0], RecentRuns: make([]JobRunSummary, 0, len(runs))}
 	for _, run := range runs {
 		detail.RecentRuns = append(detail.RecentRuns, summarise(run))
 	}
 	return detail, nil
 }
 
-func (s *Service) GetRun(ctx context.Context, p authz.Principal, jobID, runID uint) (*RunDetail, error) {
+func (s *Service) GetRun(ctx context.Context, p authz.Principal, jobID, runID uint) (*JobRunDetail, error) {
 	if _, err := s.visibleJob(ctx, p, jobID); err != nil {
 		return nil, err
 	}
@@ -102,9 +102,9 @@ func (s *Service) GetRun(ctx context.Context, p authz.Principal, jobID, runID ui
 	if err != nil {
 		return nil, err
 	}
-	detail := &RunDetail{RunSummary: summarise(run), Targets: make([]RunTargetInfo, 0, len(run.Targets))}
+	detail := &JobRunDetail{JobRunSummary: summarise(run), Targets: make([]JobRunTargetInfo, 0, len(run.Targets))}
 	for _, target := range run.Targets {
-		detail.Targets = append(detail.Targets, RunTargetInfo{
+		detail.Targets = append(detail.Targets, JobRunTargetInfo{
 			ServerID:           target.ServerID,
 			ServerName:         names[target.ServerID],
 			Position:           target.Position,
@@ -419,8 +419,8 @@ func (s *Service) usernames(ctx context.Context, ids []uint) (map[uint]string, e
 	return names, nil
 }
 
-func summarise(run Run) RunSummary {
-	return RunSummary{
+func summarise(run Run) JobRunSummary {
+	return JobRunSummary{
 		ID:           run.ID,
 		ScheduledFor: run.ScheduledFor,
 		StartedAt:    run.StartedAt,
