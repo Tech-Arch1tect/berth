@@ -16,6 +16,7 @@ require (
 )
 
 require (
+	github.com/adhocore/gronx v1.20.17
 	github.com/caarlos0/env/v10 v10.0.0
 	github.com/coder/websocket v1.8.15
 	github.com/getkin/kin-openapi v0.146.0

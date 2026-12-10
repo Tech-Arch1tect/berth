@@ -21,5 +21,6 @@ func AdminStackPermissions() []string {
 		permnames.BackupsManage,
 		permnames.BackupsRestore,
 		permnames.SecretsManage,
+		permnames.SchedulesManage,
 	}
 }

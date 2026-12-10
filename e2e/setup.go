@@ -73,6 +73,7 @@ type TestApp struct {
 	Echo          *echo.Echo
 	BaseURL       string
 	AuthSvc       *auth.Service
+	Graph         *app.Graph
 	Mail          *e2etesting.CapturingMailService
 	HTTPClient    *e2etesting.HTTPClient
 	AuthHelper    *e2etesting.AuthHelper
@@ -114,6 +115,7 @@ func SetupTestAppWithConfig(t *testing.T, modifiers ...func(*config.Config)) *Te
 		Config:        booted.Config,
 		DB:            booted.DB,
 		Echo:          booted.Echo,
+		Graph:         booted.Graph,
 		BaseURL:       baseURL,
 		AuthSvc:       booted.Graph.AuthSvc,
 		Mail:          booted.Mail,

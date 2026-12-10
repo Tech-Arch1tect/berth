@@ -284,6 +284,35 @@ func (s *Service) PersistOperation(p authz.Principal, serverID uint, stackname s
 	}()
 }
 
+func (s *Service) RunOperation(ctx context.Context, p authz.Principal, serverID uint, stackname string, req OperationRequest) (uint, error) {
+	started, err := s.StartOperation(ctx, p, serverID, stackname, req)
+	if err != nil {
+		return 0, err
+	}
+	operationLog, err := s.auditSvc.LogOperationStart(p.UserID(), serverID, stackname, started.OperationID, req, time.Now())
+	if err != nil {
+		return 0, fmt.Errorf("failed to record operation start: %w", err)
+	}
+	writer := NewAuditWriter(s.auditSvc, operationLog.ID, nil)
+	if err := s.StreamOperationToWriter(ctx, p, serverID, stackname, started.OperationID, writer); err != nil {
+		return operationLog.ID, fmt.Errorf("failed to follow operation: %w", err)
+	}
+	completed, err := s.auditSvc.FindOperationLogByOperationID(started.OperationID)
+	if err != nil {
+		return operationLog.ID, fmt.Errorf("failed to read operation result: %w", err)
+	}
+	if completed.EndTime == nil || completed.Success == nil {
+		return operationLog.ID, ErrOperationIncomplete
+	}
+	if !*completed.Success {
+		if completed.ExitCode != nil {
+			return operationLog.ID, fmt.Errorf("%w with exit code %d", ErrOperationFailed, *completed.ExitCode)
+		}
+		return operationLog.ID, ErrOperationFailed
+	}
+	return operationLog.ID, nil
+}
+
 func (s *Service) StreamOperationToWriter(ctx context.Context, p authz.Principal, serverID uint, stackname string, operationID string, writer io.Writer) error {
 	s.logger.Debug("starting operation stream",
 		zap.Uint("user_id", p.UserID()),

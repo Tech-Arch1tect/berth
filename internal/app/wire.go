@@ -25,6 +25,7 @@ import (
 	"berth/internal/domain/rbac"
 	"berth/internal/domain/registry"
 	"berth/internal/domain/s3buckets"
+	"berth/internal/domain/schedules"
 	"berth/internal/domain/secrets"
 	"berth/internal/domain/security"
 	"berth/internal/domain/server"
@@ -132,6 +133,7 @@ type Graph struct {
 	VulnscanSvc             *vulnscan.Service
 	VulnscanHandler         *vulnscan.Handler
 	VulnscanPoller          *vulnscan.Poller
+	SchedulesRunner         *schedules.Runner
 	WSEventRegistry         *websocket.StackEventRegistry
 	WSEventsHandler         *websocket.EventsHandler
 	WSAgentMgr              *websocket.AgentManager
@@ -301,6 +303,12 @@ func Build(
 	g.addHook("vulnscan poller",
 		func(context.Context) error { g.VulnscanPoller.Start(); return nil },
 		func(context.Context) error { g.VulnscanPoller.Stop(); return nil },
+	)
+
+	g.SchedulesRunner = schedules.NewRunner(db, g.AuthzEngine, g.OperationsSvc, g.StackSvc, logger)
+	g.addHook("scheduled jobs runner",
+		func(context.Context) error { g.SchedulesRunner.Start(); return nil },
+		func(context.Context) error { g.SchedulesRunner.Stop(); return nil },
 	)
 
 	g.WSEventRegistry = websocket.NewStackEventRegistry(logger)

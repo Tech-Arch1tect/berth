@@ -113,6 +113,14 @@
           "resource": "secrets"
         },
         {
+          "action": "manage",
+          "description": "Create scheduled jobs that pull and recreate the stack, and see and pause other users' jobs on it",
+          "id": "\u003c\u003cID\u003e\u003e",
+          "is_api_key_only": false,
+          "name": "schedules.manage",
+          "resource": "schedules"
+        },
+        {
           "action": "read",
           "description": "View users and their roles",
           "id": "\u003c\u003cID\u003e\u003e",

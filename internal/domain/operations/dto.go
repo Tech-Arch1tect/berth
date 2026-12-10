@@ -9,6 +9,8 @@ import (
 var (
 	ErrOperationCommandRequired = errors.New("command is required")
 	ErrOperationForbidden       = errors.New("insufficient permissions")
+	ErrOperationIncomplete      = errors.New("operation did not report completion")
+	ErrOperationFailed          = errors.New("operation failed")
 )
 
 type OperationRejectedError struct {

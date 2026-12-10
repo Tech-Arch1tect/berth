@@ -35,6 +35,7 @@ func SeedRBACData(db *gorm.DB) error {
 		{Name: permnames.BackupsManage, Resource: "backups", Action: "manage", Description: "Create and delete stack backups (reads all stack data including volumes)", IsAPIKeyOnly: false},
 		{Name: permnames.BackupsRestore, Resource: "backups", Action: "restore", Description: "Restore stack backups, overwriting current stack data", IsAPIKeyOnly: false},
 		{Name: permnames.SecretsManage, Resource: "secrets", Action: "manage", Description: "Set, generate and delete stack secrets (values can never be read back)", IsAPIKeyOnly: false},
+		{Name: permnames.SchedulesManage, Resource: "schedules", Action: "manage", Description: "Create scheduled jobs that pull and recreate the stack, and see and pause other users' jobs on it", IsAPIKeyOnly: false},
 
 		// admin permissions for API key scope enforcement
 		{Name: permnames.AdminUsersRead, Resource: "admin.users", Action: "read", Description: "View users and their roles", IsAPIKeyOnly: true},

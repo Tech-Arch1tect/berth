@@ -14,6 +14,7 @@ const (
 	BackupsManage          = "backups.manage"
 	SecretsManage          = "secrets.manage"
 	BackupsRestore         = "backups.restore"
+	SchedulesManage        = "schedules.manage"
 )
 
 const (

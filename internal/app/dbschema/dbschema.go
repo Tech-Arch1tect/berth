@@ -7,6 +7,7 @@ import (
 	"berth/internal/domain/imageupdates"
 	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/s3buckets"
+	"berth/internal/domain/schedules"
 	"berth/internal/domain/security"
 	"berth/internal/domain/server"
 	"berth/internal/domain/session"
@@ -24,6 +25,7 @@ func Models() []any {
 		&session.UserSession{},
 		&imageupdates.ContainerImageUpdate{},
 		&vulnscan.ImageScan{}, &vulnscan.ImageVulnerability{}, &vulnscan.ScanScope{}, &vulnscan.ScanServiceImage{}, &vulnscan.ScanImageFailure{},
+		&schedules.Job{}, &schedules.JobServer{}, &schedules.Run{}, &schedules.RunTarget{},
 		&totp.TOTPSecret{}, &totp.UsedCode{},
 		&auth.PasswordResetToken{}, &auth.EmailVerificationToken{},
 		&tokens.RevokedToken{}, &tokens.RefreshToken{},
