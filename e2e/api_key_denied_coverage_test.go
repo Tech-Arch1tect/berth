@@ -80,6 +80,15 @@ func TestRequireAPIKeyDeniedCoverage(t *testing.T) {
 		{"DELETE /api/v1/api-keys/:id/scopes/:scopeId", http.MethodDelete, "/api/v1/api-keys/" + keyID + "/scopes/1", nil},
 		{"PUT /api/v1/api-keys/:id/scopes", http.MethodPut, "/api/v1/api-keys/" + keyID + "/scopes", map[string]any{"scopes": []any{}}},
 		{"GET /api/v1/api-keys/grantable-permissions", http.MethodGet, "/api/v1/api-keys/grantable-permissions", nil},
+		{"GET /api/v1/schedules", http.MethodGet, "/api/v1/schedules", nil},
+		{"POST /api/v1/schedules", http.MethodPost, "/api/v1/schedules", map[string]any{"name": "x"}},
+		{"GET /api/v1/schedules/next-runs", http.MethodGet, "/api/v1/schedules/next-runs", nil},
+		{"GET /api/v1/schedules/:id", http.MethodGet, "/api/v1/schedules/1", nil},
+		{"PUT /api/v1/schedules/:id", http.MethodPut, "/api/v1/schedules/1", map[string]any{"name": "x"}},
+		{"DELETE /api/v1/schedules/:id", http.MethodDelete, "/api/v1/schedules/1", nil},
+		{"POST /api/v1/schedules/:id/pause", http.MethodPost, "/api/v1/schedules/1/pause", nil},
+		{"POST /api/v1/schedules/:id/resume", http.MethodPost, "/api/v1/schedules/1/resume", nil},
+		{"GET /api/v1/schedules/:id/runs/:runid", http.MethodGet, "/api/v1/schedules/1/runs/1", nil},
 	}
 
 	for _, tc := range cases {

@@ -69,6 +69,7 @@ const (
 	TargetTypeAPIKeyScope        = "api_key_scope"
 	TargetTypeStackSecret        = "stack_secret"
 	TargetTypeS3Bucket           = "s3_bucket"
+	TargetTypeScheduledJob       = "scheduled_job"
 )
 
 func (l *SecurityAuditLog) BeforeCreate(tx *gorm.DB) error {

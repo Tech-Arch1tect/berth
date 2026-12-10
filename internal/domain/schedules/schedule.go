@@ -61,6 +61,18 @@ func (s schedule) nextAfter(after time.Time) (time.Time, error) {
 	return next.UTC(), nil
 }
 
+func (s schedule) runsFrom(first time.Time, count int) []time.Time {
+	runs := []time.Time{first}
+	for len(runs) < count {
+		next, err := s.nextAfter(runs[len(runs)-1])
+		if err != nil {
+			break
+		}
+		runs = append(runs, next)
+	}
+	return runs
+}
+
 func (s schedule) windowEndFor(scheduledFor time.Time) (time.Time, bool) {
 	if s.windowEnd == nil {
 		return time.Time{}, false

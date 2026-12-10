@@ -17,6 +17,7 @@ import (
 	"berth/internal/domain/rbac"
 	"berth/internal/domain/registry"
 	"berth/internal/domain/s3buckets"
+	"berth/internal/domain/schedules"
 	"berth/internal/domain/secrets"
 	"berth/internal/domain/security"
 	"berth/internal/domain/server"
@@ -1870,6 +1871,130 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid scope ID").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Scope not found").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/schedules").
+		Tags("schedules").
+		Summary("List scheduled jobs").
+		Description("Lists the scheduled jobs the caller can see: their own jobs, every job for an administrator, and jobs where the caller holds schedules.manage on the stack on every server of the job. API keys cannot use this route.").
+		Response(http.StatusOK, response.Response[[]schedules.JobInfo]{}, "Visible scheduled jobs").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("POST", "/api/v1/schedules").
+		Tags("schedules").
+		Summary("Create a scheduled job").
+		Description("Creates a job, owned by the caller, that pulls and recreates one stack on each listed server in order, stopping at the first failure. The caller needs schedules.manage, stacks.manage and stacks.read on the stack on every listed server. Each run checks the owner's permissions again. API keys cannot use this route.").
+		Body(schedules.JobRequest{}, "Job settings; server_ids gives the rollout order").
+		Response(http.StatusCreated, response.Response[schedules.JobInfo]{}, "Job created").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid settings").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a listed server, or called with an API key").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/schedules/next-runs").
+		Tags("schedules").
+		Summary("Preview the next runs of a schedule").
+		Description("Returns the next five run times of a five-field cron expression in a timezone, or the reason it is refused. API keys cannot use this route.").
+		QueryParam("cron_expression", "Five-field cron expression").Required().
+		QueryParam("timezone", "IANA timezone name").Required().
+		Response(http.StatusOK, response.Response[schedules.NextRunsData]{}, "Next run times").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid cron expression or timezone").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/schedules/{id}").
+		Tags("schedules").
+		Summary("Get a scheduled job").
+		Description("Returns a visible job with its 20 most recent runs. A job the caller cannot see is reported as not found. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[schedules.JobDetail]{}, "Job and recent runs").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("PUT", "/api/v1/schedules/{id}").
+		Tags("schedules").
+		Summary("Change a scheduled job").
+		Description("Replaces the job's settings. Only the owner or an administrator can change a job, and the caller needs schedules.manage, stacks.manage and stacks.read on the stack on every listed server. The owner does not change. A paused job stays paused. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		Body(schedules.JobRequest{}, "Job settings; server_ids gives the rollout order").
+		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job changed").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid settings").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Not the owner or an administrator, missing permissions on a listed server, or called with an API key").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("DELETE", "/api/v1/schedules/{id}").
+		Tags("schedules").
+		Summary("Delete a scheduled job").
+		Description("Deletes the job. Only the owner or an administrator can delete a job, and not while one of its runs is in progress. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[schedules.DeleteResponse]{}, "Job deleted").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Not the owner or an administrator, or called with an API key").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
+		Response(http.StatusConflict, response.ErrorResponseBody{}, "A run of the job is in progress").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("POST", "/api/v1/schedules/{id}/pause").
+		Tags("schedules").
+		Summary("Pause a scheduled job").
+		Description("Stops future runs and records who paused the job. A run in progress stops before its next server. Anyone who can see the job can pause it. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job paused").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("POST", "/api/v1/schedules/{id}/resume").
+		Tags("schedules").
+		Summary("Resume a scheduled job").
+		Description("Schedules the next run from now; runs missed while paused are not caught up. Anyone who can see the job can resume it. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job resumed").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/schedules/{id}/runs/{runid}").
+		Tags("schedules").
+		Summary("Get a scheduled job run").
+		Description("Returns one run of a visible job with the result for each server, including the operation log IDs of its pull and up steps. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		PathParam("runid", "Run ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[schedules.RunDetail]{}, "Run and per-server results").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job or run ID").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job or run not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "session").
 		Build()
 

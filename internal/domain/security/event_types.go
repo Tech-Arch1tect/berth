@@ -73,6 +73,11 @@ const (
 	EventStackSecretGenerated      = "stack.secret.generated"
 	EventStackSecretDeleted        = "stack.secret.deleted"
 	EventStackComposeGrantsUpdated = "stack.compose_grants.updated"
+	EventScheduledJobCreated       = "scheduled_job.created"
+	EventScheduledJobUpdated       = "scheduled_job.updated"
+	EventScheduledJobDeleted       = "scheduled_job.deleted"
+	EventScheduledJobPaused        = "scheduled_job.paused"
+	EventScheduledJobResumed       = "scheduled_job.resumed"
 )
 
 const (
@@ -151,7 +156,9 @@ func GetEventCategory(eventType string) string {
 
 	case EventStackCreated, EventStackDeleted, EventStackSecretsViewed,
 		EventStackSecretSet, EventStackSecretGenerated, EventStackSecretDeleted,
-		EventStackComposeGrantsUpdated:
+		EventStackComposeGrantsUpdated,
+		EventScheduledJobCreated, EventScheduledJobUpdated, EventScheduledJobDeleted,
+		EventScheduledJobPaused, EventScheduledJobResumed:
 		return "stack"
 
 	case EventDockerPruneExecuted, EventDockerResourceDeleted:
@@ -196,6 +203,7 @@ func GetEventSeverity(eventType string) string {
 		EventStackCreated, EventStackSecretsViewed, EventDockerResourceDeleted,
 		EventStackSecretSet, EventStackSecretGenerated, EventStackSecretDeleted,
 		EventStackComposeGrantsUpdated,
+		EventScheduledJobCreated, EventScheduledJobUpdated,
 		EventAuthorizationDenied:
 		return "high"
 

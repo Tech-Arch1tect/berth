@@ -264,6 +264,20 @@ func (s *AuditService) LogStackEvent(eventType string, actorUserID uint, actorUs
 	})
 }
 
+func (s *AuditService) LogScheduledJobEvent(eventType string, actorUserID uint, actorUsername string, jobID uint, jobName string, ip string, metadata map[string]any) error {
+	return s.Log(LogEvent{
+		EventType:     eventType,
+		Success:       true,
+		ActorUserID:   &actorUserID,
+		ActorUsername: actorUsername,
+		ActorIP:       ip,
+		TargetType:    TargetTypeScheduledJob,
+		TargetID:      &jobID,
+		TargetName:    jobName,
+		Metadata:      metadata,
+	})
+}
+
 func (s *AuditService) LogAuthorizationDenied(actorUserID *uint, actorUsername string, ip string, resource string, permission string, metadata map[string]any) error {
 	if metadata == nil {
 		metadata = make(map[string]any)

@@ -134,6 +134,8 @@ type Graph struct {
 	VulnscanHandler         *vulnscan.Handler
 	VulnscanPoller          *vulnscan.Poller
 	SchedulesRunner         *schedules.Runner
+	SchedulesSvc            *schedules.Service
+	SchedulesAPIHandler     *schedules.APIHandler
 	WSEventRegistry         *websocket.StackEventRegistry
 	WSEventsHandler         *websocket.EventsHandler
 	WSAgentMgr              *websocket.AgentManager
@@ -310,6 +312,8 @@ func Build(
 		func(context.Context) error { g.SchedulesRunner.Start(); return nil },
 		func(context.Context) error { g.SchedulesRunner.Stop(); return nil },
 	)
+	g.SchedulesSvc = schedules.NewService(db, g.AuthzEngine)
+	g.SchedulesAPIHandler = schedules.NewAPIHandler(g.SchedulesSvc, g.SecurityAuditSvc, logger)
 
 	g.WSEventRegistry = websocket.NewStackEventRegistry(logger)
 	g.WSEventsHandler = websocket.NewEventsHandler(g.WSEventRegistry, g.OriginCheck, logger)
