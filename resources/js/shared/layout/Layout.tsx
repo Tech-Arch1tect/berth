@@ -22,6 +22,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   EllipsisHorizontalIcon,
+  CalendarDaysIcon,
 } from '@heroicons/react/24/outline';
 import { useGetApiV1Version } from '../../api/generated/system/system';
 import { useAuth } from '../auth/auth-context';
@@ -63,6 +64,12 @@ const primaryNavigation: NavItem[] = [
     href: '/backups',
     icon: ArchiveBoxIcon,
     isActive: (p) => p.startsWith('/backups'),
+  },
+  {
+    name: 'Schedules',
+    href: '/schedules',
+    icon: CalendarDaysIcon,
+    isActive: (p) => p.startsWith('/schedules'),
   },
   {
     name: 'Activity',
@@ -138,6 +145,7 @@ const adminNavigation: NavItem[] = [
     isActive: (p) => p.startsWith('/admin/agent-update'),
   },
 ];
+const MOBILE_TAB_NAMES = ['Dashboard', 'Stacks', 'Activity'];
 
 const TAB_BAR_CLEARANCE = 'pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0';
 
@@ -195,7 +203,11 @@ export default function Layout({ children }: LayoutProps) {
 
   const isAdmin = userIsAdmin(user);
   const adminItems = isAdmin ? adminNavigation : [];
-  const moreItems = [...accountNavigation, ...adminItems];
+  const mobileTabs = primaryNavigation.filter((item) => MOBILE_TAB_NAMES.includes(item.name));
+  const morePrimaryItems = primaryNavigation.filter(
+    (item) => !MOBILE_TAB_NAMES.includes(item.name)
+  );
+  const moreItems = [...morePrimaryItems, ...accountNavigation, ...adminItems];
   const moreIsActive = moreItems.some((item) => item.isActive(pathname));
 
   const handleLogout = () => {
@@ -562,6 +574,7 @@ export default function Layout({ children }: LayoutProps) {
             </div>
 
             <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              {morePrimaryItems.map(moreLink)}
               <p
                 className={cn(
                   'px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider',
@@ -624,9 +637,9 @@ export default function Layout({ children }: LayoutProps) {
         )}
       >
         <div className="grid grid-cols-4">
-          {mobileTab(primaryNavigation[0])}
-          {mobileTab(primaryNavigation[1])}
-          {mobileTab(primaryNavigation[2], opsBadge)}
+          {mobileTabs.map((item) =>
+            mobileTab(item, item.name === 'Activity' ? opsBadge : undefined)
+          )}
           <button
             type="button"
             onClick={() => setMoreOpen((open) => !open)}
