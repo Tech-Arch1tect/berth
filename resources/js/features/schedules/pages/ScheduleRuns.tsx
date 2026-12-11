@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useParams } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
@@ -14,9 +14,20 @@ import {
 } from '../../../api/generated/schedules/schedules';
 import type { JobRunSummary } from '../../../api/generated/models';
 import { RunOutcomeBadge } from '../components/RunOutcomeBadge';
+import { RunNowAction } from '../components/RunNowAction';
+
+const actionButton = 'inline-flex min-h-[44px] items-center px-4 text-sm';
+
+function startedBy(run: JobRunSummary) {
+  return run.triggered_by ? `Manual, by ${run.triggered_by.username || 'unknown'}` : 'Scheduled';
+}
 
 function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
-  const { data, isLoading, isError } = useGetApiV1SchedulesIdRunsRunid(jobId, runId);
+  const { data, isLoading, isError } = useGetApiV1SchedulesIdRunsRunid(jobId, runId, {
+    query: {
+      refetchInterval: (query) => (query.state.data?.data.outcome === 'running' ? 2_000 : false),
+    },
+  });
   if (isLoading) return <LoadingSpinner text="Loading run..." />;
   const run = data?.data;
   if (isError || !run) {
@@ -28,7 +39,9 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
         <RunOutcomeBadge outcome={run.outcome} />
         {run.reason && <p className={cn('text-sm', theme.text.standard)}>{run.reason}</p>}
         <p className={cn('text-sm', theme.text.muted)}>
-          Scheduled for {formatDate(run.scheduled_for)}, started {formatDate(run.started_at)}
+          {run.triggered_by
+            ? `${startedBy(run)}, started ${formatDate(run.started_at)}`
+            : `Scheduled for ${formatDate(run.scheduled_for)}, started ${formatDate(run.started_at)}`}
           {run.finished_at ? `, finished ${formatDate(run.finished_at)}` : ''}
         </p>
       </div>
@@ -51,7 +64,11 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
         </ol>
       )}
       <p className={cn('text-xs', theme.text.subtle)}>
-        The output of each pull and up is in Activity, recorded under the job's owner.
+        The output of each pull and up is in Activity, recorded under{' '}
+        {run.triggered_by
+          ? run.triggered_by.username || 'the user who started it'
+          : "the job's owner"}
+        .
       </p>
     </div>
   );
@@ -60,12 +77,21 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
 export default function ScheduleRuns() {
   const params = useParams({ strict: false }) as { jobid?: string };
   const jobId = Number(params.jobid);
+  const navigate = useNavigate();
+  const selectedRun = (useSearch({ strict: false }) as { run?: number }).run ?? null;
+  const setSelectedRun = (run: number | null) =>
+    void navigate({
+      to: '/schedules/$jobid',
+      params: { jobid: String(jobId) },
+      search: run ? { run } : {},
+      replace: true,
+    });
+  const [actionError, setActionError] = useState<string | null>(null);
   const { data, isLoading } = useGetApiV1SchedulesId(jobId, {
     query: { enabled: Number.isFinite(jobId) && jobId > 0, refetchInterval: 15_000 },
   });
   const job = data?.data;
   useDocumentTitle(job ? `${job.name} runs` : 'Schedule runs');
-  const [selectedRun, setSelectedRun] = useState<number | null>(null);
 
   if (isLoading) {
     return <LoadingSpinner size="lg" text="Loading schedule..." fullScreen />;
@@ -79,11 +105,14 @@ export default function ScheduleRuns() {
     },
     {
       key: 'scheduled',
-      header: 'Scheduled for',
+      header: 'Started',
       render: (run) => (
-        <span className={cn('text-sm', theme.text.standard)} title={run.scheduled_for}>
-          {formatDate(run.scheduled_for)}
-        </span>
+        <div>
+          <div className={cn('text-sm', theme.text.standard)} title={run.started_at}>
+            {formatDate(run.started_at)}
+          </div>
+          <div className={cn('text-xs', theme.text.subtle)}>{startedBy(run)}</div>
+        </div>
       ),
     },
     {
@@ -115,9 +144,14 @@ export default function ScheduleRuns() {
         ) : (
           <>
             <div className="mb-6">
-              <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>
-                {job.name}
-              </h1>
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>
+                  {job.name}
+                </h1>
+                {job.can_operate && (
+                  <RunNowAction job={job} className={actionButton} onError={setActionError} />
+                )}
+              </div>
               <p className={cn('mt-1 text-sm', theme.text.subtle)}>
                 Updates <span className="font-mono">{job.stack_name}</span> on{' '}
                 {job.servers.map((server) => server.server_name).join(', then ')}, at{' '}
@@ -132,6 +166,9 @@ export default function ScheduleRuns() {
                     ? `Next run ${formatDate(job.next_runs[0])}.`
                     : 'No next run.'}
               </p>
+              {actionError && (
+                <p className={cn('mt-2 text-sm', theme.intent.danger.textStrong)}>{actionError}</p>
+              )}
             </div>
 
             <RecordList<JobRunSummary>
@@ -142,7 +179,7 @@ export default function ScheduleRuns() {
                 <div className="space-y-1">
                   <RunOutcomeBadge outcome={run.outcome} />
                   <p className={cn('text-sm', theme.text.standard)}>
-                    {formatDate(run.scheduled_for)}
+                    {formatDate(run.started_at)} · {startedBy(run)}
                   </p>
                   {run.reason && <p className={cn('text-xs', theme.text.muted)}>{run.reason}</p>}
                 </div>
@@ -151,7 +188,7 @@ export default function ScheduleRuns() {
               selectedKey={selectedRun}
               isLoading={false}
               emptyTitle="No runs yet"
-              emptyDescription="Runs appear here from the first scheduled time onwards."
+              emptyDescription="Runs appear here from the first scheduled time onwards, or after Run now."
               page={1}
               pageSize={job.recent_runs.length || 1}
               totalCount={job.recent_runs.length}

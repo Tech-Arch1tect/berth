@@ -28,6 +28,7 @@ import {
 import type { JobInfo } from '../../../api/generated/models';
 import { ScheduleFormModal } from '../components/ScheduleFormModal';
 import { RunOutcomeBadge } from '../components/RunOutcomeBadge';
+import { RunNowAction } from '../components/RunNowAction';
 
 const rowButton = 'inline-flex min-h-[44px] items-center text-sm';
 
@@ -90,20 +91,23 @@ export default function Schedules() {
         <ClockIcon className="h-4 w-4 mr-1.5" />
         Runs
       </Link>
-      <button
-        type="button"
-        onClick={() => togglePause(job)}
-        disabled={pauseJob.isPending || resumeJob.isPending}
-        aria-label={`${job.paused_at ? 'Resume' : 'Pause'} ${job.name}`}
-        className={cn(rowButton, theme.buttons.secondary)}
-      >
-        {job.paused_at ? (
-          <PlayIcon className="h-4 w-4 mr-1.5" />
-        ) : (
-          <PauseIcon className="h-4 w-4 mr-1.5" />
-        )}
-        {job.paused_at ? 'Resume' : 'Pause'}
-      </button>
+      {job.can_operate && <RunNowAction job={job} className={rowButton} onError={setActionError} />}
+      {(!job.paused_at || job.can_operate) && (
+        <button
+          type="button"
+          onClick={() => togglePause(job)}
+          disabled={pauseJob.isPending || resumeJob.isPending}
+          aria-label={`${job.paused_at ? 'Resume' : 'Pause'} ${job.name}`}
+          className={cn(rowButton, theme.buttons.secondary)}
+        >
+          {job.paused_at ? (
+            <PlayIcon className="h-4 w-4 mr-1.5" />
+          ) : (
+            <PauseIcon className="h-4 w-4 mr-1.5" />
+          )}
+          {job.paused_at ? 'Resume' : 'Pause'}
+        </button>
+      )}
       {job.can_edit && (
         <>
           <button
