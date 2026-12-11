@@ -137,7 +137,7 @@ func (s *Service) StartOperation(ctx context.Context, p authz.Principal, serverI
 		return nil, fmt.Errorf("%w: operation '%s' on stack '%s' requires %s", ErrOperationForbidden, req.Command, stackname, requiredPermission)
 	}
 
-	agentReq := agentOperationRequest{OperationRequest: req}
+	agentReq := agentOperationRequest{OperationRequest: req, TimeoutSeconds: req.TimeoutSeconds}
 	if req.Command == "up" || req.Command == "pull" {
 		credentials, err := s.fetchRegistryCredentials(serverID, stackname)
 		if err != nil {

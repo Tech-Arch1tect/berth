@@ -19,12 +19,16 @@ func TestStartMarksRunsLeftRunningByAStoppedBerthAsInterrupted(t *testing.T) {
 	dsn := fmt.Sprintf("file:schedules_test_%d?mode=memory&cache=shared", dbCounter.Add(1))
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
-	require.NoError(t, db.AutoMigrate(&Run{}, &RunTarget{}))
+	require.NoError(t, db.AutoMigrate(&Run{}, &RunTarget{}, &RunStep{}))
 
 	finishedAt := time.Now().Add(-time.Hour)
 	leftover := Run{JobID: 1, ScheduledFor: time.Now(), StartedAt: time.Now(), Outcome: RunRunning, Targets: []RunTarget{
 		{ServerID: 1, Position: 0, State: TargetSucceeded},
-		{ServerID: 2, Position: 1, State: TargetRunning},
+		{ServerID: 2, Position: 1, State: TargetRunning, Steps: []RunStep{
+			{Position: 0, Type: StepPull, State: TargetSucceeded},
+			{Position: 1, Type: StepUp, State: TargetRunning},
+			{Position: 2, Type: StepCommand, State: TargetPending, RunAfterFailure: true},
+		}},
 		{ServerID: 3, Position: 2, State: TargetPending},
 	}}
 	finished := Run{JobID: 1, ScheduledFor: time.Now(), StartedAt: time.Now(), FinishedAt: &finishedAt, Outcome: RunFailed, Targets: []RunTarget{
@@ -39,10 +43,16 @@ func TestStartMarksRunsLeftRunningByAStoppedBerthAsInterrupted(t *testing.T) {
 	runner.Stop()
 
 	var interrupted Run
-	require.NoError(t, db.Preload("Targets", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).First(&interrupted, leftover.ID).Error)
+	require.NoError(t, db.
+		Preload("Targets", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
+		Preload("Targets.Steps", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
+		First(&interrupted, leftover.ID).Error)
 	assert.Equal(t, RunInterrupted, interrupted.Outcome)
 	assert.NotNil(t, interrupted.FinishedAt)
 	assert.Equal(t, []string{TargetSucceeded, TargetNotReached, TargetNotReached}, targetStates(interrupted.Targets))
+	steps := interrupted.Targets[1].Steps
+	assert.Equal(t, []string{TargetSucceeded, TargetNotReached, TargetNotReached}, []string{steps[0].State, steps[1].State, steps[2].State},
+		"clean-up steps of an interrupted run are not run when Berth starts again")
 
 	var untouched Run
 	require.NoError(t, db.Preload("Targets", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).First(&untouched, finished.ID).Error)

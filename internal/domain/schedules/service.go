@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -96,6 +97,7 @@ func (s *Service) GetRun(ctx context.Context, p authz.Principal, jobID, runID ui
 	var run Run
 	err := s.db.WithContext(ctx).
 		Preload("Targets", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
+		Preload("Targets.Steps", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
 		Where("id = ? AND job_id = ?", runID, jobID).First(&run).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrRunNotFound
@@ -117,20 +119,37 @@ func (s *Service) GetRun(ctx context.Context, p authz.Principal, jobID, runID ui
 	}
 	detail := &JobRunDetail{JobRunSummary: summarise(run, usernames), Targets: make([]JobRunTargetInfo, 0, len(run.Targets))}
 	for _, target := range run.Targets {
-		detail.Targets = append(detail.Targets, JobRunTargetInfo{
-			ServerID:           target.ServerID,
-			ServerName:         names[target.ServerID],
-			Position:           target.Position,
-			State:              target.State,
-			Reason:             target.Reason,
-			PullOperationLogID: target.PullOperationLogID,
-			UpOperationLogID:   target.UpOperationLogID,
-		})
+		info := JobRunTargetInfo{
+			ServerID:   target.ServerID,
+			ServerName: names[target.ServerID],
+			Position:   target.Position,
+			State:      target.State,
+			Reason:     target.Reason,
+			Steps:      make([]JobRunStepInfo, 0, len(target.Steps)),
+		}
+		for _, step := range target.Steps {
+			info.Steps = append(info.Steps, JobRunStepInfo{
+				Type:            step.Type,
+				Service:         step.Service,
+				Arguments:       nonNil(step.Arguments),
+				RunAfterFailure: step.RunAfterFailure,
+				State:           step.State,
+				Reason:          step.Reason,
+				ExitCode:        step.ExitCode,
+				OperationLogID:  step.OperationLogID,
+				StartedAt:       step.StartedAt,
+				FinishedAt:      step.FinishedAt,
+			})
+		}
+		detail.Targets = append(detail.Targets, info)
 	}
 	return detail, nil
 }
 
 func (s *Service) Create(ctx context.Context, p authz.Principal, req JobRequest) (*JobInfo, error) {
+	if len(req.Steps) == 0 {
+		req.Steps = DefaultSteps()
+	}
 	job := Job{OwnerUserID: p.UserID()}
 	if err := s.apply(ctx, p, &job, req); err != nil {
 		return nil, err
@@ -139,6 +158,9 @@ func (s *Service) Create(ctx context.Context, p authz.Principal, req JobRequest)
 }
 
 func (s *Service) Update(ctx context.Context, p authz.Principal, id uint, req JobRequest) (*JobInfo, error) {
+	if len(req.Steps) == 0 {
+		return nil, ErrJobStepsRequired
+	}
 	job, err := s.editableJob(ctx, p, id)
 	if err != nil {
 		return nil, err
@@ -175,8 +197,8 @@ func (s *Service) Pause(ctx context.Context, p authz.Principal, id uint) (*JobIn
 	if job.PausedAt == nil {
 		now := time.Now()
 		pausedBy := p.UserID()
-		job.PausedAt, job.PausedByUserID, job.NextRunAt = &now, &pausedBy, nil
-		if err := s.db.WithContext(ctx).Model(&job).Select("paused_at", "paused_by_user_id", "next_run_at").Updates(&job).Error; err != nil {
+		job.PausedAt, job.PausedByUserID, job.PausedReason, job.NextRunAt = &now, &pausedBy, "", nil
+		if err := s.db.WithContext(ctx).Model(&job).Select("paused_at", "paused_by_user_id", "paused_reason", "next_run_at").Updates(&job).Error; err != nil {
 			return nil, fmt.Errorf("failed to pause scheduled job: %w", err)
 		}
 	}
@@ -215,8 +237,8 @@ func (s *Service) Resume(ctx context.Context, p authz.Principal, id uint) (*JobI
 		if err != nil {
 			return nil, err
 		}
-		job.PausedAt, job.PausedByUserID, job.NextRunAt = nil, nil, &next
-		if err := s.db.WithContext(ctx).Model(&job).Select("paused_at", "paused_by_user_id", "next_run_at").Updates(&job).Error; err != nil {
+		job.PausedAt, job.PausedByUserID, job.PausedReason, job.NextRunAt = nil, nil, "", &next
+		if err := s.db.WithContext(ctx).Model(&job).Select("paused_at", "paused_by_user_id", "paused_reason", "next_run_at").Updates(&job).Error; err != nil {
 			return nil, fmt.Errorf("failed to resume scheduled job: %w", err)
 		}
 	}
@@ -229,8 +251,28 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 	if err != nil {
 		return err
 	}
+	steps := make([]JobStep, 0, len(req.Steps))
+	for position, step := range req.Steps {
+		steps = append(steps, JobStep{
+			Position:        position,
+			Type:            step.Type,
+			Service:         step.Service,
+			Arguments:       step.Arguments,
+			TimeoutSeconds:  step.TimeoutSeconds,
+			SettleSeconds:   step.SettleSeconds,
+			RunAfterFailure: step.RunAfterFailure,
+			ServerIDs:       step.ServerIDs,
+		})
+	}
+	var existing int64
+	if err := s.db.WithContext(ctx).Model(&server.Server{}).Where("id IN ?", req.ServerIDs).Count(&existing).Error; err != nil {
+		return fmt.Errorf("failed to read servers: %w", err)
+	}
+	if existing != int64(len(req.ServerIDs)) {
+		return ErrJobNotPermitted
+	}
 	for _, serverID := range req.ServerIDs {
-		allowed, err := s.holds(p, serverID, req.StackName, updatePermissions...)
+		allowed, err := s.holds(p, serverID, req.StackName, permissionsFor(steps, serverID)...)
 		if err != nil {
 			return err
 		}
@@ -244,8 +286,6 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 	job.CronExpression = req.CronExpression
 	job.Timezone = req.Timezone
 	job.WindowEnd = req.WindowEnd
-	job.SettleSeconds = req.SettleSeconds
-	job.TimeoutSeconds = req.TimeoutSeconds
 	next, err := sched.nextAfter(now)
 	if err != nil {
 		return err
@@ -258,11 +298,12 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 	if job.ID == 0 {
 		job.NextRunAt = &next
 		job.Servers = servers
+		job.Steps = steps
 		return s.db.WithContext(ctx).Create(job).Error
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(job).
-			Select("name", "stack_name", "cron_expression", "timezone", "window_end", "settle_seconds", "timeout_seconds").
+			Select("name", "stack_name", "cron_expression", "timezone", "window_end").
 			Updates(job).Error; err != nil {
 			return err
 		}
@@ -272,18 +313,50 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 		if err := tx.Where("job_id = ?", job.ID).Delete(&JobServer{}).Error; err != nil {
 			return err
 		}
+		if err := tx.Where("job_id = ?", job.ID).Delete(&JobStep{}).Error; err != nil {
+			return err
+		}
 		for i := range servers {
 			servers[i].JobID = job.ID
+		}
+		for i := range steps {
+			steps[i].JobID = job.ID
 		}
 		if err := tx.Create(&servers).Error; err != nil {
 			return err
 		}
-		return tx.Preload("Servers", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).First(job, job.ID).Error
+		if err := tx.Create(&steps).Error; err != nil {
+			return err
+		}
+		return withJobChildren(tx).First(job, job.ID).Error
 	})
 }
 
+func withJobChildren(tx *gorm.DB) *gorm.DB {
+	return tx.
+		Preload("Servers", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
+		Preload("Steps", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") })
+}
+
 func (s *Service) jobsQuery(ctx context.Context) *gorm.DB {
-	return s.db.WithContext(ctx).Preload("Servers", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") })
+	return withJobChildren(s.db.WithContext(ctx))
+}
+
+func permissionsFor(steps []JobStep, serverID uint) []string {
+	required := []string{permnames.SchedulesManage, permnames.StacksRead}
+	for _, step := range steps {
+		if !step.appliesTo(serverID) || step.Type == StepWaitHealthy {
+			continue
+		}
+		permission := permnames.StacksManage
+		if step.Type == StepBackup {
+			permission = permnames.BackupsManage
+		}
+		if !slices.Contains(required, permission) {
+			required = append(required, permission)
+		}
+	}
+	return required
 }
 
 func (s *Service) visibleJob(ctx context.Context, p authz.Principal, id uint) (Job, error) {
@@ -336,7 +409,7 @@ func (s *Service) mayOperate(p authz.Principal, job Job) (bool, error) {
 		return true, nil
 	}
 	for _, target := range job.Servers {
-		allowed, err := s.holds(p, target.ServerID, job.StackName, updatePermissions...)
+		allowed, err := s.holds(p, target.ServerID, job.StackName, permissionsFor(job.Steps, target.ServerID)...)
 		if err != nil || !allowed {
 			return false, err
 		}
@@ -397,6 +470,10 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 	if err != nil {
 		return nil, err
 	}
+	deleted, err := s.deletedServers(ctx, serverIDs)
+	if err != nil {
+		return nil, err
+	}
 
 	lastRuns := make(map[uint]Run, len(jobs))
 	for _, job := range jobs {
@@ -425,13 +502,13 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 			Name:           job.Name,
 			StackName:      job.StackName,
 			Servers:        make([]JobServerInfo, 0, len(job.Servers)),
+			Steps:          make([]JobStepInfo, 0, len(job.Steps)),
 			CronExpression: job.CronExpression,
 			Timezone:       job.Timezone,
 			WindowEnd:      job.WindowEnd,
-			SettleSeconds:  job.SettleSeconds,
-			TimeoutSeconds: job.TimeoutSeconds,
 			Owner:          UserRef{ID: job.OwnerUserID, Username: usernames[job.OwnerUserID]},
 			PausedAt:       job.PausedAt,
+			PausedReason:   job.PausedReason,
 			NextRuns:       []time.Time{},
 			CanEdit:        canEdit(p, job),
 			CanOperate:     canOperate,
@@ -439,7 +516,18 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 			UpdatedAt:      job.UpdatedAt,
 		}
 		for _, target := range job.Servers {
-			info.Servers = append(info.Servers, JobServerInfo{ServerID: target.ServerID, ServerName: serverNames[target.ServerID]})
+			info.Servers = append(info.Servers, JobServerInfo{ServerID: target.ServerID, ServerName: serverNames[target.ServerID], Deleted: deleted[target.ServerID]})
+		}
+		for _, step := range job.Steps {
+			info.Steps = append(info.Steps, JobStepInfo{
+				Type:            step.Type,
+				Service:         step.Service,
+				Arguments:       nonNil(step.Arguments),
+				TimeoutSeconds:  step.TimeoutSeconds,
+				SettleSeconds:   step.SettleSeconds,
+				RunAfterFailure: step.RunAfterFailure,
+				ServerIDs:       nonNil(step.ServerIDs),
+			})
 		}
 		if job.PausedByUserID != nil {
 			info.PausedBy = &UserRef{ID: *job.PausedByUserID, Username: usernames[*job.PausedByUserID]}
@@ -472,6 +560,28 @@ func (s *Service) serverNames(ctx context.Context, ids []uint) (map[uint]string,
 		names[srv.ID] = srv.Name
 	}
 	return names, nil
+}
+
+func (s *Service) deletedServers(ctx context.Context, ids []uint) (map[uint]bool, error) {
+	deleted := make(map[uint]bool, len(ids))
+	if len(ids) == 0 {
+		return deleted, nil
+	}
+	var gone []uint
+	if err := s.db.WithContext(ctx).Unscoped().Model(&server.Server{}).Where("id IN ? AND deleted_at IS NOT NULL", ids).Pluck("id", &gone).Error; err != nil {
+		return nil, fmt.Errorf("failed to read deleted servers: %w", err)
+	}
+	for _, id := range gone {
+		deleted[id] = true
+	}
+	return deleted, nil
+}
+
+func nonNil[T any](values []T) []T {
+	if values == nil {
+		return []T{}
+	}
+	return values
 }
 
 func (s *Service) usernames(ctx context.Context, ids []uint) (map[uint]string, error) {

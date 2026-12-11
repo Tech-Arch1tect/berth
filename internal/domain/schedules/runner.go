@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
 	"berth/internal/domain/authz"
+	"berth/internal/domain/backups"
+	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/operations"
-	"berth/internal/domain/rbac/permnames"
+	"berth/internal/domain/server"
 	"berth/internal/domain/stack"
+	"berth/internal/domain/user"
 
 	"go.uber.org/zap"
 	"gorm.io/gorm"
@@ -21,8 +25,6 @@ const (
 	lateRunTolerance   = 2 * time.Minute
 	healthPollInterval = 2 * time.Second
 )
-
-var updatePermissions = []string{permnames.SchedulesManage, permnames.StacksManage, permnames.StacksRead}
 
 type runAuthorizer interface {
 	PrincipalForUser(userID uint) (authz.Principal, error)
@@ -87,6 +89,12 @@ func (r *Runner) loop() {
 func (r *Runner) markInterruptedRuns() error {
 	return r.db.Transaction(func(tx *gorm.DB) error {
 		leftover := tx.Model(&Run{}).Select("id").Where("outcome = ?", RunRunning)
+		leftoverTargets := tx.Model(&RunTarget{}).Select("id").Where("run_id IN (?)", leftover)
+		if err := tx.Model(&RunStep{}).
+			Where("run_target_id IN (?) AND state IN ?", leftoverTargets, []string{TargetPending, TargetRunning}).
+			Update("state", TargetNotReached).Error; err != nil {
+			return err
+		}
 		if err := tx.Model(&RunTarget{}).
 			Where("run_id IN (?) AND state IN ?", leftover, []string{TargetPending, TargetRunning}).
 			Update("state", TargetNotReached).Error; err != nil {
@@ -102,8 +110,7 @@ func (r *Runner) markInterruptedRuns() error {
 
 func (r *Runner) RunDue(ctx context.Context, now time.Time) {
 	var jobs []Job
-	if err := r.db.WithContext(ctx).
-		Preload("Servers", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
+	if err := withJobChildren(r.db.WithContext(ctx)).
 		Where("paused_at IS NULL AND next_run_at <= ?", now).
 		Find(&jobs).Error; err != nil {
 		r.logger.Error("failed to read due scheduled jobs", zap.Error(err))
@@ -114,7 +121,16 @@ func (r *Runner) RunDue(ctx context.Context, now time.Time) {
 	for _, job := range jobs {
 		sched, err := newSchedule(job.CronExpression, job.Timezone, job.WindowEnd, now)
 		if err != nil {
-			r.logger.Error("scheduled job has an unusable schedule", zap.Uint("job_id", job.ID), zap.Error(err))
+			r.pauseItself(ctx, job, "its schedule can no longer be used: "+err.Error())
+			continue
+		}
+		var owners int64
+		if err := r.db.WithContext(ctx).Model(&user.User{}).Where("id = ?", job.OwnerUserID).Count(&owners).Error; err != nil {
+			r.logger.Error("failed to read scheduled job owner", zap.Uint("job_id", job.ID), zap.Error(err))
+			continue
+		}
+		if owners == 0 {
+			r.pauseItself(ctx, job, "the job's owner was deleted")
 			continue
 		}
 		run, err := r.claim(ctx, job, sched, now)
@@ -194,6 +210,16 @@ func (r *Runner) RunNow(job Job, userID uint) (*Run, error) {
 	return run, nil
 }
 
+func (r *Runner) pauseItself(ctx context.Context, job Job, reason string) {
+	if err := r.db.WithContext(ctx).Model(&Job{}).
+		Where("id = ? AND paused_at IS NULL", job.ID).
+		Updates(map[string]any{"paused_at": time.Now(), "paused_by_user_id": nil, "paused_reason": reason, "next_run_at": nil}).Error; err != nil {
+		r.logger.Error("failed to pause scheduled job", zap.Uint("job_id", job.ID), zap.Error(err))
+		return
+	}
+	r.logger.Warn("scheduled job paused itself", zap.Uint("job_id", job.ID), zap.String("reason", reason))
+}
+
 func hasRunningRun(tx *gorm.DB, jobID uint) (bool, error) {
 	var running int64
 	err := tx.Model(&Run{}).Where("job_id = ? AND outcome = ?", jobID, RunRunning).Count(&running).Error
@@ -264,20 +290,20 @@ func (r *Runner) updateServers(ctx context.Context, job Job, windowEnd time.Time
 			return RunUnfinished, "the window ended before every server was updated"
 		}
 
-		allowed, err := r.mayUpdate(actor, target.ServerID, job.StackName)
-		if err != nil {
-			r.logger.Error("failed to check scheduled job permissions", zap.Uint("job_id", job.ID), zap.Error(err))
-			r.recordTarget(target, TargetFailed, "permissions could not be checked")
-			return RunFailed, "permissions could not be checked"
+		steps := stepsFor(job.Steps, target.ServerID)
+		skip, failure := r.checkServer(ctx, actor, job, steps, target.ServerID, skipReason)
+		if failure != "" {
+			r.recordTarget(target, TargetFailed, failure)
+			return RunFailed, failure
 		}
-		if !allowed {
-			r.recordTarget(target, TargetSkipped, skipReason)
+		if skip != "" {
+			r.recordTarget(target, TargetSkipped, skip)
 			skipped = true
 			continue
 		}
 
 		r.recordTarget(target, TargetRunning, "")
-		if reason := r.updateServer(ctx, actor, job, target); reason != "" {
+		if reason := r.runSteps(ctx, actor, job, target, steps); reason != "" {
 			if ctx.Err() != nil {
 				return RunInterrupted, ""
 			}
@@ -292,55 +318,163 @@ func (r *Runner) updateServers(ctx context.Context, job Job, windowEnd time.Time
 	return RunSucceeded, ""
 }
 
-func (r *Runner) mayUpdate(actor authz.Principal, serverID uint, stackName string) (bool, error) {
-	for _, permission := range updatePermissions {
-		allowed, err := r.authorizer.HasStackPermission(actor, serverID, stackName, permission)
-		if err != nil || !allowed {
-			return false, err
+func stepsFor(steps []JobStep, serverID uint) []JobStep {
+	applicable := make([]JobStep, 0, len(steps))
+	for _, step := range steps {
+		if step.appliesTo(serverID) {
+			applicable = append(applicable, step)
 		}
 	}
-	return true, nil
+	return applicable
 }
 
-func (r *Runner) updateServer(ctx context.Context, owner authz.Principal, job Job, target *RunTarget) string {
-	pullLogID, err := r.operations.RunOperation(ctx, owner, target.ServerID, job.StackName, operations.OperationRequest{Command: "pull"})
-	if pullLogID != 0 {
-		target.PullOperationLogID = &pullLogID
+func (r *Runner) checkServer(ctx context.Context, actor authz.Principal, job Job, steps []JobStep, serverID uint, permissionSkip string) (skip, failure string) {
+	var servers int64
+	if err := r.db.Model(&server.Server{}).Where("id = ?", serverID).Count(&servers).Error; err != nil {
+		r.logger.Error("failed to read scheduled job server", zap.Uint("server_id", serverID), zap.Error(err))
+		return "", "the server could not be read"
 	}
-	if err != nil {
-		return r.describeOperationError("pull", target, err)
-	}
-
-	upLogID, err := r.operations.RunOperation(ctx, owner, target.ServerID, job.StackName, operations.OperationRequest{Command: "up"})
-	if upLogID != 0 {
-		target.UpOperationLogID = &upLogID
-	}
-	if err != nil {
-		return r.describeOperationError("up", target, err)
+	if servers == 0 {
+		return "the server no longer exists", ""
 	}
 
-	return r.waitUntilSettled(ctx, owner, job, target.ServerID)
+	for _, permission := range permissionsFor(steps, serverID) {
+		allowed, err := r.authorizer.HasStackPermission(actor, serverID, job.StackName, permission)
+		if err != nil {
+			r.logger.Error("failed to check scheduled job permissions", zap.Uint("job_id", job.ID), zap.Error(err))
+			return "", "permissions could not be checked"
+		}
+		if !allowed {
+			return permissionSkip, ""
+		}
+	}
+
+	details, err := r.stacks.GetStackDetails(ctx, actor, serverID, job.StackName)
+	if errors.Is(err, stack.ErrStackNotFound) {
+		return "the stack does not exist on this server", ""
+	}
+	if err != nil {
+		r.logger.Warn("scheduled job could not read the stack", zap.Uint("job_id", job.ID), zap.Uint("server_id", serverID), zap.Error(err))
+		return "", "the stack could not be read on this server"
+	}
+	for _, step := range steps {
+		if step.Type == StepCommand && !slices.ContainsFunc(details.Services, func(service stack.ComposeService) bool { return service.Name == step.Service }) {
+			return fmt.Sprintf("service %s is not in the stack on this server", step.Service), ""
+		}
+	}
+	return "", ""
 }
 
-func (r *Runner) describeOperationError(command string, target *RunTarget, err error) string {
+func (r *Runner) runSteps(ctx context.Context, actor authz.Principal, job Job, target *RunTarget, steps []JobStep) string {
+	records := make([]RunStep, 0, len(steps))
+	for _, step := range steps {
+		records = append(records, RunStep{
+			RunTargetID:     target.ID,
+			Position:        step.Position,
+			Type:            step.Type,
+			Service:         step.Service,
+			Arguments:       step.Arguments,
+			RunAfterFailure: step.RunAfterFailure,
+			State:           TargetPending,
+		})
+	}
+	if err := r.db.Create(&records).Error; err != nil {
+		r.logger.Error("failed to record scheduled job steps", zap.Uint("target_id", target.ID), zap.Error(err))
+		return "the run's steps could not be recorded"
+	}
+
+	failure := ""
+	for i, step := range steps {
+		record := &records[i]
+		if ctx.Err() != nil {
+			return "Berth stopped during the run"
+		}
+		if failure != "" && !step.RunAfterFailure {
+			r.recordStep(record, TargetSkipped, "an earlier step failed")
+			continue
+		}
+		now := time.Now()
+		record.StartedAt = &now
+		r.recordStep(record, TargetRunning, "")
+		if reason := r.runStep(ctx, actor, job, target.ServerID, step, record); reason != "" {
+			r.recordStep(record, TargetFailed, reason)
+			if failure == "" {
+				failure = reason
+			}
+			continue
+		}
+		r.recordStep(record, TargetSucceeded, "")
+	}
+	return failure
+}
+
+func (r *Runner) runStep(ctx context.Context, actor authz.Principal, job Job, serverID uint, step JobStep, record *RunStep) string {
+	switch step.Type {
+	case StepWaitHealthy:
+		return r.waitUntilSettled(ctx, actor, job.StackName, serverID, step)
+	case StepCommand:
+		started := time.Now()
+		limit := time.Duration(step.TimeoutSeconds) * time.Second
+		commandCtx, cancel := context.WithTimeout(ctx, limit+time.Minute)
+		defer cancel()
+		err := r.runOperation(commandCtx, actor, serverID, job.StackName, operations.OperationRequest{
+			Command:        "exec",
+			Services:       []string{step.Service},
+			Options:        step.Arguments,
+			TimeoutSeconds: step.TimeoutSeconds,
+		}, record)
+		if err == nil {
+			return ""
+		}
+		if ctx.Err() == nil && time.Since(started) >= limit {
+			record.ExitCode = nil
+			return fmt.Sprintf("command did not finish within %d seconds and was stopped; it may still be running in the container", step.TimeoutSeconds)
+		}
+		return r.describeOperationError("command", serverID, err)
+	case StepBackup:
+		return r.describeOperationError("backup", serverID, r.runOperation(ctx, actor, serverID, job.StackName, operations.OperationRequest{Command: "create-backup"}, record))
+	default:
+		return r.describeOperationError(step.Type, serverID, r.runOperation(ctx, actor, serverID, job.StackName, operations.OperationRequest{Command: step.Type}, record))
+	}
+}
+
+func (r *Runner) runOperation(ctx context.Context, actor authz.Principal, serverID uint, stackName string, req operations.OperationRequest, record *RunStep) error {
+	logID, err := r.operations.RunOperation(ctx, actor, serverID, stackName, req)
+	if logID == 0 {
+		return err
+	}
+	record.OperationLogID = &logID
+	var exitCode *int
+	if readErr := r.db.Model(&operationlogs.OperationLog{}).Select("exit_code").Where("id = ?", logID).Scan(&exitCode).Error; readErr != nil {
+		r.logger.Warn("failed to read scheduled job operation exit code", zap.Uint("operation_log_id", logID), zap.Error(readErr))
+	}
+	record.ExitCode = exitCode
+	return err
+}
+
+func (r *Runner) describeOperationError(command string, serverID uint, err error) string {
 	var rejected *operations.OperationRejectedError
 	switch {
+	case err == nil:
+		return ""
 	case errors.As(err, &rejected):
 		return fmt.Sprintf("%s was refused: %s", command, rejected.Reason)
 	case errors.Is(err, operations.ErrOperationFailed), errors.Is(err, operations.ErrOperationIncomplete):
 		return fmt.Sprintf("%s: %s", command, err.Error())
+	case errors.Is(err, backups.ErrBackupsNotEnabled):
+		return "backup: backups are not enabled for this server"
 	default:
-		r.logger.Warn("scheduled job operation failed", zap.String("command", command), zap.Uint("server_id", target.ServerID), zap.Error(err))
+		r.logger.Warn("scheduled job operation failed", zap.String("command", command), zap.Uint("server_id", serverID), zap.Error(err))
 		return fmt.Sprintf("%s could not be run on the server", command)
 	}
 }
 
-func (r *Runner) waitUntilSettled(ctx context.Context, owner authz.Principal, job Job, serverID uint) string {
-	deadline := time.Now().Add(time.Duration(job.TimeoutSeconds) * time.Second)
-	watch := newSettleWatch(time.Duration(job.SettleSeconds) * time.Second)
+func (r *Runner) waitUntilSettled(ctx context.Context, actor authz.Principal, stackName string, serverID uint, step JobStep) string {
+	deadline := time.Now().Add(time.Duration(step.TimeoutSeconds) * time.Second)
+	watch := newSettleWatch(time.Duration(step.SettleSeconds) * time.Second)
 	for {
 		waiting := "stack details could not be read"
-		details, err := r.stacks.GetStackDetails(ctx, owner, serverID, job.StackName)
+		details, err := r.stacks.GetStackDetails(ctx, actor, serverID, stackName)
 		if err == nil {
 			settled, failure, pending := watch.observe(details, time.Now())
 			if failure != "" {
@@ -352,7 +486,7 @@ func (r *Runner) waitUntilSettled(ctx context.Context, owner authz.Principal, jo
 			waiting = pending
 		}
 		if !time.Now().Before(deadline) {
-			return fmt.Sprintf("not settled within %d seconds: %s", job.TimeoutSeconds, waiting)
+			return fmt.Sprintf("not settled within %d seconds: %s", step.TimeoutSeconds, waiting)
 		}
 		select {
 		case <-ctx.Done():
@@ -365,12 +499,19 @@ func (r *Runner) waitUntilSettled(ctx context.Context, owner authz.Principal, jo
 func (r *Runner) recordTarget(target *RunTarget, state, reason string) {
 	target.State = state
 	target.Reason = reason
-	if err := r.db.Model(target).Updates(map[string]any{
-		"state":                 state,
-		"reason":                reason,
-		"pull_operation_log_id": target.PullOperationLogID,
-		"up_operation_log_id":   target.UpOperationLogID,
-	}).Error; err != nil {
+	if err := r.db.Model(target).Updates(map[string]any{"state": state, "reason": reason}).Error; err != nil {
 		r.logger.Error("failed to record scheduled job target", zap.Uint("target_id", target.ID), zap.Error(err))
+	}
+}
+
+func (r *Runner) recordStep(record *RunStep, state, reason string) {
+	record.State = state
+	record.Reason = reason
+	if state != TargetRunning && state != TargetSkipped {
+		now := time.Now()
+		record.FinishedAt = &now
+	}
+	if err := r.db.Model(record).Select("state", "reason", "exit_code", "operation_log_id", "started_at", "finished_at").Updates(record).Error; err != nil {
+		r.logger.Error("failed to record scheduled job step", zap.Uint("step_id", record.ID), zap.Error(err))
 	}
 }

@@ -21,13 +21,15 @@ type OperationRejectedError struct {
 func (e *OperationRejectedError) Error() string { return e.Reason }
 
 type OperationRequest struct {
-	Command  string   `json:"command"`
-	Options  []string `json:"options"`
-	Services []string `json:"services"`
+	Command        string   `json:"command"`
+	Options        []string `json:"options"`
+	Services       []string `json:"services"`
+	TimeoutSeconds int      `json:"-"`
 }
 
 type agentOperationRequest struct {
 	OperationRequest
+	TimeoutSeconds      int                     `json:"timeout_seconds,omitempty"`
 	RegistryCredentials []RegistryCredential    `json:"registry_credentials,omitempty"`
 	BackupPassword      string                  `json:"backup_password,omitempty"`
 	S3Repository        *s3buckets.S3Repository `json:"s3_repository,omitempty"`

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -46,10 +47,21 @@ type scheduleAgent struct {
 	server *server.Server
 
 	mu           sync.Mutex
-	upExitCode   int
-	upIncomplete bool
+	exitCodes    map[string]int
+	incomplete   map[string]bool
+	delays       map[string]time.Duration
 	onUp         func()
 	details      func() []stack.Container
+	services     []string
+	detailStatus int
+	requests     []agentOperationBody
+}
+
+type agentOperationBody struct {
+	Command        string   `json:"command"`
+	Options        []string `json:"options"`
+	Services       []string `json:"services"`
+	TimeoutSeconds int      `json:"timeout_seconds"`
 }
 
 func healthyContainers() []stack.Container {
@@ -59,48 +71,64 @@ func healthyContainers() []stack.Container {
 func newScheduleAgent(t *testing.T, app *TestApp, name string, calls *scheduleCalls) *scheduleAgent {
 	t.Helper()
 	mockAgent, srv := app.CreateTestServerWithAgent(t, name)
-	agent := &scheduleAgent{name: name, server: srv, details: healthyContainers}
+	agent := &scheduleAgent{
+		name: name, server: srv, details: healthyContainers, services: []string{"web", "db"},
+		exitCodes: map[string]int{}, incomplete: map[string]bool{}, delays: map[string]time.Duration{},
+	}
 
+	operationIDs := 0
 	mockAgent.RegisterHandler("/api/stacks/core/operations", func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		var body struct {
-			Command string `json:"command"`
-		}
+		var body agentOperationBody
 		_ = json.Unmarshal(raw, &body)
-		calls.add(name + ":" + body.Command)
+		call := name + ":" + body.Command
+		if body.Command == "exec" {
+			call += " " + strings.Join(body.Options, " ")
+		}
+		calls.add(call)
 		agent.mu.Lock()
+		agent.requests = append(agent.requests, body)
+		operationIDs++
+		operationID := fmt.Sprintf("%s-%d", name, operationIDs)
 		onUp := agent.onUp
+		key := call[len(name)+1:]
+		exitCode, incomplete, delay := agent.exitCodes[key], agent.incomplete[key], agent.delays[key]
 		agent.mu.Unlock()
 		if body.Command == "up" && onUp != nil {
 			onUp()
 		}
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"operationId":"%s-%s"}`, name, body.Command)
-	})
-	for _, command := range []string{"pull", "up"} {
-		mockAgent.RegisterHandler("/api/operations/"+name+"-"+command+"/stream", func(w http.ResponseWriter, r *http.Request) {
-			agent.mu.Lock()
-			exitCode, incomplete := 0, false
-			if command == "up" {
-				exitCode, incomplete = agent.upExitCode, agent.upIncomplete
-			}
-			agent.mu.Unlock()
+		mockAgent.RegisterHandler("/api/operations/"+operationID+"/stream", func(w http.ResponseWriter, r *http.Request) {
+			time.Sleep(delay)
 			w.Header().Set("Content-Type", "text/event-stream")
 			w.WriteHeader(http.StatusOK)
 			now := time.Now().UTC().Format(time.RFC3339Nano)
-			frames := []string{fmt.Sprintf(`{"type":"stdout","data":"%s","timestamp":"%s"}`, command, now)}
+			frames := []string{fmt.Sprintf(`{"type":"stdout","data":"%s","timestamp":"%s"}`, body.Command, now)}
 			if !incomplete {
 				frames = append(frames, fmt.Sprintf(`{"type":"complete","success":%t,"exitCode":%d,"timestamp":"%s"}`, exitCode == 0, exitCode, now))
 			}
 			mockAgent.StreamFrames(w, r, frames...)
 		})
-	}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"operationId":"%s"}`, operationID)
+	})
 	mockAgent.RegisterHandler("/api/stacks/core", func(w http.ResponseWriter, r *http.Request) {
 		agent.mu.Lock()
-		containers := agent.details()
+		status, containers, names := agent.detailStatus, agent.details(), agent.services
 		agent.mu.Unlock()
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		services := make([]stack.ComposeService, 0, len(names))
+		for i, service := range names {
+			if i == 0 {
+				services = append(services, stack.ComposeService{Name: service, Containers: containers})
+			} else {
+				services = append(services, stack.ComposeService{Name: service, Containers: []stack.Container{}})
+			}
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(stack.StackDetails{Name: "core", Services: []stack.ComposeService{{Name: "web", Containers: containers}}})
+		_ = json.NewEncoder(w).Encode(stack.StackDetails{Name: "core", Services: services})
 	})
 	return agent
 }
@@ -150,19 +178,37 @@ func (f scheduleFixture) insertJob(t *testing.T, ownerID uint, change func(*sche
 		StackName:      "core",
 		CronExpression: "0 3 * * *",
 		Timezone:       "Europe/London",
-		SettleSeconds:  0,
-		TimeoutSeconds: 5,
 		NextRunAt:      &due,
 		Servers: []schedules.JobServer{
 			{ServerID: f.first.server.ID, Position: 0},
 			{ServerID: f.second.server.ID, Position: 1},
 		},
+		Steps: jobSteps(
+			schedules.JobStep{Type: schedules.StepPull},
+			schedules.JobStep{Type: schedules.StepUp},
+			schedules.JobStep{Type: schedules.StepWaitHealthy, TimeoutSeconds: 5},
+		),
 	}
 	if change != nil {
 		change(&job)
 	}
 	require.NoError(t, f.app.DB.Create(&job).Error)
 	return job
+}
+
+func jobSteps(steps ...schedules.JobStep) []schedules.JobStep {
+	for i := range steps {
+		steps[i].Position = i
+	}
+	return steps
+}
+
+func stepStates(target schedules.RunTarget) []string {
+	states := make([]string, 0, len(target.Steps))
+	for _, step := range target.Steps {
+		states = append(states, step.State)
+	}
+	return states
 }
 
 func (f scheduleFixture) runDue(t *testing.T) {
@@ -175,6 +221,7 @@ func (f scheduleFixture) runs(t *testing.T, jobID uint) []schedules.Run {
 	var runs []schedules.Run
 	require.NoError(t, f.app.DB.
 		Preload("Targets", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
+		Preload("Targets.Steps", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
 		Where("job_id = ?", jobID).Order("id").Find(&runs).Error)
 	return runs
 }
@@ -220,14 +267,18 @@ func TestScheduledJobUpdatesEachServerInOrder(t *testing.T) {
 		f.second.name + ":pull", f.second.name + ":up",
 	}, f.calls.list())
 	for _, target := range run.Targets {
-		require.NotNil(t, target.PullOperationLogID)
-		require.NotNil(t, target.UpOperationLogID)
+		assert.Equal(t, []string{schedules.TargetSucceeded, schedules.TargetSucceeded, schedules.TargetSucceeded}, stepStates(target))
+		require.NotNil(t, target.Steps[0].OperationLogID)
+		require.NotNil(t, target.Steps[1].OperationLogID)
+		assert.Nil(t, target.Steps[2].OperationLogID, "the health wait runs no operation")
 		var commands []string
 		require.NoError(t, f.app.DB.Table("operation_logs").
-			Where("id IN ?", []uint{*target.PullOperationLogID, *target.UpOperationLogID}).
+			Where("id IN ?", []uint{*target.Steps[0].OperationLogID, *target.Steps[1].OperationLogID}).
 			Where("user_id = ? AND server_id = ? AND stack_name = ? AND success = ?", f.adminID, target.ServerID, "core", true).
 			Order("id").Pluck("command", &commands).Error)
 		assert.Equal(t, []string{"pull", "up"}, commands, "each step is a completed operation recorded as the owner")
+		require.NotNil(t, target.Steps[1].ExitCode)
+		assert.Equal(t, 0, *target.Steps[1].ExitCode)
 	}
 
 	var stored schedules.Job
@@ -246,8 +297,8 @@ func TestScheduledJobStopsAtTheFirstFailedServer(t *testing.T) {
 		breakAgent func(*scheduleAgent)
 		reason     string
 	}{
-		{"up exits non-zero", func(a *scheduleAgent) { a.upExitCode = 1 }, "up: operation failed with exit code 1"},
-		{"up never completes", func(a *scheduleAgent) { a.upIncomplete = true }, "up: operation did not report completion"},
+		{"up exits non-zero", func(a *scheduleAgent) { a.exitCodes["up"] = 1 }, "up: operation failed with exit code 1"},
+		{"up never completes", func(a *scheduleAgent) { a.incomplete["up"] = true }, "up: operation did not report completion"},
 		{"container unhealthy", func(a *scheduleAgent) {
 			a.details = func() []stack.Container {
 				return []stack.Container{{Name: "core-web-1", State: "running", Started: "2026-12-10T03:00:00Z", Health: &stack.HealthStatus{Status: "unhealthy"}}}
@@ -289,8 +340,8 @@ func TestScheduledJobFailsAContainerThatKeepsRestarting(t *testing.T) {
 		}
 	})
 	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
-		j.SettleSeconds = 1
-		j.TimeoutSeconds = 3
+		j.Steps[2].SettleSeconds = 1
+		j.Steps[2].TimeoutSeconds = 3
 	})
 
 	f.runDue(t)
@@ -359,11 +410,11 @@ func TestScheduledJobRunNowUsesTheCallersPermissionsAndKeepsTheJobPaused(t *test
 		f.second.name + ":pull", f.second.name + ":up",
 	}, f.calls.list())
 	for _, target := range run.Targets {
-		require.NotNil(t, target.PullOperationLogID)
-		require.NotNil(t, target.UpOperationLogID)
+		require.NotNil(t, target.Steps[0].OperationLogID)
+		require.NotNil(t, target.Steps[1].OperationLogID)
 		var recorded int64
 		require.NoError(t, f.app.DB.Table("operation_logs").
-			Where("id IN ? AND user_id = ?", []uint{*target.PullOperationLogID, *target.UpOperationLogID}, operator.userID).
+			Where("id IN ? AND user_id = ?", []uint{*target.Steps[0].OperationLogID, *target.Steps[1].OperationLogID}, operator.userID).
 			Count(&recorded).Error)
 		assert.Equal(t, int64(2), recorded, "each step is recorded as the user who started the run")
 	}
@@ -380,23 +431,45 @@ func TestScheduledJobRunNowUsesTheCallersPermissionsAndKeepsTheJobPaused(t *test
 	assert.Equal(t, int64(1), audited)
 }
 
-func TestScheduledJobOfADeletedOwnerFailsWithoutTouchingServers(t *testing.T) {
+func TestScheduledJobPausesItselfWhenItCanNoLongerRun(t *testing.T) {
 	t.Parallel()
-	f := setupScheduleFixture(t, "sched-owner")
-	gone := &e2etesting.TestUser{Username: "sched-owner-gone", Email: "sched-owner-gone@example.com", Password: "password123"}
-	f.app.CreateAdminTestUser(t, gone)
-	job := f.insertJob(t, gone.ID, nil)
-	var owner user.User
-	require.NoError(t, f.app.DB.First(&owner, gone.ID).Error)
-	require.NoError(t, f.app.DB.Delete(&owner).Error)
+	cases := []struct {
+		name   string
+		setup  func(t *testing.T, f scheduleFixture) schedules.Job
+		reason string
+	}{
+		{"owner deleted", func(t *testing.T, f scheduleFixture) schedules.Job {
+			gone := &e2etesting.TestUser{Username: "sched-selfpause-0-gone", Email: "sched-selfpause-0-gone@example.com", Password: "password123"}
+			f.app.CreateAdminTestUser(t, gone)
+			job := f.insertJob(t, gone.ID, nil)
+			var owner user.User
+			require.NoError(t, f.app.DB.First(&owner, gone.ID).Error)
+			require.NoError(t, f.app.DB.Delete(&owner).Error)
+			return job
+		}, "the job's owner was deleted"},
+		{"timezone no longer known", func(t *testing.T, f scheduleFixture) schedules.Job {
+			return f.insertJob(t, f.adminID, func(j *schedules.Job) { j.Timezone = "Mars/Olympus" })
+		}, "its schedule can no longer be used: timezone must be an IANA name such as Europe/London"},
+	}
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := setupScheduleFixture(t, fmt.Sprintf("sched-selfpause-%d", i))
+			job := tc.setup(t, f)
 
-	f.runDue(t)
+			f.runDue(t)
+			f.runDue(t)
 
-	run := f.onlyRun(t, job.ID)
-	assert.Equal(t, schedules.RunFailed, run.Outcome)
-	assert.Equal(t, "the job's owner could not be loaded", run.Reason)
-	assert.Equal(t, []string{schedules.TargetNotReached, schedules.TargetNotReached}, targetStateList(run))
-	assert.Empty(t, f.calls.list())
+			assert.Empty(t, f.runs(t, job.ID))
+			assert.Empty(t, f.calls.list(), "no server is touched")
+			var stored schedules.Job
+			require.NoError(t, f.app.DB.First(&stored, job.ID).Error)
+			assert.NotNil(t, stored.PausedAt)
+			assert.Nil(t, stored.PausedByUserID)
+			assert.Nil(t, stored.NextRunAt)
+			assert.Equal(t, tc.reason, stored.PausedReason)
+		})
+	}
 }
 
 func TestScheduledJobPausedDuringARunStopsBeforeTheNextServer(t *testing.T) {
@@ -479,4 +552,188 @@ func TestScheduledJobDueWhileThePreviousRunIsGoingIsSkipped(t *testing.T) {
 	assert.Equal(t, schedules.RunSkipped, runs[1].Outcome)
 	assert.Equal(t, "the previous run was still going", runs[1].Reason)
 	assert.Empty(t, f.calls.list())
+}
+
+func commandStep(service string, runAfterFailure bool, arguments ...string) schedules.JobStep {
+	return schedules.JobStep{Type: schedules.StepCommand, Service: service, Arguments: arguments, TimeoutSeconds: 30, RunAfterFailure: runAfterFailure}
+}
+
+func TestScheduledJobRunsStepsInOrderAndCleanUpStepsAfterAFailure(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleFixture(t, "sched-steps")
+	f.first.set(func(a *scheduleAgent) { a.exitCodes["up"] = 1 })
+	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
+		j.Steps = jobSteps(
+			commandStep("web", false, "php", "artisan", "down"),
+			schedules.JobStep{Type: schedules.StepPull},
+			schedules.JobStep{Type: schedules.StepUp},
+			schedules.JobStep{Type: schedules.StepWaitHealthy, TimeoutSeconds: 5},
+			commandStep("web", true, "php", "artisan", "up"),
+		)
+	})
+
+	f.runDue(t)
+
+	run := f.onlyRun(t, job.ID)
+	assert.Equal(t, schedules.RunFailed, run.Outcome)
+	assert.Equal(t, "up: operation failed with exit code 1", run.Reason)
+	assert.Equal(t, []string{schedules.TargetFailed, schedules.TargetNotReached}, targetStateList(run))
+	assert.Equal(t, []string{
+		f.first.name + ":exec php artisan down", f.first.name + ":pull", f.first.name + ":up", f.first.name + ":exec php artisan up",
+	}, f.calls.list(), "the clean-up command runs after the failure and the second server is never touched")
+
+	steps := run.Targets[0].Steps
+	assert.Equal(t, []string{schedules.TargetSucceeded, schedules.TargetSucceeded, schedules.TargetFailed, schedules.TargetSkipped, schedules.TargetSucceeded}, stepStates(run.Targets[0]))
+	assert.Equal(t, "an earlier step failed", steps[3].Reason)
+	require.NotNil(t, steps[2].ExitCode)
+	assert.Equal(t, 1, *steps[2].ExitCode)
+	require.NotNil(t, steps[4].ExitCode)
+	assert.Equal(t, 0, *steps[4].ExitCode)
+	assert.Empty(t, run.Targets[1].Steps)
+
+	f.first.mu.Lock()
+	request := f.first.requests[0]
+	f.first.mu.Unlock()
+	assert.Equal(t, agentOperationBody{Command: "exec", Options: []string{"php", "artisan", "down"}, Services: []string{"web"}, TimeoutSeconds: 30}, request)
+	require.NotNil(t, steps[0].OperationLogID)
+	var command string
+	require.NoError(t, f.app.DB.Table("operation_logs").Where("id = ? AND user_id = ?", *steps[0].OperationLogID, f.adminID).Pluck("command", &command).Error)
+	assert.Equal(t, "exec", command, "the command's output is an operation in Activity")
+}
+
+func TestScheduledJobStepsCanBeLimitedToSomeServers(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleFixture(t, "sched-stepservers")
+	dump := commandStep("db", false, "sh", "-c", "pg_dump app > /backups/app.sql")
+	dump.ServerIDs = []uint{f.second.server.ID}
+	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
+		j.Steps = jobSteps(dump, schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
+	})
+
+	f.runDue(t)
+
+	run := f.onlyRun(t, job.ID)
+	assert.Equal(t, schedules.RunSucceeded, run.Outcome, run.Reason)
+	assert.Equal(t, []string{
+		f.first.name + ":pull", f.first.name + ":up",
+		f.second.name + ":exec sh -c pg_dump app > /backups/app.sql", f.second.name + ":pull", f.second.name + ":up",
+	}, f.calls.list())
+	assert.Len(t, run.Targets[0].Steps, 2)
+	assert.Len(t, run.Targets[1].Steps, 3)
+}
+
+func TestScheduledJobCommandThatTimesOutFailsAndCleanUpStillRuns(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleFixture(t, "sched-timeout")
+	f.first.set(func(a *scheduleAgent) {
+		a.delays["exec sleep 600"] = 1500 * time.Millisecond
+		a.exitCodes["exec sleep 600"] = 1
+	})
+	slow := commandStep("web", false, "sleep", "600")
+	slow.TimeoutSeconds = 1
+	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
+		j.Steps = jobSteps(slow, schedules.JobStep{Type: schedules.StepPull}, commandStep("web", true, "echo", "done"))
+	})
+
+	f.runDue(t)
+
+	run := f.onlyRun(t, job.ID)
+	assert.Equal(t, schedules.RunFailed, run.Outcome)
+	assert.Equal(t, "command did not finish within 1 seconds and was stopped; it may still be running in the container", run.Reason)
+	assert.Equal(t, []string{schedules.TargetFailed, schedules.TargetSkipped, schedules.TargetSucceeded}, stepStates(run.Targets[0]))
+	assert.Nil(t, run.Targets[0].Steps[0].ExitCode, "a stopped command has no exit code of its own")
+	assert.Equal(t, []string{f.first.name + ":exec sleep 600", f.first.name + ":exec echo done"}, f.calls.list())
+}
+
+func TestScheduledJobSkipsServersItCannotStartOnWithoutTouchingThem(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		breakServer func(t *testing.T, f scheduleFixture)
+		reason      string
+	}{
+		{"server deleted", func(t *testing.T, f scheduleFixture) {
+			require.NoError(t, f.app.DB.Delete(&server.Server{}, f.first.server.ID).Error)
+		}, "the server no longer exists"},
+		{"stack missing", func(t *testing.T, f scheduleFixture) {
+			f.first.set(func(a *scheduleAgent) { a.detailStatus = http.StatusNotFound })
+		}, "the stack does not exist on this server"},
+		{"service missing from the stack", func(t *testing.T, f scheduleFixture) {
+			f.first.set(func(a *scheduleAgent) { a.services = []string{"web"} })
+		}, "service db is not in the stack on this server"},
+	}
+	for i, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := setupScheduleFixture(t, fmt.Sprintf("sched-skip-%d", i))
+			job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
+				j.Steps = jobSteps(commandStep("db", false, "true"), schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
+			})
+			tc.breakServer(t, f)
+
+			f.runDue(t)
+
+			run := f.onlyRun(t, job.ID)
+			assert.Equal(t, schedules.RunPartial, run.Outcome)
+			assert.Equal(t, []string{schedules.TargetSkipped, schedules.TargetSucceeded}, targetStateList(run))
+			assert.Equal(t, tc.reason, run.Targets[0].Reason)
+			assert.Empty(t, run.Targets[0].Steps)
+			assert.Equal(t, []string{f.second.name + ":exec true", f.second.name + ":pull", f.second.name + ":up"}, f.calls.list())
+		})
+	}
+}
+
+func TestScheduledJobStopsWhenAServerCannotBeRead(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleFixture(t, "sched-unreadable")
+	f.first.set(func(a *scheduleAgent) { a.detailStatus = http.StatusBadGateway })
+	job := f.insertJob(t, f.adminID, nil)
+
+	f.runDue(t)
+
+	run := f.onlyRun(t, job.ID)
+	assert.Equal(t, schedules.RunFailed, run.Outcome)
+	assert.Equal(t, "the stack could not be read on this server", run.Reason)
+	assert.Equal(t, []string{schedules.TargetFailed, schedules.TargetNotReached}, targetStateList(run))
+	assert.Empty(t, f.calls.list())
+}
+
+func TestScheduledJobBackupStepFailsWhenBackupsAreNotEnabled(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleFixture(t, "sched-nobackup")
+	require.NoError(t, f.app.DB.Model(&server.Server{}).Where("id = ?", f.first.server.ID).Update("backups_enabled", false).Error)
+	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
+		j.Steps = jobSteps(schedules.JobStep{Type: schedules.StepBackup}, schedules.JobStep{Type: schedules.StepPull})
+	})
+
+	f.runDue(t)
+
+	run := f.onlyRun(t, job.ID)
+	assert.Equal(t, schedules.RunFailed, run.Outcome)
+	assert.Equal(t, "backup: backups are not enabled for this server", run.Reason)
+	assert.Equal(t, []string{schedules.TargetFailed, schedules.TargetSkipped}, stepStates(run.Targets[0]))
+	assert.Empty(t, f.calls.list(), "the update does not go ahead without its backup")
+}
+
+func TestScheduledJobSkipsAServerWhereABackupStepNeedsBackupsManage(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleFixture(t, "sched-backupperm")
+	adminClient := f.app.SessionHelper.SimulateLogin(t, f.app.AuthHelper, "sched-backupperm-admin", "password123")
+	owner := setupDoubleScopeFixture(t, f.app, adminClient, "sched-backupperm-owner", permnames.StacksManage, f.first.server.ID)
+	grantStackPermission(t, adminClient, owner.roleID, f.first.server.ID, permnames.SchedulesManage)
+	for _, perm := range []string{permnames.StacksRead, permnames.StacksManage, permnames.SchedulesManage} {
+		grantStackPermission(t, adminClient, owner.roleID, f.second.server.ID, perm)
+	}
+	backup := schedules.JobStep{Type: schedules.StepBackup, ServerIDs: []uint{f.first.server.ID}}
+	job := f.insertJob(t, owner.userID, func(j *schedules.Job) {
+		j.Steps = jobSteps(backup, schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
+	})
+
+	f.runDue(t)
+
+	run := f.onlyRun(t, job.ID)
+	assert.Equal(t, schedules.RunPartial, run.Outcome)
+	assert.Equal(t, []string{schedules.TargetSkipped, schedules.TargetSucceeded}, targetStateList(run))
+	assert.Equal(t, "the owner no longer has permission to update this stack", run.Targets[0].Reason)
+	assert.Equal(t, []string{f.second.name + ":pull", f.second.name + ":up"}, f.calls.list())
 }

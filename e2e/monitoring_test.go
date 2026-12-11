@@ -191,7 +191,7 @@ func TestMonitoringReportsNamesAndStatesOnly(t *testing.T) {
 	nextRun := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	job := schedules.Job{
 		OwnerUserID: f.adminID, Name: "patch core", StackName: "proxy", CronExpression: "0 3 * * 0",
-		Timezone: "UTC", SettleSeconds: 10, TimeoutSeconds: 180, NextRunAt: &nextRun,
+		Timezone: "UTC", NextRunAt: &nextRun,
 		Servers: []schedules.JobServer{{ServerID: healthy.ID, Position: 0}, {ServerID: broken.ID, Position: 1}},
 	}
 	require.NoError(t, f.app.DB.Create(&job).Error)

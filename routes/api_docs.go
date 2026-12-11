@@ -425,7 +425,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/servers/{serverid}/stacks/{stackname}/operations").
 		Tags("operations").
 		Summary("Start a stack operation").
-		Description("Starts a Docker Compose operation against the specified stack and returns its operation ID.").
+		Description("Starts a Docker Compose operation against the specified stack and returns its operation ID. The exec command is refused with 400: commands in containers run through the terminal or a scheduled job.").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		PathParam("stackname", "Stack name").Required().
 		Body(operations.OperationRequest{}, "Operation command and options").
@@ -1889,7 +1889,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/schedules").
 		Tags("schedules").
 		Summary("Create a scheduled job").
-		Description("Creates a job, owned by the caller, that pulls and recreates one stack on each listed server in order, stopping at the first failure. The caller needs schedules.manage, stacks.manage and stacks.read on the stack on every listed server. Each run checks the owner's permissions again. API keys cannot use this route.").
+		Description("Creates a job, owned by the caller, that runs its steps on one stack on each listed server in order and stops at the first server that fails. Steps are pull, up, backup, command (run in a service container with docker compose exec, arguments passed unchanged) and wait_healthy; each step can be limited to some of the job's servers, and a step with run_after_failure also runs after an earlier step on the same server failed. Without steps the job pulls, runs up and waits for the stack to be healthy. The caller needs schedules.manage and stacks.read on the stack on every listed server, plus stacks.manage where a pull, up or command step runs and backups.manage where a backup step runs. Each run checks these permissions again. API keys cannot use this route.").
 		Body(schedules.JobRequest{}, "Job settings; server_ids gives the rollout order").
 		Response(http.StatusCreated, response.Response[schedules.JobInfo]{}, "Job created").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid settings").
@@ -1929,7 +1929,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("PUT", "/api/v1/schedules/{id}").
 		Tags("schedules").
 		Summary("Change a scheduled job").
-		Description("Replaces the job's settings. Only the owner or an administrator can change a job, and the caller needs schedules.manage, stacks.manage and stacks.read on the stack on every listed server. The owner does not change. A paused job stays paused. API keys cannot use this route.").
+		Description("Replaces the job's settings and steps; at least one step is required. Only the owner or an administrator can change a job, and the caller needs the same permissions as for creating it. The owner does not change. A paused job stays paused. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		Body(schedules.JobRequest{}, "Job settings; server_ids gives the rollout order").
 		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job changed").
@@ -1973,7 +1973,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/schedules/{id}/resume").
 		Tags("schedules").
 		Summary("Resume a scheduled job").
-		Description("Schedules the next run from now; runs missed while paused are not caught up. Only an administrator, or a caller with schedules.manage, stacks.manage and stacks.read on the stack on every server of the job, can resume it; the job's can_operate field says whether the caller can. API keys cannot use this route.").
+		Description("Schedules the next run from now; runs missed while paused are not caught up. Only an administrator, or a caller with the permissions needed to create the job, can resume it; the job's can_operate field says whether the caller can. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job resumed").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
@@ -1987,7 +1987,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/schedules/{id}/runs").
 		Tags("schedules").
 		Summary("Run a scheduled job now").
-		Description("Starts a run straight away, also for a paused job, and returns it while it continues in the background. The run uses the caller's permissions, checked again before each server, and its operations are recorded under the caller. It ignores the window end and does not change the next scheduled run. Only an administrator, or a caller with schedules.manage, stacks.manage and stacks.read on the stack on every server of the job, can start one; the job's can_operate field says whether the caller can. API keys cannot use this route.").
+		Description("Starts a run straight away, also for a paused job, and returns it while it continues in the background. The run uses the caller's permissions, checked again before each server, and its operations are recorded under the caller. It ignores the window end and does not change the next scheduled run. Only an administrator, or a caller with the permissions needed to create the job, can start one; the job's can_operate field says whether the caller can. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		Response(http.StatusCreated, response.Response[schedules.JobRunSummary]{}, "Run started").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
@@ -2002,7 +2002,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("GET", "/api/v1/schedules/{id}/runs/{runid}").
 		Tags("schedules").
 		Summary("Get a scheduled job run").
-		Description("Returns one run of a visible job with the result for each server, including the operation log IDs of its pull and up steps. API keys cannot use this route.").
+		Description("Returns one run of a visible job with the result for each server and each step, including the exit code and operation log ID of steps that ran an operation. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		PathParam("runid", "Run ID").TypeInt().Required().
 		Response(http.StatusOK, response.Response[schedules.JobRunDetail]{}, "Run and per-server results").

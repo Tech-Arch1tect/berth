@@ -1,6 +1,7 @@
 package schedules
 
 import (
+	"slices"
 	"time"
 
 	"berth/internal/platform/db"
@@ -35,12 +36,12 @@ type Job struct {
 	CronExpression string      `gorm:"not null"`
 	Timezone       string      `gorm:"not null"`
 	WindowEnd      string      `gorm:"not null;default:''"`
-	SettleSeconds  int         `gorm:"not null"`
-	TimeoutSeconds int         `gorm:"not null"`
 	PausedAt       *time.Time  `gorm:""`
 	PausedByUserID *uint       `gorm:""`
+	PausedReason   string      `gorm:"not null;default:''"`
 	NextRunAt      *time.Time  `gorm:"index"`
 	Servers        []JobServer `gorm:"foreignKey:JobID"`
+	Steps          []JobStep   `gorm:"foreignKey:JobID"`
 }
 
 func (Job) TableName() string {
@@ -56,6 +57,35 @@ type JobServer struct {
 
 func (JobServer) TableName() string {
 	return "scheduled_job_servers"
+}
+
+const (
+	StepPull        = "pull"
+	StepUp          = "up"
+	StepBackup      = "backup"
+	StepCommand     = "command"
+	StepWaitHealthy = "wait_healthy"
+)
+
+type JobStep struct {
+	ID              uint     `gorm:"primarykey"`
+	JobID           uint     `gorm:"not null;index"`
+	Position        int      `gorm:"not null"`
+	Type            string   `gorm:"not null"`
+	Service         string   `gorm:"not null;default:''"`
+	Arguments       []string `gorm:"serializer:json;type:text"`
+	TimeoutSeconds  int      `gorm:"not null;default:0"`
+	SettleSeconds   int      `gorm:"not null;default:0"`
+	RunAfterFailure bool     `gorm:"not null;default:false"`
+	ServerIDs       []uint   `gorm:"serializer:json;type:text"`
+}
+
+func (JobStep) TableName() string {
+	return "scheduled_job_steps"
+}
+
+func (s JobStep) appliesTo(serverID uint) bool {
+	return len(s.ServerIDs) == 0 || slices.Contains(s.ServerIDs, serverID)
 }
 
 type Run struct {
@@ -75,16 +105,35 @@ func (Run) TableName() string {
 }
 
 type RunTarget struct {
-	ID                 uint   `gorm:"primarykey"`
-	RunID              uint   `gorm:"not null;index"`
-	ServerID           uint   `gorm:"not null"`
-	Position           int    `gorm:"not null"`
-	State              string `gorm:"not null"`
-	Reason             string `gorm:"type:text"`
-	PullOperationLogID *uint  `gorm:""`
-	UpOperationLogID   *uint  `gorm:""`
+	ID       uint      `gorm:"primarykey"`
+	RunID    uint      `gorm:"not null;index"`
+	ServerID uint      `gorm:"not null"`
+	Position int       `gorm:"not null"`
+	State    string    `gorm:"not null"`
+	Reason   string    `gorm:"type:text"`
+	Steps    []RunStep `gorm:"foreignKey:RunTargetID"`
 }
 
 func (RunTarget) TableName() string {
 	return "scheduled_job_run_targets"
+}
+
+type RunStep struct {
+	ID              uint       `gorm:"primarykey"`
+	RunTargetID     uint       `gorm:"not null;index"`
+	Position        int        `gorm:"not null"`
+	Type            string     `gorm:"not null"`
+	Service         string     `gorm:"not null;default:''"`
+	Arguments       []string   `gorm:"serializer:json;type:text"`
+	RunAfterFailure bool       `gorm:"not null;default:false"`
+	State           string     `gorm:"not null"`
+	Reason          string     `gorm:"type:text"`
+	ExitCode        *int       `gorm:""`
+	OperationLogID  *uint      `gorm:""`
+	StartedAt       *time.Time `gorm:""`
+	FinishedAt      *time.Time `gorm:""`
+}
+
+func (RunStep) TableName() string {
+	return "scheduled_job_run_steps"
 }

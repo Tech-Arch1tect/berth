@@ -128,6 +128,9 @@ func (h *Handler) StartOperation(c echo.Context) error {
 	if err := validation.BindAndValidate(c, &req); err != nil {
 		return err
 	}
+	if req.Command == "exec" {
+		return response.BadRequest(c, "exec operations are only started by scheduled jobs; use the terminal to run a command")
+	}
 
 	resp, err := h.service.StartOperation(c.Request().Context(), p, serverID, stackname, req)
 	if err != nil {
