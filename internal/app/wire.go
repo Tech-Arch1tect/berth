@@ -314,7 +314,7 @@ func Build(
 		func(context.Context) error { g.SchedulesRunner.Start(); return nil },
 		func(context.Context) error { g.SchedulesRunner.Stop(); return nil },
 	)
-	g.SchedulesSvc = schedules.NewService(db, g.AuthzEngine, g.SchedulesRunner)
+	g.SchedulesSvc = schedules.NewService(db, g.AuthzEngine, g.SchedulesRunner, g.OperationLogsSvc)
 	g.SchedulesAPIHandler = schedules.NewAPIHandler(g.SchedulesSvc, g.SecurityAuditSvc, logger)
 	g.MonitoringAPIHandler = monitoring.NewAPIHandler(
 		monitoring.NewService(db, cfg.Custom.MonitoringEndpointEnabled, g.ServerSvc, g.StackSvc, g.SchedulesSvc, g.ImageUpdatesSvc, g.VulnscanSvc),

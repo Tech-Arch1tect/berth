@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"berth/internal/domain/authz"
+	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/rbac/permnames"
 	"berth/internal/domain/server"
 	"berth/internal/domain/user"
@@ -26,14 +27,19 @@ type manualRunner interface {
 	RunNow(job Job, userID uint) (*Run, error)
 }
 
+type operationLogReader interface {
+	GetOperationLogDetails(logID uint, userID *uint, key *authz.KeyDescriptor) (*operationlogs.OperationLogDetailData, error)
+}
+
 type Service struct {
 	db         *gorm.DB
 	authorizer stackAuthorizer
 	runner     manualRunner
+	logs       operationLogReader
 }
 
-func NewService(db *gorm.DB, authorizer stackAuthorizer, runner manualRunner) *Service {
-	return &Service{db: db, authorizer: authorizer, runner: runner}
+func NewService(db *gorm.DB, authorizer stackAuthorizer, runner manualRunner, logs operationLogReader) *Service {
+	return &Service{db: db, authorizer: authorizer, runner: runner, logs: logs}
 }
 
 func NextRuns(cronExpression, timezone string, now time.Time) ([]time.Time, error) {
@@ -66,26 +72,79 @@ func (s *Service) List(ctx context.Context, p authz.Principal) ([]JobInfo, error
 	return s.describe(ctx, p, visible)
 }
 
-func (s *Service) Get(ctx context.Context, p authz.Principal, id uint) (*JobDetail, error) {
+func (s *Service) Get(ctx context.Context, p authz.Principal, id uint) (*JobInfo, error) {
 	job, err := s.visibleJob(ctx, p, id)
 	if err != nil {
 		return nil, err
 	}
-	infos, err := s.describe(ctx, p, []Job{job})
-	if err != nil {
-		return nil, err
+	return s.describeOne(ctx, p, job)
+}
+
+func (s *Service) ListRuns(ctx context.Context, p authz.Principal, jobID uint, req RunListRequest) ([]JobRunSummary, int64, error) {
+	if _, err := s.visibleJob(ctx, p, jobID); err != nil {
+		return nil, 0, err
+	}
+	var total int64
+	if err := s.db.WithContext(ctx).Model(&Run{}).Where("job_id = ?", jobID).Count(&total).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to count scheduled job runs: %w", err)
 	}
 	var runs []Run
-	if err := s.db.WithContext(ctx).Where("job_id = ?", id).Order("id DESC").Limit(recentRunCount).Find(&runs).Error; err != nil {
-		return nil, fmt.Errorf("failed to read scheduled job runs: %w", err)
+	if err := s.db.WithContext(ctx).Where("job_id = ?", jobID).Order("id DESC").
+		Limit(req.PerPage).Offset((req.Page - 1) * req.PerPage).Find(&runs).Error; err != nil {
+		return nil, 0, fmt.Errorf("failed to read scheduled job runs: %w", err)
 	}
 	usernames, err := s.usernames(ctx, triggeredBy(runs...))
 	if err != nil {
+		return nil, 0, err
+	}
+	summaries := make([]JobRunSummary, 0, len(runs))
+	for _, run := range runs {
+		summaries = append(summaries, summarise(run, usernames))
+	}
+	return summaries, total, nil
+}
+
+func (s *Service) GetStepOutput(ctx context.Context, p authz.Principal, jobID, runID, stepID uint) (*operationlogs.OperationLogDetailData, error) {
+	job, err := s.visibleJob(ctx, p, jobID)
+	if err != nil {
 		return nil, err
 	}
-	detail := &JobDetail{JobInfo: infos[0], RecentRuns: make([]JobRunSummary, 0, len(runs))}
-	for _, run := range runs {
-		detail.RecentRuns = append(detail.RecentRuns, summarise(run, usernames))
+	var steps []struct {
+		Type           string
+		OperationLogID *uint
+		ServerID       uint
+	}
+	err = s.db.WithContext(ctx).Table("scheduled_job_run_steps AS s").
+		Select("s.type, s.operation_log_id, t.server_id").
+		Joins("JOIN scheduled_job_run_targets AS t ON t.id = s.run_target_id").
+		Joins("JOIN scheduled_job_runs AS r ON r.id = t.run_id").
+		Where("s.id = ? AND r.id = ? AND r.job_id = ?", stepID, runID, jobID).
+		Limit(1).Scan(&steps).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to read scheduled job run step: %w", err)
+	}
+	if len(steps) == 0 {
+		return nil, ErrStepNotFound
+	}
+	step := steps[0]
+	if step.Type == StepCommand {
+		allowed, err := s.holds(p, step.ServerID, job.StackName, permnames.StacksRead)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, ErrStepOutputHidden
+		}
+	}
+	if step.OperationLogID == nil {
+		return nil, ErrStepHasNoOutput
+	}
+	detail, err := s.logs.GetOperationLogDetails(*step.OperationLogID, nil, nil)
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrStepOutputRemoved
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read scheduled job step output: %w", err)
 	}
 	return detail, nil
 }
@@ -129,6 +188,7 @@ func (s *Service) GetRun(ctx context.Context, p authz.Principal, jobID, runID ui
 		}
 		for _, step := range target.Steps {
 			info.Steps = append(info.Steps, JobRunStepInfo{
+				ID:              step.ID,
 				Type:            step.Type,
 				Service:         step.Service,
 				Arguments:       nonNil(step.Arguments),

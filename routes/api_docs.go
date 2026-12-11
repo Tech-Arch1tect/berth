@@ -1915,9 +1915,9 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("GET", "/api/v1/schedules/{id}").
 		Tags("schedules").
 		Summary("Get a scheduled job").
-		Description("Returns a visible job with its 20 most recent runs. A job the caller cannot see is reported as not found. API keys cannot use this route.").
+		Description("Returns a visible job. Its runs are listed by GET /api/v1/schedules/{id}/runs. A job the caller cannot see is reported as not found. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
-		Response(http.StatusOK, response.Response[schedules.JobDetail]{}, "Job and recent runs").
+		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
@@ -1995,6 +1995,38 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a server of the job, or called with an API key").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
 		Response(http.StatusConflict, response.ErrorResponseBody{}, "A run of the job is in progress").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/schedules/{id}/runs").
+		Tags("schedules").
+		Summary("List a scheduled job's runs").
+		Description("Returns the runs of a visible job one page at a time, newest first. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		QueryParam("page", "Page number").TypeInt().Default(1).Min(1).
+		QueryParam("per_page", "Number of runs per page").TypeInt().Default(20).Min(1).Max(100).
+		Response(http.StatusOK, response.Response[[]schedules.JobRunSummary]{}, "Paginated list of runs").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID or page").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/schedules/{id}/runs/{runid}/steps/{stepid}/output").
+		Tags("schedules").
+		Summary("Get the output of a scheduled job run step").
+		Description("Returns the operation log and messages of one step of a run, for anyone who can see the job, whoever the operation was recorded under. The output of a command step also needs stacks.read on the stack on that step's server. Steps that ran no operation, and output removed by operation log retention, answer 404. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		PathParam("runid", "Run ID").TypeInt().Required().
+		PathParam("stepid", "Step ID from the run's targets").TypeInt().Required().
+		Response(http.StatusOK, response.Response[operationlogs.OperationLogDetailData]{}, "Operation log details with messages").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job, run or step ID").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Command output without stacks.read on that server, or called with an API key").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job, run or step not found, the step has no output, or its output is no longer kept").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "session").
 		Build()

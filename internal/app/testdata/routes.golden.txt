@@ -81,8 +81,10 @@ GET	/api/v1/schedules/:id	internal/domain/schedules.(*APIHandler).Get-fm
 PUT	/api/v1/schedules/:id	internal/domain/schedules.(*APIHandler).Update-fm
 POST	/api/v1/schedules/:id/pause	internal/domain/schedules.(*APIHandler).Pause-fm
 POST	/api/v1/schedules/:id/resume	internal/domain/schedules.(*APIHandler).Resume-fm
+GET	/api/v1/schedules/:id/runs	internal/domain/schedules.(*APIHandler).ListRuns-fm
 POST	/api/v1/schedules/:id/runs	internal/domain/schedules.(*APIHandler).RunNow-fm
 GET	/api/v1/schedules/:id/runs/:runid	internal/domain/schedules.(*APIHandler).GetRun-fm
+GET	/api/v1/schedules/:id/runs/:runid/steps/:stepid/output	internal/domain/schedules.(*APIHandler).GetStepOutput-fm
 GET	/api/v1/schedules/next-runs	internal/domain/schedules.(*APIHandler).NextRuns-fm
 GET	/api/v1/servers	internal/domain/server.(*UserAPIHandler).ListServers-fm
 GET	/api/v1/servers/:serverid	internal/domain/server.(*UserAPIHandler).GetServer-fm

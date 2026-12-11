@@ -32,6 +32,11 @@ var (
 	ErrJobNotOperable     = errors.New("only someone who could create this job can run or resume it")
 	ErrJobRunInProgress   = errors.New("the job has a run in progress")
 	ErrRunNotFound        = errors.New("run not found")
+	ErrStepNotFound       = errors.New("step not found")
+	ErrStepHasNoOutput    = errors.New("this step has no output")
+	ErrStepOutputRemoved  = errors.New("the output of this step is no longer kept")
+	ErrStepOutputHidden   = errors.New("you need stacks.read on the stack on this server to see the output of a command")
+	ErrRunPageInvalid     = errors.New("page must be at least 1 and per_page between 1 and 100")
 	ErrJobNameRequired    = errors.New("name is required")
 	ErrJobNameTooLong     = errors.New("name must be at most 100 characters")
 	ErrJobServersRequired = errors.New("choose at least one server")
@@ -207,12 +212,8 @@ type JobInfo struct {
 	UpdatedAt      time.Time       `json:"updated_at"`
 }
 
-type JobDetail struct {
-	JobInfo
-	RecentRuns []JobRunSummary `json:"recent_runs"`
-}
-
 type JobRunStepInfo struct {
+	ID              uint       `json:"id"`
 	Type            string     `json:"type"`
 	Service         string     `json:"service"`
 	Arguments       []string   `json:"arguments"`
@@ -237,6 +238,24 @@ type JobRunTargetInfo struct {
 type JobRunDetail struct {
 	JobRunSummary
 	Targets []JobRunTargetInfo `json:"targets"`
+}
+
+type RunListRequest struct {
+	Page    int `query:"page"`
+	PerPage int `query:"per_page"`
+}
+
+func (r *RunListRequest) Validate() error {
+	if r.Page == 0 {
+		r.Page = 1
+	}
+	if r.PerPage == 0 {
+		r.PerPage = recentRunCount
+	}
+	if r.Page < 1 || r.PerPage < 1 || r.PerPage > 100 {
+		return ErrRunPageInvalid
+	}
+	return nil
 }
 
 type NextRunsData struct {

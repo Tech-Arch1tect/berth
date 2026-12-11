@@ -1,12 +1,14 @@
 package e2e
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
 	"testing"
 	"time"
 
 	e2etesting "berth/e2e/internal/harness"
+	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/rbac/permnames"
 	"berth/internal/domain/schedules"
 	"berth/internal/domain/security"
@@ -498,6 +500,10 @@ func TestScheduledJobRunDetailShowsEachServer(t *testing.T) {
 	require.NotNil(t, detail.Data.Targets[0].Steps[1].StartedAt)
 	assert.True(t, detail.Data.Targets[0].Steps[1].StartedAt.Equal(finished))
 	detail.Data.Targets[0].Steps[1].StartedAt, detail.Data.Targets[0].Steps[1].FinishedAt = nil, nil
+	for i := range detail.Data.Targets[0].Steps {
+		assert.NotZero(t, detail.Data.Targets[0].Steps[i].ID)
+		detail.Data.Targets[0].Steps[i].ID = 0
+	}
 	assert.Equal(t, []schedules.JobRunTargetInfo{
 		{ServerID: f.first.ID, ServerName: "sapi-run-first", Position: 0, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", Steps: []schedules.JobRunStepInfo{
 			{Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "down"}, State: schedules.TargetSucceeded},
@@ -510,16 +516,136 @@ func TestScheduledJobRunDetailShowsEachServer(t *testing.T) {
 
 	resp, err = f.owner.Get("/api/v1/schedules/" + Itoa(job.ID))
 	require.NoError(t, err)
-	var jobDetail response.Response[schedules.JobDetail]
+	var jobDetail response.Response[schedules.JobInfo]
 	require.NoError(t, resp.GetJSON(&jobDetail))
-	require.Len(t, jobDetail.Data.RecentRuns, 1)
-	assert.Equal(t, run.ID, jobDetail.Data.RecentRuns[0].ID)
 	require.NotNil(t, jobDetail.Data.LastRun)
 	assert.Equal(t, schedules.RunFailed, jobDetail.Data.LastRun.Outcome)
 
 	resp, err = f.owner.Get("/api/v1/schedules/" + Itoa(other.ID) + "/runs/" + Itoa(run.ID))
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode, "a run is only reachable through its own job")
+}
+
+func TestScheduledJobRunsArePaged(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleAPIFixture(t, "sapi-page")
+	job := f.createJob(t)
+	TagTest(t, "GET", "/api/v1/schedules/:id/runs", e2etesting.CategoryHappyPath, e2etesting.ValueMedium)
+
+	ids := make([]uint, 0, 25)
+	for range 25 {
+		run := schedules.Run{JobID: job.ID, ScheduledFor: time.Now(), StartedAt: time.Now(), Outcome: schedules.RunSucceeded}
+		require.NoError(t, f.app.DB.Create(&run).Error)
+		ids = append(ids, run.ID)
+	}
+	path := "/api/v1/schedules/" + Itoa(job.ID) + "/runs"
+	page := func(client *e2etesting.HTTPClient, query string) response.Response[[]schedules.JobRunSummary] {
+		t.Helper()
+		resp, err := client.Get(path + query)
+		require.NoError(t, err)
+		require.Equal(t, http.StatusOK, resp.StatusCode, resp.GetString())
+		var list response.Response[[]schedules.JobRunSummary]
+		require.NoError(t, resp.GetJSON(&list))
+		return list
+	}
+
+	first := page(f.watcher, "")
+	require.Len(t, first.Data, 20)
+	require.NotNil(t, first.Meta)
+	require.NotNil(t, first.Meta.TotalCount)
+	assert.Equal(t, 25, *first.Meta.TotalCount)
+	assert.Equal(t, ids[24], first.Data[0].ID, "newest first")
+	second := page(f.watcher, "?page=2&per_page=20")
+	require.Len(t, second.Data, 5, "a viewer who is not the owner reaches runs older than the first page")
+	assert.Equal(t, ids[0], second.Data[4].ID)
+
+	resp, err := f.watcher.Get(path + "?per_page=101")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	resp, err = f.partial.Get(path)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode, "runs of a job the caller cannot see are not found")
+}
+
+func TestScheduledJobStepOutputFollowsJobVisibility(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleAPIFixture(t, "sapi-output")
+	job := f.createJob(t)
+	other := f.createJob(t)
+	TagTest(t, "GET", "/api/v1/schedules/:id/runs/:runid/steps/:stepid/output", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
+
+	operation := func(serverID uint, command, output string) *uint {
+		log := operationlogs.OperationLog{UserID: f.ownerID, ServerID: serverID, StackName: "core", OperationID: command + "-" + Itoa(serverID), Command: command, StartTime: time.Now()}
+		require.NoError(t, f.app.DB.Create(&log).Error)
+		require.NoError(t, f.app.DB.Create(&operationlogs.OperationLogMessage{OperationLogID: log.ID, MessageType: "stdout", MessageData: output, Timestamp: time.Now()}).Error)
+		return &log.ID
+	}
+	withoutRead := f.app.DB.Exec(`DELETE FROM server_role_stack_permissions WHERE server_id = ?
+		AND permission_id = (SELECT id FROM permissions WHERE name = ?)
+		AND role_id IN (SELECT role_id FROM user_roles WHERE user_id = ?)`, f.first.ID, permnames.StacksRead, f.watchID)
+	require.NoError(t, withoutRead.Error)
+	require.Equal(t, int64(1), withoutRead.RowsAffected, "the watcher keeps schedules.manage but loses stacks.read on the first server")
+	removed := uint(987654)
+	run := schedules.Run{JobID: job.ID, ScheduledFor: time.Now(), StartedAt: time.Now(), Outcome: schedules.RunFailed, Targets: []schedules.RunTarget{
+		{ServerID: f.first.ID, Position: 0, State: schedules.TargetSucceeded, Steps: []schedules.RunStep{
+			{Position: 0, Type: schedules.StepPull, State: schedules.TargetSucceeded, OperationLogID: operation(f.first.ID, "pull", "pulled core images")},
+			{Position: 1, Type: schedules.StepCommand, Service: "app", Arguments: []string{"env"}, State: schedules.TargetSucceeded, OperationLogID: operation(f.first.ID, "exec", "DB_PASSWORD=first")},
+			{Position: 2, Type: schedules.StepWaitHealthy, State: schedules.TargetSucceeded},
+		}},
+		{ServerID: f.second.ID, Position: 1, State: schedules.TargetFailed, Steps: []schedules.RunStep{
+			{Position: 0, Type: schedules.StepCommand, Service: "app", Arguments: []string{"env"}, State: schedules.TargetSucceeded, OperationLogID: operation(f.second.ID, "exec", "DB_PASSWORD=second")},
+			{Position: 1, Type: schedules.StepUp, State: schedules.TargetFailed, OperationLogID: &removed},
+		}},
+	}}
+	require.NoError(t, f.app.DB.Create(&run).Error)
+	later := schedules.Run{JobID: job.ID, ScheduledFor: time.Now(), StartedAt: time.Now(), Outcome: schedules.RunSucceeded}
+	require.NoError(t, f.app.DB.Create(&later).Error)
+	pull, firstCommand, wait := run.Targets[0].Steps[0].ID, run.Targets[0].Steps[1].ID, run.Targets[0].Steps[2].ID
+	secondCommand, up := run.Targets[1].Steps[0].ID, run.Targets[1].Steps[1].ID
+
+	output := func(client *e2etesting.HTTPClient, jobID, runID, stepID uint) (int, string) {
+		t.Helper()
+		resp, err := client.Get("/api/v1/schedules/" + Itoa(jobID) + "/runs/" + Itoa(runID) + "/steps/" + Itoa(stepID) + "/output")
+		require.NoError(t, err)
+		return resp.StatusCode, resp.GetString()
+	}
+
+	status, body := output(f.watcher, job.ID, run.ID, pull)
+	require.Equal(t, http.StatusOK, status, body)
+	var detail response.Response[operationlogs.OperationLogDetailData]
+	require.NoError(t, json.Unmarshal([]byte(body), &detail))
+	require.Len(t, detail.Data.Messages, 1)
+	assert.Equal(t, "pulled core images", detail.Data.Messages[0].MessageData, "a viewer reads output recorded under the owner")
+
+	status, body = output(f.watcher, job.ID, run.ID, secondCommand)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Contains(t, body, "DB_PASSWORD=second", "command output is shown where the viewer holds stacks.read")
+
+	status, body = output(f.watcher, job.ID, run.ID, firstCommand)
+	assert.Equal(t, http.StatusForbidden, status)
+	assert.NotContains(t, body, "DB_PASSWORD")
+	status, body = output(f.owner, job.ID, run.ID, firstCommand)
+	require.Equal(t, http.StatusOK, status, body)
+	assert.Contains(t, body, "DB_PASSWORD=first")
+
+	status, body = output(f.watcher, job.ID, run.ID, up)
+	assert.Equal(t, http.StatusNotFound, status)
+	assert.Contains(t, body, "no longer kept")
+	status, _ = output(f.watcher, job.ID, run.ID, wait)
+	assert.Equal(t, http.StatusNotFound, status, "a step that ran no operation has no output")
+
+	for name, request := range map[string][3]uint{
+		"another job":           {other.ID, run.ID, pull},
+		"another run":           {job.ID, later.ID, pull},
+		"a step that is absent": {job.ID, run.ID, up + 1000},
+	} {
+		status, body = output(f.owner, request[0], request[1], request[2])
+		assert.Equal(t, http.StatusNotFound, status, name)
+		assert.NotContains(t, body, "pulled core images", name)
+	}
+	status, body = output(f.partial, job.ID, run.ID, pull)
+	assert.Equal(t, http.StatusNotFound, status, "a caller who cannot see the job cannot read its output")
+	assert.NotContains(t, body, "pulled core images")
 }
 
 func TestScheduledJobNextRunsPreview(t *testing.T) {

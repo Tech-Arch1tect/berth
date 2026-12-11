@@ -88,6 +88,51 @@ func (h *APIHandler) GetRun(c echo.Context) error {
 	return response.OK(c, run)
 }
 
+func (h *APIHandler) ListRuns(c echo.Context) error {
+	p, err := authz.RequirePrincipal(c)
+	if err != nil {
+		return err
+	}
+	id, err := echoparams.ParseUintParam(c, "id")
+	if err != nil {
+		return err
+	}
+	var req RunListRequest
+	if err := validation.BindAndValidate(c, &req); err != nil {
+		return err
+	}
+	runs, total, err := h.service.ListRuns(c.Request().Context(), p, id, req)
+	if err != nil {
+		return h.respondError(c, err)
+	}
+	totalCount := int(total)
+	return response.Paginated(c, runs, response.Meta{Page: &req.Page, PageSize: &req.PerPage, TotalCount: &totalCount})
+}
+
+func (h *APIHandler) GetStepOutput(c echo.Context) error {
+	p, err := authz.RequirePrincipal(c)
+	if err != nil {
+		return err
+	}
+	id, err := echoparams.ParseUintParam(c, "id")
+	if err != nil {
+		return err
+	}
+	runID, err := echoparams.ParseUintParam(c, "runid")
+	if err != nil {
+		return err
+	}
+	stepID, err := echoparams.ParseUintParam(c, "stepid")
+	if err != nil {
+		return err
+	}
+	output, err := h.service.GetStepOutput(c.Request().Context(), p, id, runID, stepID)
+	if err != nil {
+		return h.respondError(c, err)
+	}
+	return response.OK(c, *output)
+}
+
 func (h *APIHandler) Create(c echo.Context) error {
 	p, err := authz.RequirePrincipal(c)
 	if err != nil {
@@ -216,7 +261,9 @@ func (h *APIHandler) respondError(c echo.Context, err error) error {
 		return response.NotFound(c, "Scheduled job not found")
 	case errors.Is(err, ErrRunNotFound):
 		return response.NotFound(c, "Run not found")
-	case errors.Is(err, ErrJobNotPermitted), errors.Is(err, ErrJobNotEditable), errors.Is(err, ErrJobNotOperable):
+	case errors.Is(err, ErrStepNotFound), errors.Is(err, ErrStepHasNoOutput), errors.Is(err, ErrStepOutputRemoved):
+		return response.NotFound(c, err.Error())
+	case errors.Is(err, ErrJobNotPermitted), errors.Is(err, ErrJobNotEditable), errors.Is(err, ErrJobNotOperable), errors.Is(err, ErrStepOutputHidden):
 		return response.Forbidden(c, err.Error())
 	case errors.Is(err, ErrJobRunInProgress):
 		return response.Conflict(c, err.Error())
