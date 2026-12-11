@@ -21,13 +21,18 @@ type stackAuthorizer interface {
 	HasStackPermission(p authz.Principal, serverID uint, stackname, permission string) (bool, error)
 }
 
+type manualRunner interface {
+	RunNow(job Job, userID uint) (*Run, error)
+}
+
 type Service struct {
 	db         *gorm.DB
 	authorizer stackAuthorizer
+	runner     manualRunner
 }
 
-func NewService(db *gorm.DB, authorizer stackAuthorizer) *Service {
-	return &Service{db: db, authorizer: authorizer}
+func NewService(db *gorm.DB, authorizer stackAuthorizer, runner manualRunner) *Service {
+	return &Service{db: db, authorizer: authorizer, runner: runner}
 }
 
 func NextRuns(cronExpression, timezone string, now time.Time) ([]time.Time, error) {
@@ -73,9 +78,13 @@ func (s *Service) Get(ctx context.Context, p authz.Principal, id uint) (*JobDeta
 	if err := s.db.WithContext(ctx).Where("job_id = ?", id).Order("id DESC").Limit(recentRunCount).Find(&runs).Error; err != nil {
 		return nil, fmt.Errorf("failed to read scheduled job runs: %w", err)
 	}
+	usernames, err := s.usernames(ctx, triggeredBy(runs...))
+	if err != nil {
+		return nil, err
+	}
 	detail := &JobDetail{JobInfo: infos[0], RecentRuns: make([]JobRunSummary, 0, len(runs))}
 	for _, run := range runs {
-		detail.RecentRuns = append(detail.RecentRuns, summarise(run))
+		detail.RecentRuns = append(detail.RecentRuns, summarise(run, usernames))
 	}
 	return detail, nil
 }
@@ -102,7 +111,11 @@ func (s *Service) GetRun(ctx context.Context, p authz.Principal, jobID, runID ui
 	if err != nil {
 		return nil, err
 	}
-	detail := &JobRunDetail{JobRunSummary: summarise(run), Targets: make([]JobRunTargetInfo, 0, len(run.Targets))}
+	usernames, err := s.usernames(ctx, triggeredBy(run))
+	if err != nil {
+		return nil, err
+	}
+	detail := &JobRunDetail{JobRunSummary: summarise(run, usernames), Targets: make([]JobRunTargetInfo, 0, len(run.Targets))}
 	for _, target := range run.Targets {
 		detail.Targets = append(detail.Targets, JobRunTargetInfo{
 			ServerID:           target.ServerID,
@@ -170,8 +183,25 @@ func (s *Service) Pause(ctx context.Context, p authz.Principal, id uint) (*JobIn
 	return s.describeOne(ctx, p, job)
 }
 
+func (s *Service) RunNow(ctx context.Context, p authz.Principal, id uint) (Job, *JobRunSummary, error) {
+	job, err := s.operableJob(ctx, p, id)
+	if err != nil {
+		return Job{}, nil, err
+	}
+	run, err := s.runner.RunNow(job, p.UserID())
+	if err != nil {
+		return Job{}, nil, err
+	}
+	usernames, err := s.usernames(ctx, triggeredBy(*run))
+	if err != nil {
+		return Job{}, nil, err
+	}
+	summary := summarise(*run, usernames)
+	return job, &summary, nil
+}
+
 func (s *Service) Resume(ctx context.Context, p authz.Principal, id uint) (*JobInfo, error) {
-	job, err := s.visibleJob(ctx, p, id)
+	job, err := s.operableJob(ctx, p, id)
 	if err != nil {
 		return nil, err
 	}
@@ -286,6 +316,34 @@ func (s *Service) editableJob(ctx context.Context, p authz.Principal, id uint) (
 	return job, nil
 }
 
+func (s *Service) operableJob(ctx context.Context, p authz.Principal, id uint) (Job, error) {
+	job, err := s.visibleJob(ctx, p, id)
+	if err != nil {
+		return Job{}, err
+	}
+	allowed, err := s.mayOperate(p, job)
+	if err != nil {
+		return Job{}, err
+	}
+	if !allowed {
+		return Job{}, ErrJobNotOperable
+	}
+	return job, nil
+}
+
+func (s *Service) mayOperate(p authz.Principal, job Job) (bool, error) {
+	if p.IsAdmin() {
+		return true, nil
+	}
+	for _, target := range job.Servers {
+		allowed, err := s.holds(p, target.ServerID, job.StackName, updatePermissions...)
+		if err != nil || !allowed {
+			return false, err
+		}
+	}
+	return len(job.Servers) > 0, nil
+}
+
 func canEdit(p authz.Principal, job Job) bool {
 	return p.IsAdmin() || job.OwnerUserID == p.UserID()
 }
@@ -339,6 +397,18 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 	if err != nil {
 		return nil, err
 	}
+
+	lastRuns := make(map[uint]Run, len(jobs))
+	for _, job := range jobs {
+		var last Run
+		if err := s.db.WithContext(ctx).Where("job_id = ?", job.ID).Order("id DESC").Limit(1).Find(&last).Error; err != nil {
+			return nil, fmt.Errorf("failed to read the last scheduled job run: %w", err)
+		}
+		if last.ID != 0 {
+			lastRuns[job.ID] = last
+			userIDs = append(userIDs, triggeredBy(last)...)
+		}
+	}
 	usernames, err := s.usernames(ctx, userIDs)
 	if err != nil {
 		return nil, err
@@ -346,6 +416,10 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 
 	infos := make([]JobInfo, 0, len(jobs))
 	for _, job := range jobs {
+		canOperate, err := s.mayOperate(p, job)
+		if err != nil {
+			return nil, err
+		}
 		info := JobInfo{
 			ID:             job.ID,
 			Name:           job.Name,
@@ -360,6 +434,7 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 			PausedAt:       job.PausedAt,
 			NextRuns:       []time.Time{},
 			CanEdit:        canEdit(p, job),
+			CanOperate:     canOperate,
 			CreatedAt:      job.CreatedAt,
 			UpdatedAt:      job.UpdatedAt,
 		}
@@ -374,13 +449,8 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 				info.NextRuns = sched.runsFrom(*job.NextRunAt, upcomingRunCount)
 			}
 		}
-		var last Run
-		err := s.db.WithContext(ctx).Where("job_id = ?", job.ID).Order("id DESC").Limit(1).Find(&last).Error
-		if err != nil {
-			return nil, fmt.Errorf("failed to read the last scheduled job run: %w", err)
-		}
-		if last.ID != 0 {
-			summary := summarise(last)
+		if last, ok := lastRuns[job.ID]; ok {
+			summary := summarise(last, usernames)
 			info.LastRun = &summary
 		}
 		infos = append(infos, info)
@@ -419,8 +489,18 @@ func (s *Service) usernames(ctx context.Context, ids []uint) (map[uint]string, e
 	return names, nil
 }
 
-func summarise(run Run) JobRunSummary {
-	return JobRunSummary{
+func triggeredBy(runs ...Run) []uint {
+	var ids []uint
+	for _, run := range runs {
+		if run.TriggeredByUserID != nil {
+			ids = append(ids, *run.TriggeredByUserID)
+		}
+	}
+	return ids
+}
+
+func summarise(run Run, usernames map[uint]string) JobRunSummary {
+	summary := JobRunSummary{
 		ID:           run.ID,
 		ScheduledFor: run.ScheduledFor,
 		StartedAt:    run.StartedAt,
@@ -428,4 +508,8 @@ func summarise(run Run) JobRunSummary {
 		Outcome:      run.Outcome,
 		Reason:       run.Reason,
 	}
+	if run.TriggeredByUserID != nil {
+		summary.TriggeredBy = &UserRef{ID: *run.TriggeredByUserID, Username: usernames[*run.TriggeredByUserID]}
+	}
+	return summary
 }

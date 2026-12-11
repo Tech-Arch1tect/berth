@@ -59,14 +59,15 @@ func (JobServer) TableName() string {
 }
 
 type Run struct {
-	ID           uint        `gorm:"primarykey"`
-	JobID        uint        `gorm:"not null;index"`
-	ScheduledFor time.Time   `gorm:"not null"`
-	StartedAt    time.Time   `gorm:"not null"`
-	FinishedAt   *time.Time  `gorm:""`
-	Outcome      string      `gorm:"not null;index"`
-	Reason       string      `gorm:"type:text"`
-	Targets      []RunTarget `gorm:"foreignKey:RunID"`
+	ID                uint        `gorm:"primarykey"`
+	JobID             uint        `gorm:"not null;index"`
+	ScheduledFor      time.Time   `gorm:"not null"`
+	StartedAt         time.Time   `gorm:"not null"`
+	FinishedAt        *time.Time  `gorm:""`
+	Outcome           string      `gorm:"not null;index"`
+	Reason            string      `gorm:"type:text"`
+	TriggeredByUserID *uint       `gorm:""`
+	Targets           []RunTarget `gorm:"foreignKey:RunID"`
 }
 
 func (Run) TableName() string {

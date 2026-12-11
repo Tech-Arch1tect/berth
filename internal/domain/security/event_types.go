@@ -78,6 +78,7 @@ const (
 	EventScheduledJobDeleted       = "scheduled_job.deleted"
 	EventScheduledJobPaused        = "scheduled_job.paused"
 	EventScheduledJobResumed       = "scheduled_job.resumed"
+	EventScheduledJobRunStarted    = "scheduled_job.run_started"
 )
 
 const (

@@ -13,9 +13,11 @@ import (
 	e2etesting "berth/e2e/internal/harness"
 	"berth/internal/domain/rbac/permnames"
 	"berth/internal/domain/schedules"
+	"berth/internal/domain/security"
 	"berth/internal/domain/server"
 	"berth/internal/domain/stack"
 	"berth/internal/domain/user"
+	"berth/internal/pkg/response"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -119,8 +121,14 @@ type scheduleFixture struct {
 
 func setupScheduleFixture(t *testing.T, prefix string) scheduleFixture {
 	t.Helper()
+	f := setupScheduleFixtureWithRunner(t, prefix)
+	f.app.Graph.SchedulesRunner.Stop()
+	return f
+}
+
+func setupScheduleFixtureWithRunner(t *testing.T, prefix string) scheduleFixture {
+	t.Helper()
 	app := SetupTestApp(t)
-	app.Graph.SchedulesRunner.Stop()
 	admin := &e2etesting.TestUser{Username: prefix + "-admin", Email: prefix + "-admin@example.com", Password: "password123"}
 	app.CreateAdminTestUser(t, admin)
 	calls := &scheduleCalls{}
@@ -177,6 +185,16 @@ func (f scheduleFixture) onlyRun(t *testing.T, jobID uint) schedules.Run {
 	require.Len(t, runs, 1)
 	require.NotNil(t, runs[0].FinishedAt, "a finished run records when it finished")
 	return runs[0]
+}
+
+func (f scheduleFixture) waitForFinishedRun(t *testing.T, jobID uint) schedules.Run {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		var unfinished int64
+		err := f.app.DB.Model(&schedules.Run{}).Where("job_id = ? AND finished_at IS NULL", jobID).Count(&unfinished).Error
+		return err == nil && unfinished == 0
+	}, 10*time.Second, 50*time.Millisecond)
+	return f.onlyRun(t, jobID)
 }
 
 func targetStateList(run schedules.Run) []string {
@@ -300,6 +318,66 @@ func TestScheduledJobSkipsServersTheOwnerCanNoLongerUpdate(t *testing.T) {
 	assert.Equal(t, []string{schedules.TargetSkipped, schedules.TargetSucceeded}, targetStateList(run))
 	assert.Equal(t, "the owner no longer has permission to update this stack", run.Targets[0].Reason)
 	assert.Equal(t, []string{f.second.name + ":pull", f.second.name + ":up"}, f.calls.list(), "without schedules.manage the first server is not touched")
+}
+
+func TestScheduledJobRunNowUsesTheCallersPermissionsAndKeepsTheJobPaused(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleFixtureWithRunner(t, "sched-now")
+	TagTest(t, "POST", "/api/v1/schedules/:id/runs", e2etesting.CategoryHappyPath, e2etesting.ValueHigh)
+	adminClient := f.app.SessionHelper.SimulateLogin(t, f.app.AuthHelper, "sched-now-admin", "password123")
+	owner := setupDoubleScopeFixture(t, f.app, adminClient, "sched-now-owner", permnames.StacksManage, f.first.server.ID)
+	for _, perm := range []string{permnames.StacksRead, permnames.StacksManage, permnames.SchedulesManage} {
+		grantStackPermission(t, adminClient, owner.roleID, f.second.server.ID, perm)
+	}
+	operator := setupDoubleScopeFixture(t, f.app, adminClient, "sched-now-operator", permnames.StacksRead, f.first.server.ID)
+	for _, perm := range []string{permnames.StacksManage, permnames.SchedulesManage} {
+		grantStackPermission(t, adminClient, operator.roleID, f.first.server.ID, perm)
+	}
+	for _, perm := range []string{permnames.StacksRead, permnames.StacksManage, permnames.SchedulesManage} {
+		grantStackPermission(t, adminClient, operator.roleID, f.second.server.ID, perm)
+	}
+	pausedAt := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	job := f.insertJob(t, owner.userID, func(j *schedules.Job) {
+		j.NextRunAt = nil
+		j.PausedAt = &pausedAt
+		j.PausedByUserID = &owner.userID
+	})
+
+	resp, err := f.app.HTTPClient.WithBearerToken(operator.userJWT).Post("/api/v1/schedules/"+Itoa(job.ID)+"/runs", nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, resp.StatusCode, resp.GetString())
+	var started response.Response[schedules.JobRunSummary]
+	require.NoError(t, resp.GetJSON(&started))
+	require.NotNil(t, started.Data.TriggeredBy)
+	assert.Equal(t, schedules.UserRef{ID: operator.userID, Username: "sched-now-operator"}, *started.Data.TriggeredBy)
+
+	run := f.waitForFinishedRun(t, job.ID)
+	assert.Equal(t, schedules.RunSucceeded, run.Outcome, run.Reason)
+	assert.Equal(t, []string{schedules.TargetSucceeded, schedules.TargetSucceeded}, targetStateList(run), "the owner cannot update the first server, the caller can")
+	assert.Equal(t, []string{
+		f.first.name + ":pull", f.first.name + ":up",
+		f.second.name + ":pull", f.second.name + ":up",
+	}, f.calls.list())
+	for _, target := range run.Targets {
+		require.NotNil(t, target.PullOperationLogID)
+		require.NotNil(t, target.UpOperationLogID)
+		var recorded int64
+		require.NoError(t, f.app.DB.Table("operation_logs").
+			Where("id IN ? AND user_id = ?", []uint{*target.PullOperationLogID, *target.UpOperationLogID}, operator.userID).
+			Count(&recorded).Error)
+		assert.Equal(t, int64(2), recorded, "each step is recorded as the user who started the run")
+	}
+
+	var stored schedules.Job
+	require.NoError(t, f.app.DB.First(&stored, job.ID).Error)
+	assert.NotNil(t, stored.PausedAt, "running a paused job does not resume it")
+	assert.Nil(t, stored.NextRunAt)
+
+	var audited int64
+	require.NoError(t, f.app.DB.Model(&security.SecurityAuditLog{}).
+		Where("event_type = ? AND target_id = ? AND actor_user_id = ?", security.EventScheduledJobRunStarted, job.ID, operator.userID).
+		Count(&audited).Error)
+	assert.Equal(t, int64(1), audited)
 }
 
 func TestScheduledJobOfADeletedOwnerFailsWithoutTouchingServers(t *testing.T) {

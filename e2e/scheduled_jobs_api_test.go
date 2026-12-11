@@ -268,6 +268,50 @@ func TestScheduledJobOthersCanPauseButOnlyOwnerOrAdminCanChange(t *testing.T) {
 	assert.Equal(t, f.ownerID, resumed.Data.Owner.ID, "an administrator's change does not take over the job")
 }
 
+func TestScheduledJobRunNowAndResumeNeedEveryPermissionOnEveryServer(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleAPIFixture(t, "sapi-operate")
+	job := f.createJob(t)
+	TagTest(t, "POST", "/api/v1/schedules/:id/runs", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
+	TagTest(t, "POST", "/api/v1/schedules/:id/resume", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
+	path := "/api/v1/schedules/" + Itoa(job.ID)
+
+	for name, client := range map[string]*e2etesting.HTTPClient{"owner": f.owner, "admin": f.admin} {
+		jobs := listJobs(t, client)
+		require.Len(t, jobs, 1, name)
+		assert.True(t, jobs[0].CanOperate, name)
+	}
+	watched := listJobs(t, f.watcher)
+	require.Len(t, watched, 1)
+	assert.False(t, watched[0].CanOperate, "schedules.manage alone does not allow running the job")
+
+	resp, err := f.watcher.Post(path+"/runs", nil)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode, resp.GetString())
+	resp, err = f.partial.Post(path+"/runs", nil)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode, resp.GetString())
+	var runs int64
+	require.NoError(t, f.app.DB.Model(&schedules.Run{}).Where("job_id = ?", job.ID).Count(&runs).Error)
+	assert.Zero(t, runs, "a refused request starts no run")
+
+	resp, err = f.watcher.Post(path+"/pause", nil)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode, resp.GetString())
+	resp, err = f.watcher.Post(path+"/resume", nil)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode, resp.GetString())
+	var stored schedules.Job
+	require.NoError(t, f.app.DB.First(&stored, job.ID).Error)
+	assert.NotNil(t, stored.PausedAt, "a refused resume leaves the job paused")
+
+	running := schedules.Run{JobID: job.ID, ScheduledFor: time.Now(), StartedAt: time.Now(), Outcome: schedules.RunRunning}
+	require.NoError(t, f.app.DB.Create(&running).Error)
+	resp, err = f.owner.Post(path+"/runs", nil)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusConflict, resp.StatusCode, resp.GetString())
+}
+
 func TestScheduledJobDeleteIsRefusedWhileARunIsGoing(t *testing.T) {
 	t.Parallel()
 	f := setupScheduleAPIFixture(t, "sapi-delete")

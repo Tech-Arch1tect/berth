@@ -1973,13 +1973,28 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/schedules/{id}/resume").
 		Tags("schedules").
 		Summary("Resume a scheduled job").
-		Description("Schedules the next run from now; runs missed while paused are not caught up. Anyone who can see the job can resume it. API keys cannot use this route.").
+		Description("Schedules the next run from now; runs missed while paused are not caught up. Only an administrator, or a caller with schedules.manage, stacks.manage and stacks.read on the stack on every server of the job, can resume it; the job's can_operate field says whether the caller can. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job resumed").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
-		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a server of the job, or called with an API key").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("POST", "/api/v1/schedules/{id}/runs").
+		Tags("schedules").
+		Summary("Run a scheduled job now").
+		Description("Starts a run straight away, also for a paused job, and returns it while it continues in the background. The run uses the caller's permissions, checked again before each server, and its operations are recorded under the caller. It ignores the window end and does not change the next scheduled run. Only an administrator, or a caller with schedules.manage, stacks.manage and stacks.read on the stack on every server of the job, can start one; the job's can_operate field says whether the caller can. API keys cannot use this route.").
+		PathParam("id", "Job ID").TypeInt().Required().
+		Response(http.StatusCreated, response.Response[schedules.JobRunSummary]{}, "Run started").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a server of the job, or called with an API key").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
+		Response(http.StatusConflict, response.ErrorResponseBody{}, "A run of the job is in progress").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "session").
 		Build()

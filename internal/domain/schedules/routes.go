@@ -12,5 +12,6 @@ func (h *APIHandler) RegisterProtectedAPIRoutes(reg *authz.Registrar) {
 	reg.DELETE("/schedules/:id", h.Delete, rule)
 	reg.POST("/schedules/:id/pause", h.Pause, rule)
 	reg.POST("/schedules/:id/resume", h.Resume, rule)
+	reg.POST("/schedules/:id/runs", h.RunNow, rule)
 	reg.GET("/schedules/:id/runs/:runid", h.GetRun, rule)
 }

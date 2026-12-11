@@ -20,6 +20,7 @@ var (
 	ErrJobNotFound        = errors.New("scheduled job not found")
 	ErrJobNotPermitted    = errors.New("every chosen server needs schedules.manage, stacks.manage and stacks.read on the stack")
 	ErrJobNotEditable     = errors.New("only the job's owner or an administrator can change or delete it")
+	ErrJobNotOperable     = errors.New("only someone who could create this job can run or resume it")
 	ErrJobRunInProgress   = errors.New("the job has a run in progress")
 	ErrRunNotFound        = errors.New("run not found")
 	ErrJobNameRequired    = errors.New("name is required")
@@ -88,6 +89,7 @@ type JobRunSummary struct {
 	FinishedAt   *time.Time `json:"finished_at"`
 	Outcome      string     `json:"outcome"`
 	Reason       string     `json:"reason"`
+	TriggeredBy  *UserRef   `json:"triggered_by"`
 }
 
 type JobInfo struct {
@@ -106,6 +108,7 @@ type JobInfo struct {
 	NextRuns       []time.Time     `json:"next_runs"`
 	LastRun        *JobRunSummary  `json:"last_run"`
 	CanEdit        bool            `json:"can_edit"`
+	CanOperate     bool            `json:"can_operate"`
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
 }

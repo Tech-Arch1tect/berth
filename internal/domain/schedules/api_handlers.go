@@ -156,6 +156,23 @@ func (h *APIHandler) Resume(c echo.Context) error {
 	return h.setPaused(c, false)
 }
 
+func (h *APIHandler) RunNow(c echo.Context) error {
+	p, err := authz.RequirePrincipal(c)
+	if err != nil {
+		return err
+	}
+	id, err := echoparams.ParseUintParam(c, "id")
+	if err != nil {
+		return err
+	}
+	job, run, err := h.service.RunNow(c.Request().Context(), p, id)
+	if err != nil {
+		return h.respondError(c, err)
+	}
+	h.audit(c, p, security.EventScheduledJobRunStarted, job.ID, job.Name, map[string]any{"run_id": run.ID, "owner_user_id": job.OwnerUserID})
+	return response.Created(c, *run)
+}
+
 func (h *APIHandler) setPaused(c echo.Context, paused bool) error {
 	p, err := authz.RequirePrincipal(c)
 	if err != nil {
@@ -199,7 +216,7 @@ func (h *APIHandler) respondError(c echo.Context, err error) error {
 		return response.NotFound(c, "Scheduled job not found")
 	case errors.Is(err, ErrRunNotFound):
 		return response.NotFound(c, "Run not found")
-	case errors.Is(err, ErrJobNotPermitted), errors.Is(err, ErrJobNotEditable):
+	case errors.Is(err, ErrJobNotPermitted), errors.Is(err, ErrJobNotEditable), errors.Is(err, ErrJobNotOperable):
 		return response.Forbidden(c, err.Error())
 	case errors.Is(err, ErrJobRunInProgress):
 		return response.Conflict(c, err.Error())

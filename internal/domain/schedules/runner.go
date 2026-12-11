@@ -125,7 +125,8 @@ func (r *Runner) RunDue(ctx context.Context, now time.Time) {
 		if run == nil || run.Outcome != RunRunning {
 			continue
 		}
-		wg.Go(func() { r.execute(ctx, job, sched, run) })
+		windowEnd, _ := sched.windowEndFor(run.ScheduledFor)
+		wg.Go(func() { r.execute(ctx, job, windowEnd, run) })
 	}
 	wg.Wait()
 }
@@ -163,12 +164,48 @@ func (r *Runner) claim(ctx context.Context, job Job, sched schedule, now time.Ti
 	return run, err
 }
 
-func startingOutcome(tx *gorm.DB, job Job, sched schedule, scheduledFor, now time.Time) (string, string, error) {
+func (r *Runner) RunNow(job Job, userID uint) (*Run, error) {
+	now := time.Now()
+	run := &Run{JobID: job.ID, ScheduledFor: now, StartedAt: now, Outcome: RunRunning, TriggeredByUserID: &userID}
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		locked := tx.Exec("UPDATE scheduled_jobs SET id = id WHERE id = ?", job.ID)
+		if locked.Error != nil {
+			return locked.Error
+		}
+		if locked.RowsAffected == 0 {
+			return ErrJobNotFound
+		}
+		running, err := hasRunningRun(tx, job.ID)
+		if err != nil {
+			return err
+		}
+		if running {
+			return ErrJobRunInProgress
+		}
+		for _, server := range job.Servers {
+			run.Targets = append(run.Targets, RunTarget{ServerID: server.ServerID, Position: server.Position, State: TargetPending})
+		}
+		return tx.Create(run).Error
+	})
+	if err != nil {
+		return nil, err
+	}
+	go r.execute(r.ctx, job, time.Time{}, run)
+	return run, nil
+}
+
+func hasRunningRun(tx *gorm.DB, jobID uint) (bool, error) {
 	var running int64
-	if err := tx.Model(&Run{}).Where("job_id = ? AND outcome = ?", job.ID, RunRunning).Count(&running).Error; err != nil {
+	err := tx.Model(&Run{}).Where("job_id = ? AND outcome = ?", jobID, RunRunning).Count(&running).Error
+	return running > 0, err
+}
+
+func startingOutcome(tx *gorm.DB, job Job, sched schedule, scheduledFor, now time.Time) (string, string, error) {
+	running, err := hasRunningRun(tx, job.ID)
+	if err != nil {
 		return "", "", err
 	}
-	if running > 0 {
+	if running {
 		return RunSkipped, "the previous run was still going", nil
 	}
 	if now.Sub(scheduledFor) > lateRunTolerance {
@@ -180,8 +217,8 @@ func startingOutcome(tx *gorm.DB, job Job, sched schedule, scheduledFor, now tim
 	return RunRunning, "", nil
 }
 
-func (r *Runner) execute(ctx context.Context, job Job, sched schedule, run *Run) {
-	outcome, reason := r.updateServers(ctx, job, sched, run)
+func (r *Runner) execute(ctx context.Context, job Job, windowEnd time.Time, run *Run) {
+	outcome, reason := r.updateServers(ctx, job, windowEnd, run)
 	if ctx.Err() != nil {
 		return
 	}
@@ -201,13 +238,16 @@ func (r *Runner) execute(ctx context.Context, job Job, sched schedule, run *Run)
 	}
 }
 
-func (r *Runner) updateServers(ctx context.Context, job Job, sched schedule, run *Run) (string, string) {
-	owner, err := r.authorizer.PrincipalForUser(job.OwnerUserID)
-	if err != nil {
-		r.logger.Warn("scheduled job owner could not be loaded", zap.Uint("job_id", job.ID), zap.Error(err))
-		return RunFailed, "the job's owner could not be loaded"
+func (r *Runner) updateServers(ctx context.Context, job Job, windowEnd time.Time, run *Run) (string, string) {
+	actorID, loadFailure, skipReason := job.OwnerUserID, "the job's owner could not be loaded", "the owner no longer has permission to update this stack"
+	if run.TriggeredByUserID != nil {
+		actorID, loadFailure, skipReason = *run.TriggeredByUserID, "the user who started the run could not be loaded", "the user who started the run has no permission to update this stack"
 	}
-	windowEnd, hasWindow := sched.windowEndFor(run.ScheduledFor)
+	actor, err := r.authorizer.PrincipalForUser(actorID)
+	if err != nil {
+		r.logger.Warn("scheduled job user could not be loaded", zap.Uint("job_id", job.ID), zap.Uint("user_id", actorID), zap.Error(err))
+		return RunFailed, loadFailure
+	}
 
 	skipped := false
 	for i := range run.Targets {
@@ -217,27 +257,27 @@ func (r *Runner) updateServers(ctx context.Context, job Job, sched schedule, run
 			r.logger.Error("failed to read scheduled job", zap.Uint("job_id", job.ID), zap.Error(err))
 			return RunFailed, "the job could not be read"
 		}
-		if current.PausedAt != nil {
+		if current.PausedAt != nil && current.PausedAt.After(run.StartedAt) {
 			return RunStopped, "the job was paused"
 		}
-		if hasWindow && !time.Now().Before(windowEnd) {
+		if !windowEnd.IsZero() && !time.Now().Before(windowEnd) {
 			return RunUnfinished, "the window ended before every server was updated"
 		}
 
-		allowed, err := r.ownerMayUpdate(owner, target.ServerID, job.StackName)
+		allowed, err := r.mayUpdate(actor, target.ServerID, job.StackName)
 		if err != nil {
 			r.logger.Error("failed to check scheduled job permissions", zap.Uint("job_id", job.ID), zap.Error(err))
 			r.recordTarget(target, TargetFailed, "permissions could not be checked")
 			return RunFailed, "permissions could not be checked"
 		}
 		if !allowed {
-			r.recordTarget(target, TargetSkipped, "the owner no longer has permission to update this stack")
+			r.recordTarget(target, TargetSkipped, skipReason)
 			skipped = true
 			continue
 		}
 
 		r.recordTarget(target, TargetRunning, "")
-		if reason := r.updateServer(ctx, owner, job, target); reason != "" {
+		if reason := r.updateServer(ctx, actor, job, target); reason != "" {
 			if ctx.Err() != nil {
 				return RunInterrupted, ""
 			}
@@ -252,9 +292,9 @@ func (r *Runner) updateServers(ctx context.Context, job Job, sched schedule, run
 	return RunSucceeded, ""
 }
 
-func (r *Runner) ownerMayUpdate(owner authz.Principal, serverID uint, stackName string) (bool, error) {
+func (r *Runner) mayUpdate(actor authz.Principal, serverID uint, stackName string) (bool, error) {
 	for _, permission := range updatePermissions {
-		allowed, err := r.authorizer.HasStackPermission(owner, serverID, stackName, permission)
+		allowed, err := r.authorizer.HasStackPermission(actor, serverID, stackName, permission)
 		if err != nil || !allowed {
 			return false, err
 		}
