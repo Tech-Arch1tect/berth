@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams, useSearch } from '@tanstack/react-router';
+import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
@@ -9,10 +9,14 @@ import { EmptyState } from '../../../shared/components/EmptyState';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { RecordList, type RecordListColumn } from '../../../shared/components/RecordList';
 import { formatDate, formatRelativeTime } from '../../../shared/utils/formatters';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 import {
   getGetApiV1SchedulesIdQueryKey,
+  getGetApiV1SchedulesIdRunsQueryKey,
   useGetApiV1SchedulesId,
+  useGetApiV1SchedulesIdRuns,
   useGetApiV1SchedulesIdRunsRunid,
+  useGetApiV1SchedulesIdRunsRunidStepsStepidOutput,
 } from '../../../api/generated/schedules/schedules';
 import type {
   JobInfo,
@@ -23,8 +27,10 @@ import type {
 import { RunOutcomeBadge } from '../components/RunOutcomeBadge';
 import { RunNowAction } from '../components/RunNowAction';
 import { STEP_LABELS, commandLine, type StepType } from '../scheduleForm';
+import { OperationOutput } from '../../operation-logs/components/OperationOutput';
 
 const actionButton = 'inline-flex min-h-[44px] items-center px-4 text-sm';
+const runPageSize = 20;
 
 function startedBy(run: JobRunSummary) {
   return run.triggered_by ? `Manual, by ${run.triggered_by.username || 'unknown'}` : 'Scheduled';
@@ -40,11 +46,38 @@ function pausedText(job: JobInfo, pausedAt: string) {
   return `Paused by ${job.paused_by?.username ?? 'unknown'} ${formatRelativeTime(pausedAt)}.`;
 }
 
-function RunStepList({ steps }: { steps: JobRunStepInfo[] }) {
+function StepOutput({ jobId, runId, stepId }: { jobId: number; runId: number; stepId: number }) {
+  const { data, isLoading, error } = useGetApiV1SchedulesIdRunsRunidStepsStepidOutput(
+    jobId,
+    runId,
+    stepId,
+    { query: { retry: false } }
+  );
+  if (isLoading) return <LoadingSpinner text="Loading output..." />;
+  if (error || !data) {
+    return (
+      <p className={cn('text-xs', theme.intent.danger.textStrong)}>
+        {messageFromApiError(error, 'The output could not be loaded')}
+      </p>
+    );
+  }
+  return <OperationOutput messages={data.data.messages} />;
+}
+
+function RunStepList({
+  jobId,
+  runId,
+  steps,
+}: {
+  jobId: number;
+  runId: number;
+  steps: JobRunStepInfo[];
+}) {
+  const [openStep, setOpenStep] = useState<number | null>(null);
   return (
     <ol className="mt-2 space-y-1">
       {steps.map((step, index) => (
-        <li key={index} className="text-sm">
+        <li key={step.id} className="text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={cn('min-w-0 break-all', theme.text.standard)}>
               {index + 1}.{' '}
@@ -65,12 +98,22 @@ function RunStepList({ steps }: { steps: JobRunStepInfo[] }) {
               {step.operation_log_id !== null && (
                 <>
                   {step.reason || step.exit_code !== null ? ' · ' : ''}
-                  <Link to="/operation-logs" className={theme.link.primary}>
-                    Output in Activity
-                  </Link>
+                  <button
+                    type="button"
+                    className={theme.link.primary}
+                    aria-expanded={openStep === step.id}
+                    onClick={() => setOpenStep(openStep === step.id ? null : step.id)}
+                  >
+                    {openStep === step.id ? 'Hide output' : 'Show output'}
+                  </button>
                 </>
               )}
             </p>
+          )}
+          {openStep === step.id && (
+            <div className="mt-2">
+              <StepOutput jobId={jobId} runId={runId} stepId={step.id} />
+            </div>
           )}
         </li>
       ))}
@@ -89,6 +132,7 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
   useEffect(() => {
     if (outcome && outcome !== 'running') {
       void queryClient.invalidateQueries({ queryKey: getGetApiV1SchedulesIdQueryKey(jobId) });
+      void queryClient.invalidateQueries({ queryKey: getGetApiV1SchedulesIdRunsQueryKey(jobId) });
     }
   }, [outcome, jobId, queryClient]);
   if (isLoading) return <LoadingSpinner text="Loading run..." />;
@@ -122,13 +166,15 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
                 <RunOutcomeBadge outcome={target.state} />
               </div>
               {target.reason && <p className="mt-1 text-sm">{target.reason}</p>}
-              {target.steps.length > 0 && <RunStepList steps={target.steps} />}
+              {target.steps.length > 0 && (
+                <RunStepList jobId={jobId} runId={run.id} steps={target.steps} />
+              )}
             </li>
           ))}
         </ol>
       )}
       <p className={cn('text-xs', theme.text.subtle)}>
-        The output of each step that runs an operation is in Activity, recorded under{' '}
+        Its operations are recorded in Activity under{' '}
         {run.triggered_by
           ? run.triggered_by.username || 'the user who started it'
           : "the job's owner"}
@@ -151,10 +197,18 @@ export default function ScheduleRuns() {
       replace: true,
     });
   const [actionError, setActionError] = useState<string | null>(null);
+  const [runPage, setRunPage] = useState(1);
+  const validJob = Number.isFinite(jobId) && jobId > 0;
   const { data, isLoading } = useGetApiV1SchedulesId(jobId, {
-    query: { enabled: Number.isFinite(jobId) && jobId > 0, refetchInterval: 15_000 },
+    query: { enabled: validJob, refetchInterval: 15_000 },
   });
+  const runsQuery = useGetApiV1SchedulesIdRuns(
+    jobId,
+    { page: runPage, per_page: runPageSize },
+    { query: { enabled: validJob, refetchInterval: 15_000 } }
+  );
   const job = data?.data;
+  const runs = runsQuery.data?.data ?? [];
   useDocumentTitle(job ? `${job.name} runs` : 'Schedule runs');
 
   if (isLoading) {
@@ -266,7 +320,7 @@ export default function ScheduleRuns() {
             </div>
 
             <RecordList<JobRunSummary>
-              records={job.recent_runs}
+              records={runs}
               columns={columns}
               recordKey={(run) => run.id}
               renderCard={(run) => (
@@ -280,17 +334,16 @@ export default function ScheduleRuns() {
               )}
               onSelect={(run) => setSelectedRun(run.id)}
               selectedKey={selectedRun}
-              isLoading={false}
+              isLoading={runsQuery.isLoading}
               emptyTitle="No runs yet"
               emptyDescription="Runs appear here from the first scheduled time onwards, or after Run now."
-              page={1}
-              pageSize={job.recent_runs.length || 1}
-              totalCount={job.recent_runs.length}
-              onPageChange={() => undefined}
+              page={runPage}
+              pageSize={runPageSize}
+              totalCount={runsQuery.data?.meta?.totalCount ?? 0}
+              onPageChange={setRunPage}
               detail={selectedRun ? <RunDetailPanel jobId={job.id} runId={selectedRun} /> : null}
               onCloseDetail={() => setSelectedRun(null)}
             />
-            <p className={cn('mt-2 text-xs', theme.text.subtle)}>The 20 most recent runs.</p>
           </>
         )}
       </div>

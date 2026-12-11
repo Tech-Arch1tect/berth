@@ -37,6 +37,7 @@ vi.mock('@tanstack/react-query', () => ({
 vi.mock('../../../api/generated/schedules/schedules', () => ({
   getGetApiV1SchedulesQueryKey: () => ['schedules'],
   getGetApiV1SchedulesIdQueryKey: (id: number) => ['schedules', id],
+  getGetApiV1SchedulesIdRunsQueryKey: (id: number) => ['schedule runs', id],
   useGetApiV1Schedules: () => ({
     isLoading: false,
     data: {
@@ -79,6 +80,7 @@ describe('Schedules', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Run now' }));
 
     expect(runMutate).toHaveBeenCalledWith({ id: 1 }, expect.anything());
+    expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ['schedule runs', 1] });
     expect(navigate).toHaveBeenCalledWith(
       expect.objectContaining({ params: { jobid: '1' }, search: { run: 41 } })
     );

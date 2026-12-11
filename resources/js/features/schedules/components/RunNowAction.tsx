@@ -8,6 +8,7 @@ import { ConfirmationModal } from '../../../shared/components/ConfirmationModal'
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import {
   getGetApiV1SchedulesIdQueryKey,
+  getGetApiV1SchedulesIdRunsQueryKey,
   getGetApiV1SchedulesQueryKey,
   usePostApiV1SchedulesIdRuns,
 } from '../../../api/generated/schedules/schedules';
@@ -33,6 +34,9 @@ export function RunNowAction({ job, className, onError }: RunNowActionProps) {
           setConfirming(false);
           void queryClient.invalidateQueries({ queryKey: getGetApiV1SchedulesQueryKey() });
           void queryClient.invalidateQueries({ queryKey: getGetApiV1SchedulesIdQueryKey(job.id) });
+          void queryClient.invalidateQueries({
+            queryKey: getGetApiV1SchedulesIdRunsQueryKey(job.id),
+          });
           void navigate({
             to: '/schedules/$jobid',
             params: { jobid: String(job.id) },
