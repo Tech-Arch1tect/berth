@@ -193,6 +193,7 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
         FRONTEND_DEVELOPMENT: 'false',
         APP_URL: baseURL,
         RATE_LIMIT_ENABLED: 'false',
+        MONITORING_ENDPOINT_ENABLED: 'true',
         LOG_LEVEL: 'fatal',
         LOG_FORMAT: 'json',
         JWT_SECRET_KEY: randomBytes(32).toString('hex'),

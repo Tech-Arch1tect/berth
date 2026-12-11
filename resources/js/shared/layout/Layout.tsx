@@ -23,6 +23,7 @@ import {
   ChevronRightIcon,
   EllipsisHorizontalIcon,
   CalendarDaysIcon,
+  SignalIcon,
 } from '@heroicons/react/24/outline';
 import { useGetApiV1Version } from '../../api/generated/system/system';
 import { useAuth } from '../auth/auth-context';
@@ -107,6 +108,12 @@ const adminNavigation: NavItem[] = [
     href: '/admin/s3-buckets',
     icon: CloudArrowUpIcon,
     isActive: (p) => p.startsWith('/admin/s3-buckets'),
+  },
+  {
+    name: 'Monitoring',
+    href: '/admin/monitoring',
+    icon: SignalIcon,
+    isActive: (p) => p.startsWith('/admin/monitoring'),
   },
   {
     name: 'Users',
