@@ -4,6 +4,9 @@ POST	/api/v1/admin/agent-authority/client-certificate	internal/domain/server.(*A
 POST	/api/v1/admin/agent-authority/rotate	internal/domain/server.(*APIHandler).RotateAgentAuthority-fm
 POST	/api/v1/admin/migration/export	internal/domain/dataexport.(*Handler).Export-fm
 POST	/api/v1/admin/migration/import	internal/domain/dataexport.(*Handler).Import-fm
+GET	/api/v1/admin/monitoring-tokens	internal/domain/monitoring.(*APIHandler).ListTokens-fm
+POST	/api/v1/admin/monitoring-tokens	internal/domain/monitoring.(*APIHandler).CreateToken-fm
+DELETE	/api/v1/admin/monitoring-tokens/:id	internal/domain/monitoring.(*APIHandler).RevokeToken-fm
 GET	/api/v1/admin/operation-logs	internal/domain/operationlogs.(*Handler).ListOperationLogs-fm
 GET	/api/v1/admin/operation-logs/:id	internal/domain/operationlogs.(*Handler).GetOperationLogDetails-fm
 GET	/api/v1/admin/operation-logs/stats	internal/domain/operationlogs.(*Handler).GetOperationLogsStats-fm
@@ -62,6 +65,9 @@ POST	/api/v1/auth/totp/verify	internal/domain/auth.(*APIHandler).VerifyTOTP-fm
 POST	/api/v1/auth/verify-email	internal/domain/auth.(*APIHandler).VerifyEmailAPI-fm
 GET	/api/v1/backups	internal/domain/backups.(*APIHandler).ListAllBackups-fm
 GET	/api/v1/image-updates	internal/domain/imageupdates.(*APIHandler).ListAvailableUpdates-fm
+GET	/api/v1/monitoring	internal/domain/monitoring.(*APIHandler).RegisterPublicAPIRoutes.(*APIHandler).report.func1
+echo_route_not_found	/api/v1/monitoring	internal/app.registerMonitoringAPIRoutes.registerMonitoringAPIRoutes.RequireAuth.func1.func2
+echo_route_not_found	/api/v1/monitoring/*	internal/app.registerMonitoringAPIRoutes.registerMonitoringAPIRoutes.RequireAuth.func1.func2
 GET	/api/v1/operation-logs	internal/domain/operationlogs.(*Handler).ListUserOperationLogs-fm
 GET	/api/v1/operation-logs/:id	internal/domain/operationlogs.(*Handler).GetUserOperationLogDetails-fm
 GET	/api/v1/operation-logs/by-operation-id/:operationId	internal/domain/operationlogs.(*Handler).GetOperationLogDetailsByOperationID-fm

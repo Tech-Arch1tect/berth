@@ -17,6 +17,7 @@ import (
 	"berth/internal/domain/imageupdates"
 	"berth/internal/domain/logs"
 	"berth/internal/domain/maintenance"
+	"berth/internal/domain/monitoring"
 	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/operations"
 	"berth/internal/domain/rbac"
@@ -93,10 +94,14 @@ func registerRoutes(g *Graph) {
 		g.ImageUpdatesAPIHandler, g.APIKeyHandler, g.VersionHandler, g.RegistryAPIHandler, g.SecretsAPIHandler, g.SchedulesAPIHandler)
 	adminRegistrar := registerAdminAPIRoutes(api, generalApiRateLimit, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc,
 		g.RBACAPIHandler, g.OperationLogsHandler,
-		g.ServerAPIHandler, g.DataExportHandler, g.SecurityHandler, g.S3BucketsAPIHandler, g.BackupsAPIHandler, g.ComposeGrantsAPIHandler, authzEngine)
+		g.ServerAPIHandler, g.DataExportHandler, g.SecurityHandler, g.S3BucketsAPIHandler, g.BackupsAPIHandler, g.ComposeGrantsAPIHandler, g.MonitoringAPIHandler, authzEngine)
+	monitoringRegistrar := registerMonitoringAPIRoutes(api, generalApiRateLimit, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc, g.MonitoringAPIHandler, authzEngine)
 	wsRegistrar := registerAPIWebSocketRoutes(e, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc, g.WSHandler, g.WSEventsHandler, g.OperationsStreamHandler, authzEngine)
 
 	auditRegistrars := []*authz.Registrar{publicRegistrar, protectedRegistrar, adminRegistrar}
+	if monitoringRegistrar != nil {
+		auditRegistrars = append(auditRegistrars, monitoringRegistrar)
+	}
 	if wsRegistrar != nil {
 		auditRegistrars = append(auditRegistrars, wsRegistrar)
 	}
@@ -203,7 +208,7 @@ func registerProtectedAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middle
 func registerAdminAPIRoutes(api *echo.Group, generalApiRateLimit echo.MiddlewareFunc, jwtSvc *tokens.Service, apiKeySvc *apikey.Service, userProvider auth.UserProvider, auditor auth.APIKeyAuthAuditor,
 	rbacAPIHandler *rbac.APIHandler, operationLogsHandler *operationlogs.Handler,
 	serverAPIHandler *server.APIHandler, migrationHandler *dataexport.Handler, securityHandler *security.Handler, s3BucketsHandler *s3buckets.APIHandler,
-	backupsAPIHandler *backups.APIHandler, composeGrantsAPIHandler *composegrants.APIHandler, authzEngine *authzengine.Engine) *authz.Registrar {
+	backupsAPIHandler *backups.APIHandler, composeGrantsAPIHandler *composegrants.APIHandler, monitoringAPIHandler *monitoring.APIHandler, authzEngine *authzengine.Engine) *authz.Registrar {
 
 	if rbacAPIHandler == nil {
 		return nil
@@ -238,8 +243,26 @@ func registerAdminAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middleware
 	if composeGrantsAPIHandler != nil {
 		composeGrantsAPIHandler.RegisterAdminAPIRoutes(adminRegistrar)
 	}
+	if monitoringAPIHandler != nil {
+		monitoringAPIHandler.RegisterAdminAPIRoutes(adminRegistrar)
+	}
 
 	return adminRegistrar
+}
+
+func registerMonitoringAPIRoutes(api *echo.Group, generalApiRateLimit echo.MiddlewareFunc, jwtSvc *tokens.Service, apiKeySvc *apikey.Service, userProvider auth.UserProvider, auditor auth.APIKeyAuthAuditor,
+	monitoringAPIHandler *monitoring.APIHandler, authzEngine *authzengine.Engine) *authz.Registrar {
+	if monitoringAPIHandler == nil {
+		return nil
+	}
+	monitoringApi := api.Group("/monitoring")
+	monitoringApi.Use(generalApiRateLimit)
+	registrar := authz.NewRegistrar(monitoringApi, "/api/v1/monitoring", authzEngine.Middleware)
+	unknownRoute := auth.RequireAuth(jwtSvc, apiKeySvc, userProvider, auditor)(echo.NotFoundHandler)
+	monitoringApi.RouteNotFound("", unknownRoute)
+	monitoringApi.RouteNotFound("/*", unknownRoute)
+	monitoringAPIHandler.RegisterPublicAPIRoutes(registrar, unknownRoute)
+	return registrar
 }
 
 func registerAPIWebSocketRoutes(srv *echo.Echo, jwtSvc *tokens.Service, apiKeySvc *apikey.Service, userProvider auth.UserProvider, auditor auth.APIKeyAuthAuditor, wsHandler *websocket.Handler, eventsHandler *websocket.EventsHandler, operationsStreamHandler *operations.StreamHandler, authzEngine *authzengine.Engine) *authz.Registrar {

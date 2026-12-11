@@ -20,6 +20,7 @@ import (
 	"berth/internal/domain/imageupdates"
 	"berth/internal/domain/logs"
 	"berth/internal/domain/maintenance"
+	"berth/internal/domain/monitoring"
 	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/operations"
 	"berth/internal/domain/rbac"
@@ -136,6 +137,7 @@ type Graph struct {
 	SchedulesRunner         *schedules.Runner
 	SchedulesSvc            *schedules.Service
 	SchedulesAPIHandler     *schedules.APIHandler
+	MonitoringAPIHandler    *monitoring.APIHandler
 	WSEventRegistry         *websocket.StackEventRegistry
 	WSEventsHandler         *websocket.EventsHandler
 	WSAgentMgr              *websocket.AgentManager
@@ -314,6 +316,10 @@ func Build(
 	)
 	g.SchedulesSvc = schedules.NewService(db, g.AuthzEngine)
 	g.SchedulesAPIHandler = schedules.NewAPIHandler(g.SchedulesSvc, g.SecurityAuditSvc, logger)
+	g.MonitoringAPIHandler = monitoring.NewAPIHandler(
+		monitoring.NewService(db, cfg.Custom.MonitoringEndpointEnabled, g.ServerSvc, g.StackSvc, g.SchedulesSvc, g.ImageUpdatesSvc, g.VulnscanSvc),
+		g.SecurityAuditSvc,
+	)
 
 	g.WSEventRegistry = websocket.NewStackEventRegistry(logger)
 	g.WSEventsHandler = websocket.NewEventsHandler(g.WSEventRegistry, g.OriginCheck, logger)

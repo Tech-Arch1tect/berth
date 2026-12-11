@@ -114,6 +114,11 @@ const (
 )
 
 const (
+	EventMonitoringTokenCreated = "monitoring_token.created"
+	EventMonitoringTokenRevoked = "monitoring_token.revoked"
+)
+
+const (
 	EventRegistryCredentialCreated = "registry_credential_created"
 	EventRegistryCredentialUpdated = "registry_credential_updated"
 	EventRegistryCredentialDeleted = "registry_credential_deleted"
@@ -179,6 +184,9 @@ func GetEventCategory(eventType string) string {
 	case EventRegistryCredentialCreated, EventRegistryCredentialUpdated, EventRegistryCredentialDeleted:
 		return CategoryRegistry
 
+	case EventMonitoringTokenCreated, EventMonitoringTokenRevoked:
+		return "monitoring"
+
 	default:
 		return "unknown"
 	}
@@ -209,7 +217,8 @@ func GetEventSeverity(eventType string) string {
 
 	case EventBackupRestoreRequested, EventBackupRestored, EventBackupRestoreFailed,
 		EventBackupDeleted, EventBackupIndexRebuilt, EventBackupStorageDeleteAll, EventBackupStorageAbandoned,
-		EventS3BucketCreated, EventS3BucketUpdated, EventS3BucketDeleted:
+		EventS3BucketCreated, EventS3BucketUpdated, EventS3BucketDeleted,
+		EventMonitoringTokenCreated, EventMonitoringTokenRevoked:
 		return "high"
 
 	case EventAuthPasswordResetRequested, EventAuthPasswordResetCompleted,

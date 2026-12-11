@@ -89,6 +89,9 @@ func TestRequireAPIKeyDeniedCoverage(t *testing.T) {
 		{"POST /api/v1/schedules/:id/pause", http.MethodPost, "/api/v1/schedules/1/pause", nil},
 		{"POST /api/v1/schedules/:id/resume", http.MethodPost, "/api/v1/schedules/1/resume", nil},
 		{"GET /api/v1/schedules/:id/runs/:runid", http.MethodGet, "/api/v1/schedules/1/runs/1", nil},
+		{"GET /api/v1/admin/monitoring-tokens", http.MethodGet, "/api/v1/admin/monitoring-tokens", nil},
+		{"POST /api/v1/admin/monitoring-tokens", http.MethodPost, "/api/v1/admin/monitoring-tokens", map[string]any{"name": "x"}},
+		{"DELETE /api/v1/admin/monitoring-tokens/:id", http.MethodDelete, "/api/v1/admin/monitoring-tokens/1", nil},
 	}
 
 	for _, tc := range cases {

@@ -130,6 +130,7 @@ type AppCustomConfig struct {
 	ImageUpdateCheckInterval           string `env:"IMAGE_UPDATE_CHECK_INTERVAL" envDefault:"6h"`
 	ImageUpdateCheckDisabledRegistries string `env:"IMAGE_UPDATE_CHECK_DISABLED_REGISTRIES" envDefault:""`
 	OpenAPIEnabled                     bool   `env:"OPENAPI_ENABLED" envDefault:"true"`
+	MonitoringEndpointEnabled          bool   `env:"MONITORING_ENDPOINT_ENABLED" envDefault:"false"`
 	E2EMode                            bool   `env:"E2E_MODE" envDefault:"false"`
 }
 

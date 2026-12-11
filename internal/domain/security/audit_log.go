@@ -70,6 +70,7 @@ const (
 	TargetTypeStackSecret        = "stack_secret"
 	TargetTypeS3Bucket           = "s3_bucket"
 	TargetTypeScheduledJob       = "scheduled_job"
+	TargetTypeMonitoringToken    = "monitoring_token"
 )
 
 func (l *SecurityAuditLog) BeforeCreate(tx *gorm.DB) error {

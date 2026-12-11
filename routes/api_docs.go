@@ -14,6 +14,7 @@ import (
 	"berth/internal/domain/imageupdates"
 	"berth/internal/domain/logs"
 	"berth/internal/domain/maintenance"
+	"berth/internal/domain/monitoring"
 	"berth/internal/domain/rbac"
 	"berth/internal/domain/registry"
 	"berth/internal/domain/s3buckets"
@@ -1995,6 +1996,52 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job or run not found").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/monitoring").
+		Tags("monitoring").
+		Summary("Read the monitoring report").
+		Description("Returns server reachability with stack health, scheduled job states, image update counts and the critical and high vulnerability counts of each stack's latest completed scan. Names and states only: hosts, ports, paths, images, environment values, users, operation output and run reasons are never included. Server and stack health is collected from the agents at most once every 60 seconds; collected_at gives its age. Requires MONITORING_ENDPOINT_ENABLED and a monitoring token sent as Authorization: Bearer. Without both, the route answers exactly as a route that does not exist would.").
+		Response(http.StatusOK, response.Response[monitoring.Report]{}, "Monitoring report").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Refused, as for a route that does not exist").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Refused, as for a route that does not exist").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/admin/monitoring-tokens").
+		Tags("monitoring").
+		Summary("List monitoring tokens").
+		Description("Returns the monitoring tokens and whether the server configuration enables the monitoring endpoint. Token values are never returned. API keys cannot use this route.").
+		Response(http.StatusOK, response.Response[monitoring.TokenList]{}, "Monitoring tokens").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("POST", "/api/v1/admin/monitoring-tokens").
+		Tags("monitoring").
+		Summary("Create a monitoring token").
+		Description("Creates a named token for the monitoring endpoint. The value is returned once and only its hash is stored. Refused with 409 while the server configuration disables the endpoint. API keys cannot use this route.").
+		Body(monitoring.CreateTokenRequest{}, "Token name").
+		Response(http.StatusCreated, response.Response[monitoring.CreatedToken]{}, "Token created, with its value").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid name").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
+		Response(http.StatusConflict, response.ErrorResponseBody{}, "The monitoring endpoint is disabled by the server configuration").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("DELETE", "/api/v1/admin/monitoring-tokens/{id}").
+		Tags("monitoring").
+		Summary("Revoke a monitoring token").
+		Description("Deletes the token; requests that send it are refused from then on. API keys cannot use this route.").
+		PathParam("id", "Token ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[monitoring.RevokeResponse]{}, "Token revoked").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Token not found").
 		Security("bearerAuth", "session").
 		Build()
 

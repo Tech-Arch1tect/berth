@@ -174,6 +174,11 @@ func (r Rule) WithParams(serverParam string, stackParam ...string) Rule {
 	return r
 }
 
+func (r Rule) WithoutAPIKeys() Rule {
+	r.denyAPIKey = true
+	return r
+}
+
 func (r Rule) RequireAPIKeyScope(perm string) Rule {
 	r.apiKeyPerm = perm
 	return r
