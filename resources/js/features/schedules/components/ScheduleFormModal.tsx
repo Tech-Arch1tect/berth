@@ -22,11 +22,14 @@ import {
   formFromJob,
   isValidStackName,
   missingSchedulePermissions,
+  permissionsForServer,
   requestFromForm,
   validateScheduleForm,
+  withoutRemovedServers,
   type ScheduleForm,
 } from '../scheduleForm';
 import { ServerOrderField, type ServerChoice } from './ServerOrderField';
+import { StepListField } from './StepListField';
 
 interface ScheduleFormModalProps {
   isOpen: boolean;
@@ -41,6 +44,15 @@ const supportedTimezones =
 
 function timezoneOptions(current: string): string[] {
   return [...new Set([...supportedTimezones, 'UTC', current])].sort();
+}
+
+function runTimeFormat(timezone: string): Intl.DateTimeFormat {
+  const options: Intl.DateTimeFormatOptions = { dateStyle: 'full', timeStyle: 'short' };
+  try {
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: timezone });
+  } catch {
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' });
+  }
 }
 
 function useDebounced<T>(value: T, delayMs: number): T {
@@ -84,28 +96,40 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
     else if (query.isLoading) unavailableReason = 'checking permissions';
     else if (query.isError) unavailableReason = 'no access to this stack';
     else {
-      const missing = missingSchedulePermissions(query.data?.data?.permissions ?? []);
+      const missing = missingSchedulePermissions(
+        query.data?.data?.permissions ?? [],
+        permissionsForServer(form.steps, server.id)
+      );
       if (missing.length > 0) unavailableReason = `needs ${missing.join(', ')}`;
     }
     return { id: server.id, name: server.name, unavailableReason };
   });
+  const chosenServers = form.serverIds.map((id) => ({
+    id,
+    name: servers.find((server) => server.id === id)?.name ?? `Server #${id}`,
+  }));
+  const deletedServers = job?.servers.filter((server) => server.deleted) ?? [];
 
   const cronExpression = useDebounced(form.cronExpression.trim(), 300);
   const preview = useGetApiV1SchedulesNextRuns(
     { cron_expression: cronExpression, timezone: form.timezone },
     { query: { enabled: isOpen && cronExpression !== '', retry: false } }
   );
-  const previewFormat = new Intl.DateTimeFormat(undefined, {
-    timeZone: form.timezone,
-    dateStyle: 'full',
-    timeStyle: 'short',
-  });
+  const previewFormat = runTimeFormat(form.timezone);
 
   const update = (changes: Partial<ScheduleForm>) => setForm({ ...form, ...changes });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const validation = validateScheduleForm(form);
+    if (
+      !validation.servers &&
+      serverChoices.some(
+        (server) => form.serverIds.includes(server.id) && server.unavailableReason !== null
+      )
+    ) {
+      validation.servers = 'Remove the servers marked above, or change the steps that need more';
+    }
     setErrors(validation);
     if (Object.keys(validation).length > 0) return;
 
@@ -136,8 +160,14 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
         <p className={cn('text-sm', theme.text.muted)}>
           {job
             ? `Runs as ${job.owner.username}, with their permissions at the time of each run.`
-            : 'Pull and recreate a stack on each chosen server in turn. Runs use your permissions at the time of each run and stop at the first server that fails.'}
+            : 'Run steps on a stack on each chosen server in turn. Runs use your permissions at the time of each run and stop at the first server that fails.'}
         </p>
+        {deletedServers.length > 0 && (
+          <p className={cn('text-sm', theme.text.warning)}>
+            Deleted servers are dropped from this job when you save:{' '}
+            {deletedServers.map((server) => server.server_name).join(', ')}.
+          </p>
+        )}
 
         {errors.general && (
           <div
@@ -183,8 +213,17 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
         <ServerOrderField
           servers={serverChoices}
           value={form.serverIds}
-          onChange={(serverIds) => update({ serverIds })}
+          onChange={(serverIds) =>
+            update({ serverIds, steps: withoutRemovedServers(form.steps, serverIds) })
+          }
           error={errors.servers}
+        />
+
+        <StepListField
+          steps={form.steps}
+          servers={chosenServers}
+          onChange={(steps) => update({ steps })}
+          errors={errors}
         />
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -251,42 +290,11 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
             />
             {fieldError('windowEnd')}
           </div>
-          <div>
-            <label htmlFor="schedule-settle" className={theme.forms.label}>
-              Settle seconds
-            </label>
-            <input
-              type="number"
-              id="schedule-settle"
-              min={0}
-              max={600}
-              value={form.settleSeconds}
-              onChange={(e) => update({ settleSeconds: e.target.value })}
-              className={cn('mt-1', theme.forms.input)}
-            />
-            {fieldError('settleSeconds')}
-          </div>
-          <div>
-            <label htmlFor="schedule-timeout" className={theme.forms.label}>
-              Timeout seconds
-            </label>
-            <input
-              type="number"
-              id="schedule-timeout"
-              min={10}
-              max={3600}
-              value={form.timeoutSeconds}
-              onChange={(e) => update({ timeoutSeconds: e.target.value })}
-              className={cn('mt-1', theme.forms.input)}
-            />
-            {fieldError('timeoutSeconds')}
-          </div>
+          <p className={cn('text-xs sm:col-span-2 sm:self-end', theme.text.subtle)}>
+            No new server is started after the window end. A server already being updated finishes
+            its steps.
+          </p>
         </div>
-        <p className={cn('text-xs', theme.text.subtle)}>
-          No new server is started after the window end. After up, containers with a healthcheck
-          must be healthy and others must run for the settle period without restarting, within the
-          timeout.
-        </p>
 
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={onClose} className={theme.buttons.secondary}>

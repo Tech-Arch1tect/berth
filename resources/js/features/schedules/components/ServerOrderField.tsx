@@ -1,7 +1,7 @@
 import { ArrowDownIcon, ArrowUpIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { moveServer } from '../scheduleForm';
+import { moveItem } from '../scheduleForm';
 
 export interface ServerChoice {
   id: number;
@@ -79,10 +79,10 @@ export function ServerOrderField({ servers, value, onChange, error }: ServerOrde
                     <p className={cn('text-xs', theme.text.danger)}>{server.unavailableReason}</p>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex flex-wrap items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => onChange(moveServer(value, index, -1))}
+                    onClick={() => onChange(moveItem(value, index, -1))}
                     disabled={index === 0}
                     aria-label={`Move ${name} up`}
                     className={cn(rowButton, 'disabled:opacity-50')}
@@ -92,7 +92,7 @@ export function ServerOrderField({ servers, value, onChange, error }: ServerOrde
                   </button>
                   <button
                     type="button"
-                    onClick={() => onChange(moveServer(value, index, 1))}
+                    onClick={() => onChange(moveItem(value, index, 1))}
                     disabled={index === value.length - 1}
                     aria-label={`Move ${name} down`}
                     className={cn(rowButton, 'disabled:opacity-50')}

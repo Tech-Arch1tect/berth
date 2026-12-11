@@ -25,6 +25,26 @@ test.describe('schedules', () => {
     await expect(page.getByRole('listitem').first()).toContainText('bravo');
     await expect(page.getByRole('listitem').first()).toContainText('Canary');
 
+    await page.getByLabel('Steps, run on each server in order').selectOption('command');
+    await page.getByRole('button', { name: 'Move step 4, Run a command up' }).click();
+    await page.getByRole('button', { name: 'Move step 3, Run a command up' }).click();
+    await page.getByRole('button', { name: 'Move step 2, Run a command up' }).click();
+    await page.locator('form button[type="submit"]').click();
+    await expect(page.getByText('Enter the service the command runs in')).toBeVisible();
+    await page.getByLabel('Service').fill('app');
+    await page.getByLabel('Argument 1', { exact: true }).fill('pg_dump');
+    await page.getByRole('button', { name: 'Add argument' }).click();
+    await page.getByLabel('Argument 2', { exact: true }).fill('app > /backups/app.sql');
+    await expect(
+      page.getByText("docker compose exec -T app pg_dump 'app > /backups/app.sql'")
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Wrap in sh -c' }).click();
+    await expect(page.getByLabel('Argument 3', { exact: true })).toHaveValue(
+      'pg_dump app > /backups/app.sql'
+    );
+    await page.getByRole('radio', { name: 'Only these servers' }).first().check();
+    await page.getByRole('checkbox', { name: 'alpha' }).check();
+
     await page.getByLabel('Schedule (cron)').fill('0 0 31 2 *');
     await expect(page.getByText('cron expression never matches a date')).toBeVisible();
     await page.getByLabel('Schedule (cron)').fill('30 2 * * 0');
@@ -42,8 +62,24 @@ test.describe('schedules', () => {
       cron_expression: '30 2 * * 0',
       timezone: 'Europe/London',
       window_end: '',
-      settle_seconds: 10,
-      timeout_seconds: 180,
+      steps: [
+        {
+          type: 'command',
+          run_after_failure: false,
+          service: 'app',
+          arguments: ['sh', '-c', 'pg_dump app > /backups/app.sql'],
+          timeout_seconds: 300,
+          server_ids: [first.serverId],
+        },
+        { type: 'pull', run_after_failure: false },
+        { type: 'up', run_after_failure: false },
+        {
+          type: 'wait_healthy',
+          run_after_failure: false,
+          timeout_seconds: 180,
+          settle_seconds: 10,
+        },
+      ],
     });
 
     await expect(page.getByRole('button', { name: 'Close modal' })).toHaveCount(0);

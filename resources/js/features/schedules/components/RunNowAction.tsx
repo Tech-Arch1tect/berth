@@ -63,7 +63,7 @@ export function RunNowAction({ job, className, onError }: RunNowActionProps) {
         onClose={() => setConfirming(false)}
         onConfirm={start}
         title="Run Schedule Now"
-        message={`Pull and recreate ${job.stack_name} on ${job.servers.map((server) => server.server_name).join(', then ')} now, using your permissions? The run stops at the first server that fails. It ignores the window end${job.paused_at ? ' and the job stays paused' : ''}, and the next scheduled run does not change.`}
+        message={`Run the ${job.steps.length === 1 ? 'step' : `${job.steps.length} steps`} of ${job.name} on ${job.stack_name} on ${job.servers.map((server) => server.server_name).join(', then ')} now, using your permissions? The run stops at the first server that fails. It ignores the window end${job.paused_at ? ' and the job stays paused' : ''}, and the next scheduled run does not change.`}
         confirmText="Run now"
         variant="warning"
         isLoading={runNow.isPending}

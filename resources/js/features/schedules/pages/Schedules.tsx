@@ -136,7 +136,9 @@ export default function Schedules() {
   const nextRun = (job: JobInfo) =>
     job.paused_at ? (
       <span className={cn('text-sm', theme.text.warning)}>
-        Paused by {job.paused_by?.username ?? 'unknown'}
+        {job.paused_reason
+          ? `Paused: ${job.paused_reason}`
+          : `Paused by ${job.paused_by?.username ?? 'unknown'}`}
       </span>
     ) : job.next_runs[0] ? (
       <span className={cn('text-sm', theme.text.standard)} title={job.next_runs[0]}>
