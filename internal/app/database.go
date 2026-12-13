@@ -64,6 +64,9 @@ func OpenDatabase(cfg *config.Config, logger *zap.Logger, models ...any) (*gorm.
 
 	if cfg.Database.AutoMigrate && len(models) > 0 {
 		migrationStart := time.Now()
+		if err := dropReplacedSchemas(db, models); err != nil {
+			return nil, err
+		}
 		if err := db.AutoMigrate(models...); err != nil {
 			return nil, fmt.Errorf("failed to auto-migrate models: %w", err)
 		}
@@ -76,6 +79,29 @@ func OpenDatabase(cfg *config.Config, logger *zap.Logger, models ...any) (*gorm.
 	}
 
 	return db, nil
+}
+
+type schemaReplacer interface {
+	ReplacedSchema() (marker string, tables []string)
+}
+
+func dropReplacedSchemas(db *gorm.DB, models []any) error {
+	for _, model := range models {
+		replacer, ok := model.(schemaReplacer)
+		if !ok {
+			continue
+		}
+		marker, tables := replacer.ReplacedSchema()
+		if !db.Migrator().HasTable(marker) {
+			continue
+		}
+		for _, table := range tables {
+			if err := db.Migrator().DropTable(table); err != nil {
+				return fmt.Errorf("failed to drop replaced table %s: %w", table, err)
+			}
+		}
+	}
+	return nil
 }
 
 type indexReplacer interface {

@@ -27,7 +27,7 @@ func Models() []any {
 		&session.UserSession{},
 		&imageupdates.ContainerImageUpdate{},
 		&vulnscan.ImageScan{}, &vulnscan.ImageVulnerability{}, &vulnscan.ScanScope{}, &vulnscan.ScanServiceImage{}, &vulnscan.ScanImageFailure{},
-		&schedules.Job{}, &schedules.JobServer{}, &schedules.JobStep{}, &schedules.Run{}, &schedules.RunTarget{}, &schedules.RunStep{},
+		&schedules.Job{}, &schedules.JobTarget{}, &schedules.JobStep{}, &schedules.Run{}, &schedules.RunTarget{}, &schedules.RunStep{},
 		&monitoring.Token{},
 		&notifications.Destination{}, &schedules.JobDestination{}, &schedules.RunNotification{},
 		&totp.TOTPSecret{}, &totp.UsedCode{},

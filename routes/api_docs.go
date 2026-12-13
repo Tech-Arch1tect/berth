@@ -1879,7 +1879,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("GET", "/api/v1/schedules").
 		Tags("schedules").
 		Summary("List scheduled jobs").
-		Description("Lists the scheduled jobs the caller can see: their own jobs, every job for an administrator, and jobs where the caller holds schedules.manage on the stack on every server of the job. API keys cannot use this route.").
+		Description("Lists the scheduled jobs the caller can see: their own jobs, every job for an administrator, and jobs where the caller holds schedules.manage on the stack of every target of the job. API keys cannot use this route.").
 		Response(http.StatusOK, response.Response[[]schedules.JobInfo]{}, "Visible scheduled jobs").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
@@ -1890,12 +1890,12 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/schedules").
 		Tags("schedules").
 		Summary("Create a scheduled job").
-		Description("Creates a job, owned by the caller, that runs its steps on one stack on each listed server in order and stops at the first server that fails. Steps are pull, up, backup, command (run in a service container with docker compose exec, arguments passed unchanged) and wait_healthy; each step can be limited to some of the job's servers, and a step with run_after_failure also runs after an earlier step on the same server failed. Without steps the job pulls, runs up and waits for the stack to be healthy. The caller needs schedules.manage and stacks.read on the stack on every listed server, plus stacks.manage where a pull, up or command step runs and backups.manage where a backup step runs. Each run checks these permissions again. API keys cannot use this route.").
-		Body(schedules.JobRequest{}, "Job settings; server_ids gives the rollout order").
+		Description("Creates a job, owned by the caller, with an ordered list of targets. Each target is a stack on a server with its own steps, and targets run one at a time in order. When a target fails the run stops, unless that target has continue_on_failure, in which case the remaining targets still run and the run is reported as failed. Steps are pull, up, compose (docker compose up, down, start, stop, restart or pull with optional services and options; down cannot remove volumes), backup, command (run in one service container with docker compose exec, arguments passed unchanged) and wait_healthy (optionally limited to some services); a step with run_after_failure also runs after an earlier step of the same target failed. The same server and stack can appear in more than one target. The caller needs schedules.manage and stacks.read on the stack of every target, plus stacks.manage for targets with a pull, up, compose or command step and backups.manage for targets with a backup step. Each run checks these permissions again. API keys cannot use this route.").
+		Body(schedules.JobRequest{}, "Job settings; targets run in the order given").
 		Response(http.StatusCreated, response.Response[schedules.JobInfo]{}, "Job created").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid settings").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
-		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a listed server, or called with an API key").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a target's stack, or called with an API key").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "session").
 		Build()
@@ -1930,13 +1930,13 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("PUT", "/api/v1/schedules/{id}").
 		Tags("schedules").
 		Summary("Change a scheduled job").
-		Description("Replaces the job's settings and steps; at least one step is required. Only the owner or an administrator can change a job, and the caller needs the same permissions as for creating it. The owner does not change. A paused job stays paused. API keys cannot use this route.").
+		Description("Replaces the job's settings and targets; every target needs at least one step. Only the owner or an administrator can change a job, and the caller needs the same permissions as for creating it. The owner does not change. A paused job stays paused. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
-		Body(schedules.JobRequest{}, "Job settings; server_ids gives the rollout order").
+		Body(schedules.JobRequest{}, "Job settings; targets run in the order given").
 		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job changed").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid settings").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
-		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Not the owner or an administrator, missing permissions on a listed server, or called with an API key").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Not the owner or an administrator, missing permissions on a target's stack, or called with an API key").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "session").
@@ -1960,7 +1960,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/schedules/{id}/pause").
 		Tags("schedules").
 		Summary("Pause a scheduled job").
-		Description("Stops future runs and records who paused the job. A run in progress stops before its next server. Anyone who can see the job can pause it. API keys cannot use this route.").
+		Description("Stops future runs and records who paused the job. A run in progress stops before its next target. Anyone who can see the job can pause it. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job paused").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
@@ -1979,7 +1979,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusOK, response.Response[schedules.JobInfo]{}, "Job resumed").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
-		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a server of the job, or called with an API key").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a target of the job, or called with an API key").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "session").
@@ -1988,12 +1988,12 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/schedules/{id}/runs").
 		Tags("schedules").
 		Summary("Run a scheduled job now").
-		Description("Starts a run straight away, also for a paused job, and returns it while it continues in the background. The run uses the caller's permissions, checked again before each server, and its operations are recorded under the caller. It ignores the window end and does not change the next scheduled run. Only an administrator, or a caller with the permissions needed to create the job, can start one; the job's can_operate field says whether the caller can. API keys cannot use this route.").
+		Description("Starts a run straight away, also for a paused job, and returns it while it continues in the background. The run uses the caller's permissions, checked again before each target, and its operations are recorded under the caller. It ignores the window end and does not change the next scheduled run. Only an administrator, or a caller with the permissions needed to create the job, can start one; the job's can_operate field says whether the caller can. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		Response(http.StatusCreated, response.Response[schedules.JobRunSummary]{}, "Run started").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid job ID").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
-		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a server of the job, or called with an API key").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Missing permissions on a target of the job, or called with an API key").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Job not found").
 		Response(http.StatusConflict, response.ErrorResponseBody{}, "A run of the job is in progress").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
@@ -2035,7 +2035,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("GET", "/api/v1/schedules/{id}/runs/{runid}").
 		Tags("schedules").
 		Summary("Get a scheduled job run").
-		Description("Returns one run of a visible job with the result for each server and each step, including the exit code and operation log ID of steps that ran an operation. API keys cannot use this route.").
+		Description("Returns one run of a visible job with the result for each target and each step, including the exit code and operation log ID of steps that ran an operation. API keys cannot use this route.").
 		PathParam("id", "Job ID").TypeInt().Required().
 		PathParam("runid", "Run ID").TypeInt().Required().
 		Response(http.StatusOK, response.Response[schedules.JobRunDetail]{}, "Run and per-server results").

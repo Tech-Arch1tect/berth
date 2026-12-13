@@ -8,12 +8,16 @@ import (
 )
 
 type JobStatus struct {
-	Name      string        `json:"name"`
-	Stack     string        `json:"stack"`
-	Servers   []string      `json:"servers"`
-	Paused    bool          `json:"paused"`
-	NextRunAt *time.Time    `json:"next_run_at"`
-	LastRun   *JobRunStatus `json:"last_run"`
+	Name      string            `json:"name"`
+	Targets   []JobTargetStatus `json:"targets"`
+	Paused    bool              `json:"paused"`
+	NextRunAt *time.Time        `json:"next_run_at"`
+	LastRun   *JobRunStatus     `json:"last_run"`
+}
+
+type JobTargetStatus struct {
+	Server string `json:"server"`
+	Stack  string `json:"stack"`
 }
 
 type JobRunStatus struct {
@@ -29,7 +33,7 @@ func (s *Service) Statuses(ctx context.Context) ([]JobStatus, error) {
 	}
 	var serverIDs []uint
 	for _, job := range jobs {
-		for _, target := range job.Servers {
+		for _, target := range job.Targets {
 			serverIDs = append(serverIDs, target.ServerID)
 		}
 	}
@@ -51,12 +55,11 @@ func (s *Service) Statuses(ctx context.Context) ([]JobStatus, error) {
 	for _, job := range jobs {
 		status := JobStatus{
 			Name:    job.Name,
-			Stack:   job.StackName,
-			Servers: make([]string, 0, len(job.Servers)),
+			Targets: make([]JobTargetStatus, 0, len(job.Targets)),
 			Paused:  job.PausedAt != nil,
 		}
-		for _, target := range job.Servers {
-			status.Servers = append(status.Servers, serverNames[target.ServerID])
+		for _, target := range job.Targets {
+			status.Targets = append(status.Targets, JobTargetStatus{Server: serverNames[target.ServerID], Stack: target.StackName})
 		}
 		if !status.Paused {
 			status.NextRunAt = job.NextRunAt

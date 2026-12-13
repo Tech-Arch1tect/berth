@@ -68,16 +68,34 @@ func setupScheduleAPIFixture(t *testing.T, prefix string) scheduleAPIFixture {
 	}
 }
 
+func updateSteps() []schedules.StepRequest {
+	return []schedules.StepRequest{
+		{Type: schedules.StepPull},
+		{Type: schedules.StepUp},
+		{Type: schedules.StepWaitHealthy, SettleSeconds: 10, TimeoutSeconds: 180},
+	}
+}
+
 func (f scheduleAPIFixture) jobRequest(serverIDs ...uint) map[string]any {
+	targets := make([]schedules.TargetRequest, 0, len(serverIDs))
+	for _, serverID := range serverIDs {
+		targets = append(targets, schedules.TargetRequest{ServerID: serverID, StackName: "core", Steps: updateSteps()})
+	}
 	return map[string]any{
 		"name":            "patch core",
-		"stack_name":      "core",
-		"server_ids":      serverIDs,
+		"targets":         targets,
 		"cron_expression": "0 3 * * 0",
 		"timezone":        "Europe/London",
 		"window_end":      "05:00",
-		"steps":           schedules.DefaultSteps(),
 	}
+}
+
+func targetServers(targets []schedules.JobTargetInfo) []string {
+	servers := make([]string, 0, len(targets))
+	for _, target := range targets {
+		servers = append(servers, target.ServerName+"/"+target.StackName)
+	}
+	return servers
 }
 
 func (f scheduleAPIFixture) createJob(t *testing.T) schedules.JobInfo {
@@ -114,10 +132,8 @@ func TestScheduledJobCreateRecordsTheOwnerAndRolloutOrder(t *testing.T) {
 
 	assert.Equal(t, f.ownerID, job.Owner.ID)
 	assert.Equal(t, "sapi-create-owner", job.Owner.Username)
-	assert.Equal(t, []schedules.JobServerInfo{
-		{ServerID: f.second.ID, ServerName: "sapi-create-second"},
-		{ServerID: f.first.ID, ServerName: "sapi-create-first"},
-	}, job.Servers)
+	assert.Equal(t, []string{"sapi-create-second/core", "sapi-create-first/core"}, targetServers(job.Targets))
+	assert.Equal(t, f.second.ID, job.Targets[0].ServerID)
 	assert.True(t, job.CanEdit)
 	assert.Nil(t, job.PausedAt)
 	require.Len(t, job.NextRuns, 3)
@@ -180,9 +196,13 @@ func TestScheduledJobCreateRejectsInvalidSettings(t *testing.T) {
 		{"cron that never matches", func(r map[string]any) { r["cron_expression"] = "0 0 31 2 *" }},
 		{"unknown timezone", func(r map[string]any) { r["timezone"] = "Mars/Olympus" }},
 		{"bad window end", func(r map[string]any) { r["window_end"] = "25:00" }},
-		{"no servers", func(r map[string]any) { r["server_ids"] = []uint{} }},
-		{"duplicate server", func(r map[string]any) { r["server_ids"] = []uint{f.first.ID, f.first.ID} }},
-		{"invalid stack name", func(r map[string]any) { r["stack_name"] = "../etc" }},
+		{"no targets", func(r map[string]any) { r["targets"] = []schedules.TargetRequest{} }},
+		{"target without steps", func(r map[string]any) {
+			r["targets"] = []schedules.TargetRequest{{ServerID: f.first.ID, StackName: "core"}}
+		}},
+		{"invalid stack name", func(r map[string]any) {
+			r["targets"] = []schedules.TargetRequest{{ServerID: f.first.ID, StackName: "../etc", Steps: updateSteps()}}
+		}},
 		{"no name", func(r map[string]any) { r["name"] = "" }},
 	}
 	for _, tc := range cases {
@@ -200,31 +220,49 @@ func TestScheduledJobStepsAreValidated(t *testing.T) {
 	TagTest(t, "POST", "/api/v1/schedules", e2etesting.CategoryValidation, e2etesting.ValueHigh)
 
 	command := func(change func(*schedules.StepRequest)) schedules.StepRequest {
-		step := schedules.StepRequest{Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "down"}, TimeoutSeconds: 60}
+		step := schedules.StepRequest{Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"php", "artisan", "down"}, TimeoutSeconds: 60}
 		change(&step)
 		return step
+	}
+	compose := func(operation string, options ...string) schedules.StepRequest {
+		return schedules.StepRequest{Type: schedules.StepCompose, Operation: operation, Services: []string{"web"}, Arguments: options}
 	}
 	cases := []struct {
 		name    string
 		step    schedules.StepRequest
 		message string
 	}{
-		{"unknown type", schedules.StepRequest{Type: "restart"}, "step 2: the type must be"},
-		{"command without a service", command(func(s *schedules.StepRequest) { s.Service = "" }), "step 2: choose the service"},
-		{"command service that is an option", command(func(s *schedules.StepRequest) { s.Service = "-T" }), "step 2: choose the service"},
-		{"command without arguments", command(func(s *schedules.StepRequest) { s.Arguments = nil }), "step 2: enter the command"},
-		{"command with an empty program", command(func(s *schedules.StepRequest) { s.Arguments = []string{"", "x"} }), "step 2: enter the command"},
-		{"command with NUL", command(func(s *schedules.StepRequest) { s.Arguments = []string{"sh", "-c", "a\x00b"} }), "step 2: arguments cannot contain NUL"},
-		{"command without a timeout", command(func(s *schedules.StepRequest) { s.TimeoutSeconds = 0 }), "step 2: the timeout must be between 1 and 86400"},
-		{"pull with a command", schedules.StepRequest{Type: schedules.StepPull, Arguments: []string{"ls"}}, "step 2: a pull step takes no"},
-		{"health wait with a short timeout", schedules.StepRequest{Type: schedules.StepWaitHealthy, TimeoutSeconds: 5}, "step 2: the timeout must be between 10 and 3600"},
-		{"health wait with a negative settle", schedules.StepRequest{Type: schedules.StepWaitHealthy, SettleSeconds: -1, TimeoutSeconds: 60}, "step 2: the settle time"},
-		{"step on a server outside the job", schedules.StepRequest{Type: schedules.StepPull, ServerIDs: []uint{f.second.ID}}, "step 2: it lists a server that is not one of the job's servers"},
-		{"step listing a server twice", schedules.StepRequest{Type: schedules.StepPull, ServerIDs: []uint{f.first.ID, f.first.ID}}, "step 2: it lists a server more than once"},
+		{"unknown type", schedules.StepRequest{Type: "restart"}, "target 2, step 2: the type must be"},
+		{"command without a service", command(func(s *schedules.StepRequest) { s.Services = nil }), "target 2, step 2: choose the service"},
+		{"command in two services", command(func(s *schedules.StepRequest) { s.Services = []string{"app", "web"} }), "target 2, step 2: choose the service"},
+		{"command service that is an option", command(func(s *schedules.StepRequest) { s.Services = []string{"-T"} }), `target 2, step 2: \"-T\" is not a valid service name`},
+		{"command without arguments", command(func(s *schedules.StepRequest) { s.Arguments = nil }), "target 2, step 2: enter the command"},
+		{"command with an empty program", command(func(s *schedules.StepRequest) { s.Arguments = []string{"", "x"} }), "target 2, step 2: enter the command"},
+		{"command with NUL", command(func(s *schedules.StepRequest) { s.Arguments = []string{"sh", "-c", "a\x00b"} }), "target 2, step 2: arguments cannot contain NUL"},
+		{"command without a timeout", command(func(s *schedules.StepRequest) { s.TimeoutSeconds = 0 }), "target 2, step 2: the timeout must be between 1 and 86400"},
+		{"pull with options", schedules.StepRequest{Type: schedules.StepPull, Arguments: []string{"--quiet"}}, "target 2, step 2: pull steps take no services"},
+		{"up with services", schedules.StepRequest{Type: schedules.StepUp, Services: []string{"web"}}, "target 2, step 2: up steps take no services"},
+		{"pull with an operation", schedules.StepRequest{Type: schedules.StepPull, Operation: "down"}, "target 2, step 2: pull steps take no operation"},
+		{"compose operation outside the allowed set", compose("build"), "target 2, step 2: the operation must be up, down, start, stop, restart or pull"},
+		{"compose exec", compose("exec", "id"), "target 2, step 2: the operation must be"},
+		{"compose flag that is not allowed", compose("up", "--privileged"), "target 2, step 2: the options are not allowed for docker compose up"},
+		{"compose flag of another operation", compose("restart", "--rmi", "all"), "target 2, step 2: the options are not allowed for docker compose restart"},
+		{"compose value with shell characters", compose("up", "--pull", "always;reboot"), "target 2, step 2: the options are not allowed"},
+		{"compose down removing volumes", compose("down", "--volumes"), "target 2, step 2: a scheduled down cannot remove volumes"},
+		{"compose down removing volumes by short flag", compose("down", "-v"), "target 2, step 2: a scheduled down cannot remove volumes"},
+		{"compose down removing volumes with a value", compose("down", "--volumes=true"), "target 2, step 2: a scheduled down cannot remove volumes"},
+		{"compose with a timeout", schedules.StepRequest{Type: schedules.StepCompose, Operation: "restart", TimeoutSeconds: 30}, "target 2, step 2: a compose step takes no timeout"},
+		{"compose naming a service twice", schedules.StepRequest{Type: schedules.StepCompose, Operation: "restart", Services: []string{"web", "web"}}, "target 2, step 2: each service can appear only once"},
+		{"health wait with a short timeout", schedules.StepRequest{Type: schedules.StepWaitHealthy, TimeoutSeconds: 5}, "target 2, step 2: the timeout must be between 10 and 3600"},
+		{"health wait with a negative settle", schedules.StepRequest{Type: schedules.StepWaitHealthy, SettleSeconds: -1, TimeoutSeconds: 60}, "target 2, step 2: the settle time"},
+		{"health wait with a command", schedules.StepRequest{Type: schedules.StepWaitHealthy, TimeoutSeconds: 60, Arguments: []string{"true"}}, "target 2, step 2: a health wait takes no command"},
 	}
 	for _, tc := range cases {
 		request := f.jobRequest(f.first.ID)
-		request["steps"] = []schedules.StepRequest{{Type: schedules.StepPull}, tc.step}
+		request["targets"] = []schedules.TargetRequest{
+			{ServerID: f.first.ID, StackName: "core", Steps: updateSteps()},
+			{ServerID: f.first.ID, StackName: "edge", Steps: []schedules.StepRequest{{Type: schedules.StepPull}, tc.step}},
+		}
 		resp, err := f.owner.Post("/api/v1/schedules", request)
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode, tc.name+": "+resp.GetString())
@@ -236,53 +274,106 @@ func TestScheduledJobStepsAreValidated(t *testing.T) {
 	assert.Zero(t, jobs)
 }
 
-func TestScheduledJobStepsAreStoredInOrderAndDefaultWhenOmitted(t *testing.T) {
+func TestScheduledJobTargetsAndTheirStepsAreStoredInOrder(t *testing.T) {
 	t.Parallel()
 	f := setupScheduleAPIFixture(t, "sapi-stepsave")
 	TagTest(t, "POST", "/api/v1/schedules", e2etesting.CategoryHappyPath, e2etesting.ValueHigh)
-	TagTest(t, "PUT", "/api/v1/schedules/:id", e2etesting.CategoryValidation, e2etesting.ValueHigh)
+	TagTest(t, "PUT", "/api/v1/schedules/:id", e2etesting.CategoryHappyPath, e2etesting.ValueHigh)
 
-	request := f.jobRequest(f.first.ID, f.second.ID)
-	delete(request, "steps")
+	request := f.jobRequest()
+	request["targets"] = []schedules.TargetRequest{
+		{ServerID: f.first.ID, StackName: "core", Steps: []schedules.StepRequest{
+			{Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"php", "artisan", "down"}, TimeoutSeconds: 60},
+			{Type: schedules.StepPull},
+			{Type: schedules.StepUp},
+			{Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"php", "artisan", "up"}, TimeoutSeconds: 60, RunAfterFailure: true},
+		}},
+		{ServerID: f.second.ID, StackName: "edge", ContinueOnFailure: true, Steps: []schedules.StepRequest{
+			{Type: schedules.StepCompose, Operation: "restart", Services: []string{"web", "worker"}, Arguments: []string{"-t", "5"}},
+			{Type: schedules.StepWaitHealthy, Services: []string{"web"}, SettleSeconds: 5, TimeoutSeconds: 60},
+		}},
+		{ServerID: f.first.ID, StackName: "edge", Steps: []schedules.StepRequest{
+			{Type: schedules.StepCompose, Operation: "down", Arguments: []string{"--remove-orphans"}},
+		}},
+	}
 	resp, err := f.owner.Post("/api/v1/schedules", request)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, resp.StatusCode, resp.GetString())
 	var created response.Response[schedules.JobInfo]
 	require.NoError(t, resp.GetJSON(&created))
-	assert.Equal(t, []schedules.JobStepInfo{
-		{Type: schedules.StepPull, Arguments: []string{}, ServerIDs: []uint{}},
-		{Type: schedules.StepUp, Arguments: []string{}, ServerIDs: []uint{}},
-		{Type: schedules.StepWaitHealthy, SettleSeconds: 10, TimeoutSeconds: 180, Arguments: []string{}, ServerIDs: []uint{}},
-	}, created.Data.Steps, "a job created without steps pulls, runs up and waits for health")
+	assert.Equal(t, []schedules.JobTargetInfo{
+		{ServerID: f.first.ID, ServerName: "sapi-stepsave-first", StackName: "core", Steps: []schedules.JobStepInfo{
+			{Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"php", "artisan", "down"}, TimeoutSeconds: 60},
+			{Type: schedules.StepPull, Services: []string{}, Arguments: []string{}},
+			{Type: schedules.StepUp, Services: []string{}, Arguments: []string{}},
+			{Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"php", "artisan", "up"}, TimeoutSeconds: 60, RunAfterFailure: true},
+		}},
+		{ServerID: f.second.ID, ServerName: "sapi-stepsave-second", StackName: "edge", ContinueOnFailure: true, Steps: []schedules.JobStepInfo{
+			{Type: schedules.StepCompose, Operation: "restart", Services: []string{"web", "worker"}, Arguments: []string{"-t", "5"}},
+			{Type: schedules.StepWaitHealthy, Services: []string{"web"}, Arguments: []string{}, SettleSeconds: 5, TimeoutSeconds: 60},
+		}},
+		{ServerID: f.first.ID, ServerName: "sapi-stepsave-first", StackName: "edge", Steps: []schedules.JobStepInfo{
+			{Type: schedules.StepCompose, Operation: "down", Services: []string{}, Arguments: []string{"--remove-orphans"}},
+		}},
+	}, created.Data.Targets, "the same server can appear in several targets, each with its own stack and steps")
 
 	path := "/api/v1/schedules/" + Itoa(created.Data.ID)
-	resp, err = f.owner.Put(path, request)
-	require.NoError(t, err)
-	assert.Equal(t, http.StatusBadRequest, resp.StatusCode, "changing a job without steps is refused rather than resetting them: "+resp.GetString())
-
-	request["steps"] = []schedules.StepRequest{
-		{Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "down"}, TimeoutSeconds: 60},
-		{Type: schedules.StepCommand, Service: "db", Arguments: []string{"sh", "-c", "pg_dump app > /backups/app.sql"}, TimeoutSeconds: 600, ServerIDs: []uint{f.second.ID}},
-		{Type: schedules.StepPull},
-		{Type: schedules.StepUp},
-		{Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "up"}, TimeoutSeconds: 60, RunAfterFailure: true},
-	}
-	resp, err = f.owner.Put(path, request)
+	changed := f.jobRequest(f.second.ID)
+	resp, err = f.owner.Put(path, changed)
 	require.NoError(t, err)
 	require.Equal(t, http.StatusOK, resp.StatusCode, resp.GetString())
-	var changed response.Response[schedules.JobInfo]
-	require.NoError(t, resp.GetJSON(&changed))
-	assert.Equal(t, []schedules.JobStepInfo{
-		{Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "down"}, TimeoutSeconds: 60, ServerIDs: []uint{}},
-		{Type: schedules.StepCommand, Service: "db", Arguments: []string{"sh", "-c", "pg_dump app > /backups/app.sql"}, TimeoutSeconds: 600, ServerIDs: []uint{f.second.ID}},
-		{Type: schedules.StepPull, Arguments: []string{}, ServerIDs: []uint{}},
-		{Type: schedules.StepUp, Arguments: []string{}, ServerIDs: []uint{}},
-		{Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "up"}, TimeoutSeconds: 60, RunAfterFailure: true, ServerIDs: []uint{}},
-	}, changed.Data.Steps)
+	var updated response.Response[schedules.JobInfo]
+	require.NoError(t, resp.GetJSON(&updated))
+	assert.Equal(t, []string{"sapi-stepsave-second/core"}, targetServers(updated.Data.Targets))
 
-	var stored int64
-	require.NoError(t, f.app.DB.Model(&schedules.JobStep{}).Where("job_id = ?", created.Data.ID).Count(&stored).Error)
-	assert.Equal(t, int64(5), stored, "replacing the steps leaves no earlier steps behind")
+	var targets, steps int64
+	require.NoError(t, f.app.DB.Model(&schedules.JobTarget{}).Where("job_id = ?", created.Data.ID).Count(&targets).Error)
+	require.NoError(t, f.app.DB.Model(&schedules.JobStep{}).
+		Where("target_id IN (?)", f.app.DB.Model(&schedules.JobTarget{}).Select("id").Where("job_id = ?", created.Data.ID)).
+		Count(&steps).Error)
+	assert.Equal(t, int64(1), targets, "replacing the targets leaves no earlier targets behind")
+	assert.Equal(t, int64(3), steps)
+	var orphaned int64
+	require.NoError(t, f.app.DB.Model(&schedules.JobStep{}).
+		Where("target_id NOT IN (?)", f.app.DB.Model(&schedules.JobTarget{}).Select("id")).
+		Count(&orphaned).Error)
+	assert.Zero(t, orphaned, "the earlier targets' steps are removed with them")
+}
+
+func TestScheduledJobPermissionsAreCheckedOnEachTargetsOwnStack(t *testing.T) {
+	t.Parallel()
+	f := setupScheduleAPIFixture(t, "sapi-stackscope")
+	TagTest(t, "POST", "/api/v1/schedules", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
+	TagTest(t, "GET", "/api/v1/schedules", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
+
+	scoped := setupDoubleScopeFixture(t, f.app, f.admin, "sapi-stackscope-scoped", permnames.StacksRead, f.first.ID)
+	for _, perm := range []string{permnames.StacksManage, permnames.SchedulesManage} {
+		grantStackPatternPermission(t, f.admin, scoped.roleID, f.first.ID, perm, "core")
+	}
+	client := f.app.HTTPClient.WithBearerToken(scoped.userJWT)
+	edgeTarget := schedules.TargetRequest{ServerID: f.first.ID, StackName: "edge", Steps: updateSteps()}
+
+	request := f.jobRequest(f.first.ID)
+	request["targets"] = append(request["targets"].([]schedules.TargetRequest), edgeTarget)
+	resp, err := client.Post("/api/v1/schedules", request)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusForbidden, resp.StatusCode, "permissions on core do not cover a target on edge: "+resp.GetString())
+
+	resp, err = client.Post("/api/v1/schedules", f.jobRequest(f.first.ID))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, resp.StatusCode, resp.GetString())
+
+	resp, err = f.admin.Post("/api/v1/schedules", request)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusCreated, resp.StatusCode, resp.GetString())
+	var mixed response.Response[schedules.JobInfo]
+	require.NoError(t, resp.GetJSON(&mixed))
+	visible := listJobs(t, client)
+	require.Len(t, visible, 1, "a job with a target on a stack outside the caller's schedules.manage is hidden")
+	assert.NotEqual(t, mixed.Data.ID, visible[0].ID)
+	resp, err = client.Get("/api/v1/schedules/" + Itoa(mixed.Data.ID))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode, resp.GetString())
 }
 
 func TestScheduledJobBackupStepsNeedBackupsManageWhereTheyRun(t *testing.T) {
@@ -290,14 +381,21 @@ func TestScheduledJobBackupStepsNeedBackupsManageWhereTheyRun(t *testing.T) {
 	f := setupScheduleAPIFixture(t, "sapi-backupperm")
 	TagTest(t, "POST", "/api/v1/schedules", e2etesting.CategoryAuthorization, e2etesting.ValueHigh)
 
-	request := f.jobRequest(f.first.ID, f.second.ID)
-	request["steps"] = []schedules.StepRequest{{Type: schedules.StepBackup}, {Type: schedules.StepPull}}
-	resp, err := f.owner.Post("/api/v1/schedules", request)
+	withSteps := func(first, second []schedules.StepRequest) map[string]any {
+		request := f.jobRequest()
+		request["targets"] = []schedules.TargetRequest{
+			{ServerID: f.first.ID, StackName: "core", Steps: first},
+			{ServerID: f.second.ID, StackName: "core", Steps: second},
+		}
+		return request
+	}
+	backupAndPull := []schedules.StepRequest{{Type: schedules.StepBackup}, {Type: schedules.StepPull}}
+	pull := []schedules.StepRequest{{Type: schedules.StepPull}}
+	resp, err := f.owner.Post("/api/v1/schedules", withSteps(pull, backupAndPull))
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode, "the owner holds no backups.manage: "+resp.GetString())
 
-	request["steps"] = []schedules.StepRequest{{Type: schedules.StepBackup, ServerIDs: []uint{f.first.ID}}, {Type: schedules.StepPull}}
-	resp, err = f.admin.Post("/api/v1/schedules", request)
+	resp, err = f.admin.Post("/api/v1/schedules", withSteps(backupAndPull, pull))
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, resp.StatusCode, resp.GetString())
 	var job response.Response[schedules.JobInfo]
@@ -309,8 +407,8 @@ func TestScheduledJobBackupStepsNeedBackupsManageWhereTheyRun(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusForbidden, resp.StatusCode, resp.GetString())
 
-	request["steps"] = []schedules.StepRequest{{Type: schedules.StepWaitHealthy, TimeoutSeconds: 60}}
-	resp, err = f.owner.Post("/api/v1/schedules", request)
+	wait := []schedules.StepRequest{{Type: schedules.StepWaitHealthy, TimeoutSeconds: 60}}
+	resp, err = f.owner.Post("/api/v1/schedules", withSteps(wait, wait))
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusCreated, resp.StatusCode, "a health wait needs only schedules.manage and stacks.read: "+resp.GetString())
 }
@@ -389,7 +487,7 @@ func TestScheduledJobOthersCanPauseButOnlyOwnerOrAdminCanChange(t *testing.T) {
 	var changed response.Response[schedules.JobInfo]
 	require.NoError(t, resp.GetJSON(&changed))
 	assert.NotNil(t, changed.Data.PausedAt, "changing a paused job keeps it paused")
-	assert.Equal(t, []schedules.JobServerInfo{{ServerID: f.first.ID, ServerName: "sapi-pause-first"}}, changed.Data.Servers)
+	assert.Equal(t, []string{"sapi-pause-first/core"}, targetServers(changed.Data.Targets))
 	assert.Empty(t, changed.Data.NextRuns)
 
 	resp, err = f.admin.Post("/api/v1/schedules/"+Itoa(job.ID)+"/resume", nil)
@@ -479,13 +577,13 @@ func TestScheduledJobRunDetailShowsEachServer(t *testing.T) {
 	pullID, upID, success, failure := uint(11), uint(12), 0, 1
 	finished := time.Now().UTC().Truncate(time.Second)
 	run := schedules.Run{JobID: job.ID, ScheduledFor: time.Now(), StartedAt: time.Now(), FinishedAt: &finished, Outcome: schedules.RunFailed, Reason: "up: operation failed with exit code 1", Targets: []schedules.RunTarget{
-		{ServerID: f.first.ID, Position: 0, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", Steps: []schedules.RunStep{
+		{ServerID: f.first.ID, StackName: "core", Position: 0, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", Steps: []schedules.RunStep{
 			{Position: 1, Type: schedules.StepPull, State: schedules.TargetSucceeded, ExitCode: &success, OperationLogID: &pullID, StartedAt: &finished, FinishedAt: &finished},
-			{Position: 0, Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "down"}, State: schedules.TargetSucceeded},
+			{Position: 0, Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"php", "artisan", "down"}, State: schedules.TargetSucceeded},
 			{Position: 2, Type: schedules.StepUp, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", ExitCode: &failure, OperationLogID: &upID},
-			{Position: 3, Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "up"}, RunAfterFailure: true, State: schedules.TargetSucceeded},
+			{Position: 3, Type: schedules.StepCompose, Operation: "restart", Services: []string{"web"}, Arguments: []string{"-t", "5"}, RunAfterFailure: true, State: schedules.TargetSucceeded},
 		}},
-		{ServerID: f.second.ID, Position: 1, State: schedules.TargetNotReached},
+		{ServerID: f.second.ID, StackName: "edge", Position: 1, State: schedules.TargetNotReached},
 	}}
 	require.NoError(t, f.app.DB.Create(&run).Error)
 
@@ -505,13 +603,13 @@ func TestScheduledJobRunDetailShowsEachServer(t *testing.T) {
 		detail.Data.Targets[0].Steps[i].ID = 0
 	}
 	assert.Equal(t, []schedules.JobRunTargetInfo{
-		{ServerID: f.first.ID, ServerName: "sapi-run-first", Position: 0, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", Steps: []schedules.JobRunStepInfo{
-			{Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "down"}, State: schedules.TargetSucceeded},
-			{Type: schedules.StepPull, Arguments: []string{}, State: schedules.TargetSucceeded, ExitCode: &success, OperationLogID: &pullID},
-			{Type: schedules.StepUp, Arguments: []string{}, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", ExitCode: &failure, OperationLogID: &upID},
-			{Type: schedules.StepCommand, Service: "app", Arguments: []string{"php", "artisan", "up"}, RunAfterFailure: true, State: schedules.TargetSucceeded},
+		{ServerID: f.first.ID, ServerName: "sapi-run-first", StackName: "core", Position: 0, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", Steps: []schedules.JobRunStepInfo{
+			{Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"php", "artisan", "down"}, State: schedules.TargetSucceeded},
+			{Type: schedules.StepPull, Services: []string{}, Arguments: []string{}, State: schedules.TargetSucceeded, ExitCode: &success, OperationLogID: &pullID},
+			{Type: schedules.StepUp, Services: []string{}, Arguments: []string{}, State: schedules.TargetFailed, Reason: "up: operation failed with exit code 1", ExitCode: &failure, OperationLogID: &upID},
+			{Type: schedules.StepCompose, Operation: "restart", Services: []string{"web"}, Arguments: []string{"-t", "5"}, RunAfterFailure: true, State: schedules.TargetSucceeded},
 		}},
-		{ServerID: f.second.ID, ServerName: "sapi-run-second", Position: 1, State: schedules.TargetNotReached, Steps: []schedules.JobRunStepInfo{}},
+		{ServerID: f.second.ID, ServerName: "sapi-run-second", StackName: "edge", Position: 1, State: schedules.TargetNotReached, Steps: []schedules.JobRunStepInfo{}},
 	}, detail.Data.Targets, "steps come back in job order with their outcome")
 
 	resp, err = f.owner.Get("/api/v1/schedules/" + Itoa(job.ID))
@@ -587,13 +685,13 @@ func TestScheduledJobStepOutputFollowsJobVisibility(t *testing.T) {
 	require.Equal(t, int64(1), withoutRead.RowsAffected, "the watcher keeps schedules.manage but loses stacks.read on the first server")
 	removed := uint(987654)
 	run := schedules.Run{JobID: job.ID, ScheduledFor: time.Now(), StartedAt: time.Now(), Outcome: schedules.RunFailed, Targets: []schedules.RunTarget{
-		{ServerID: f.first.ID, Position: 0, State: schedules.TargetSucceeded, Steps: []schedules.RunStep{
+		{ServerID: f.first.ID, StackName: "core", Position: 0, State: schedules.TargetSucceeded, Steps: []schedules.RunStep{
 			{Position: 0, Type: schedules.StepPull, State: schedules.TargetSucceeded, OperationLogID: operation(f.first.ID, "pull", "pulled core images")},
-			{Position: 1, Type: schedules.StepCommand, Service: "app", Arguments: []string{"env"}, State: schedules.TargetSucceeded, OperationLogID: operation(f.first.ID, "exec", "DB_PASSWORD=first")},
+			{Position: 1, Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"env"}, State: schedules.TargetSucceeded, OperationLogID: operation(f.first.ID, "exec", "DB_PASSWORD=first")},
 			{Position: 2, Type: schedules.StepWaitHealthy, State: schedules.TargetSucceeded},
 		}},
-		{ServerID: f.second.ID, Position: 1, State: schedules.TargetFailed, Steps: []schedules.RunStep{
-			{Position: 0, Type: schedules.StepCommand, Service: "app", Arguments: []string{"env"}, State: schedules.TargetSucceeded, OperationLogID: operation(f.second.ID, "exec", "DB_PASSWORD=second")},
+		{ServerID: f.second.ID, StackName: "core", Position: 1, State: schedules.TargetFailed, Steps: []schedules.RunStep{
+			{Position: 0, Type: schedules.StepCommand, Services: []string{"app"}, Arguments: []string{"env"}, State: schedules.TargetSucceeded, OperationLogID: operation(f.second.ID, "exec", "DB_PASSWORD=second")},
 			{Position: 1, Type: schedules.StepUp, State: schedules.TargetFailed, OperationLogID: &removed},
 		}},
 	}}

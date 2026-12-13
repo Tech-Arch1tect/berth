@@ -186,8 +186,12 @@ func (h *APIHandler) Delete(c echo.Context) error {
 	if err != nil {
 		return h.respondError(c, err)
 	}
+	targets := make([]map[string]any, 0, len(job.Targets))
+	for _, target := range job.Targets {
+		targets = append(targets, map[string]any{"server_id": target.ServerID, "stack_name": target.StackName})
+	}
 	h.audit(c, p, security.EventScheduledJobDeleted, job.ID, job.Name, map[string]any{
-		"stack_name":    job.StackName,
+		"targets":       targets,
 		"owner_user_id": job.OwnerUserID,
 	})
 	return response.OK(c, DeleteResponse{Message: "Scheduled job deleted"})
@@ -246,9 +250,12 @@ func (h *APIHandler) audit(c echo.Context, p authz.Principal, event string, jobI
 }
 
 func requestMetadata(req JobRequest) map[string]any {
+	targets := make([]map[string]any, 0, len(req.Targets))
+	for _, target := range req.Targets {
+		targets = append(targets, map[string]any{"server_id": target.ServerID, "stack_name": target.StackName})
+	}
 	return map[string]any{
-		"stack_name":      req.StackName,
-		"server_ids":      req.ServerIDs,
+		"targets":         targets,
 		"cron_expression": req.CronExpression,
 		"timezone":        req.Timezone,
 		"window_end":      req.WindowEnd,
@@ -268,7 +275,7 @@ func (h *APIHandler) respondError(c echo.Context, err error) error {
 	case errors.Is(err, ErrJobRunInProgress):
 		return response.Conflict(c, err.Error())
 	case errors.Is(err, ErrInvalidCron), errors.Is(err, ErrCronNeverRuns), errors.Is(err, ErrInvalidTimezone), errors.Is(err, ErrInvalidWindowEnd),
-		errors.Is(err, ErrJobStepsRequired), errors.Is(err, ErrDestinationMissing):
+		errors.Is(err, ErrDestinationMissing):
 		return response.BadRequest(c, err.Error())
 	default:
 		h.logger.Error("scheduled job request failed", zap.String("path", c.Path()), zap.Error(err))

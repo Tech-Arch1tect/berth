@@ -3,6 +3,7 @@ package schedules
 import (
 	"errors"
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -10,12 +11,15 @@ import (
 
 	"berth/internal/domain/notifications"
 	"berth/internal/pkg/validation"
+
+	"github.com/tech-arch1tect/berth-agent/composeoptions"
 )
 
 const (
 	maxJobNameLength         = 100
-	maxJobServers            = 200
-	maxJobSteps              = 50
+	maxJobTargets            = 200
+	maxTargetSteps           = 50
+	maxStepServices          = 100
 	maxSettleSeconds         = 600
 	minTimeoutSeconds        = 10
 	maxTimeoutSeconds        = 3600
@@ -27,9 +31,11 @@ const (
 
 var serviceNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 
+var composeOperations = []string{"up", "down", "start", "stop", "restart", "pull"}
+
 var (
 	ErrJobNotFound          = errors.New("scheduled job not found")
-	ErrJobNotPermitted      = errors.New("every chosen server needs schedules.manage and stacks.read on the stack, plus stacks.manage for pull, up and command steps and backups.manage for backup steps that run there")
+	ErrJobNotPermitted      = errors.New("every target needs schedules.manage and stacks.read on its stack, plus stacks.manage for pull, up, compose and command steps and backups.manage for backup steps")
 	ErrJobNotEditable       = errors.New("only the job's owner or an administrator can change or delete it")
 	ErrJobNotOperable       = errors.New("only someone who could create this job can run or resume it")
 	ErrJobRunInProgress     = errors.New("the job has a run in progress")
@@ -41,54 +47,52 @@ var (
 	ErrRunPageInvalid       = errors.New("page must be at least 1 and per_page between 1 and 100")
 	ErrJobNameRequired      = errors.New("name is required")
 	ErrJobNameTooLong       = errors.New("name must be at most 100 characters")
-	ErrJobServersRequired   = errors.New("choose at least one server")
-	ErrJobTooManyServers    = errors.New("a job can update at most 200 servers")
-	ErrJobDuplicateServer   = errors.New("each server can appear only once")
-	ErrJobStepsRequired     = errors.New("add at least one step")
-	ErrJobTooManySteps      = errors.New("a job can have at most 50 steps")
+	ErrJobTargetsRequired   = errors.New("add at least one target")
+	ErrJobTooManyTargets    = errors.New("a job can have at most 200 targets")
 	ErrNotifyOnInvalid      = errors.New("notify_on must be failures or every_run")
 	ErrTooManyDestinations  = errors.New("a job can notify at most 20 destinations")
 	ErrDuplicateDestination = errors.New("each notification destination can appear only once")
 	ErrDestinationMissing   = errors.New("a chosen notification destination does not exist")
 )
 
-type StepError struct {
-	Position int
-	Problem  string
+type TargetError struct {
+	Target  int
+	Step    int
+	Problem string
 }
 
-func (e *StepError) Error() string {
-	return fmt.Sprintf("step %d: %s", e.Position+1, e.Problem)
+func (e *TargetError) Error() string {
+	if e.Step < 0 {
+		return fmt.Sprintf("target %d: %s", e.Target+1, e.Problem)
+	}
+	return fmt.Sprintf("target %d, step %d: %s", e.Target+1, e.Step+1, e.Problem)
 }
 
 type StepRequest struct {
 	Type            string   `json:"type"`
-	Service         string   `json:"service,omitempty"`
+	Operation       string   `json:"operation,omitempty"`
+	Services        []string `json:"services,omitempty"`
 	Arguments       []string `json:"arguments,omitempty"`
 	TimeoutSeconds  int      `json:"timeout_seconds,omitempty"`
 	SettleSeconds   int      `json:"settle_seconds,omitempty"`
 	RunAfterFailure bool     `json:"run_after_failure"`
-	ServerIDs       []uint   `json:"server_ids,omitempty"`
+}
+
+type TargetRequest struct {
+	ServerID          uint          `json:"server_id"`
+	StackName         string        `json:"stack_name"`
+	ContinueOnFailure bool          `json:"continue_on_failure"`
+	Steps             []StepRequest `json:"steps"`
 }
 
 type JobRequest struct {
-	Name           string        `json:"name"`
-	StackName      string        `json:"stack_name"`
-	ServerIDs      []uint        `json:"server_ids"`
-	CronExpression string        `json:"cron_expression"`
-	Timezone       string        `json:"timezone"`
-	WindowEnd      string        `json:"window_end"`
-	Steps          []StepRequest `json:"steps"`
-	NotifyOn       string        `json:"notify_on"`
-	DestinationIDs []uint        `json:"destination_ids"`
-}
-
-func DefaultSteps() []StepRequest {
-	return []StepRequest{
-		{Type: StepPull},
-		{Type: StepUp},
-		{Type: StepWaitHealthy, SettleSeconds: 10, TimeoutSeconds: 180},
-	}
+	Name           string          `json:"name"`
+	Targets        []TargetRequest `json:"targets"`
+	CronExpression string          `json:"cron_expression"`
+	Timezone       string          `json:"timezone"`
+	WindowEnd      string          `json:"window_end"`
+	NotifyOn       string          `json:"notify_on"`
+	DestinationIDs []uint          `json:"destination_ids"`
 }
 
 func (r *JobRequest) Validate() error {
@@ -97,12 +101,10 @@ func (r *JobRequest) Validate() error {
 		return ErrJobNameRequired
 	case len(r.Name) > maxJobNameLength:
 		return ErrJobNameTooLong
-	case len(r.ServerIDs) == 0:
-		return ErrJobServersRequired
-	case len(r.ServerIDs) > maxJobServers:
-		return ErrJobTooManyServers
-	case len(r.Steps) > maxJobSteps:
-		return ErrJobTooManySteps
+	case len(r.Targets) == 0:
+		return ErrJobTargetsRequired
+	case len(r.Targets) > maxJobTargets:
+		return ErrJobTooManyTargets
 	case len(r.DestinationIDs) > maxJobDestinations:
 		return ErrTooManyDestinations
 	}
@@ -118,44 +120,61 @@ func (r *JobRequest) Validate() error {
 			return ErrDuplicateDestination
 		}
 	}
-	if err := validation.ValidateStackName(r.StackName); err != nil {
-		return err
-	}
-	seen := make(map[uint]bool, len(r.ServerIDs))
-	for _, id := range r.ServerIDs {
-		if seen[id] {
-			return ErrJobDuplicateServer
-		}
-		seen[id] = true
-	}
-	for position, step := range r.Steps {
-		if problem := step.problem(r.ServerIDs); problem != "" {
-			return &StepError{Position: position, Problem: problem}
+	for position, target := range r.Targets {
+		if err := target.validate(position); err != nil {
+			return err
 		}
 	}
 	_, err := newSchedule(r.CronExpression, r.Timezone, r.WindowEnd, time.Now())
 	return err
 }
 
-func (s StepRequest) problem(jobServerIDs []uint) string {
-	for i, id := range s.ServerIDs {
-		if !slices.Contains(jobServerIDs, id) {
-			return "it lists a server that is not one of the job's servers"
-		}
-		if slices.Contains(s.ServerIDs[:i], id) {
-			return "it lists a server more than once"
+func (t TargetRequest) validate(position int) error {
+	if err := validation.ValidateStackName(t.StackName); err != nil {
+		return &TargetError{Target: position, Step: -1, Problem: err.Error()}
+	}
+	switch {
+	case len(t.Steps) == 0:
+		return &TargetError{Target: position, Step: -1, Problem: "add at least one step"}
+	case len(t.Steps) > maxTargetSteps:
+		return &TargetError{Target: position, Step: -1, Problem: fmt.Sprintf("a target can have at most %d steps", maxTargetSteps)}
+	}
+	for step, request := range t.Steps {
+		if problem := request.problem(); problem != "" {
+			return &TargetError{Target: position, Step: step, Problem: problem}
 		}
 	}
-	usesCommand := s.Service != "" || len(s.Arguments) > 0
+	return nil
+}
+
+func (s StepRequest) problem() string {
+	if s.Type != StepCompose && s.Operation != "" {
+		return fmt.Sprintf("%s steps take no operation", s.Type)
+	}
+	if problem := servicesProblem(s.Services); problem != "" {
+		return problem
+	}
 	switch s.Type {
 	case StepPull, StepUp, StepBackup:
-		if usesCommand || s.TimeoutSeconds != 0 || s.SettleSeconds != 0 {
-			return fmt.Sprintf("a %s step takes no service, command, timeout or settle time", s.Type)
+		if len(s.Services) > 0 || len(s.Arguments) > 0 || s.TimeoutSeconds != 0 || s.SettleSeconds != 0 {
+			return fmt.Sprintf("%s steps take no services, options, timeout or settle time", s.Type)
+		}
+	case StepCompose:
+		switch {
+		case !slices.Contains(composeOperations, s.Operation):
+			return "the operation must be up, down, start, stop, restart or pull"
+		case s.TimeoutSeconds != 0 || s.SettleSeconds != 0:
+			return "a compose step takes no timeout or settle time"
+		case s.Operation == "down" && slices.ContainsFunc(s.Arguments, removesVolumes):
+			return "a scheduled down cannot remove volumes"
+		}
+		if err := composeoptions.Validate(s.Operation, s.Arguments, math.MaxInt); err != nil {
+			return fmt.Sprintf("the options are not allowed for docker compose %s: %v", s.Operation, err)
 		}
 	case StepWaitHealthy:
 		switch {
-		case usesCommand:
-			return "a health wait takes no service or command"
+		case len(s.Arguments) > 0:
+			return "a health wait takes no command or options"
 		case s.SettleSeconds < 0 || s.SettleSeconds > maxSettleSeconds:
 			return fmt.Sprintf("the settle time must be between 0 and %d seconds", maxSettleSeconds)
 		case s.TimeoutSeconds < minTimeoutSeconds || s.TimeoutSeconds > maxTimeoutSeconds:
@@ -163,7 +182,7 @@ func (s StepRequest) problem(jobServerIDs []uint) string {
 		}
 	case StepCommand:
 		switch {
-		case !serviceNamePattern.MatchString(s.Service):
+		case len(s.Services) != 1:
 			return "choose the service the command runs in"
 		case len(s.Arguments) == 0 || s.Arguments[0] == "":
 			return "enter the command to run"
@@ -177,20 +196,33 @@ func (s StepRequest) problem(jobServerIDs []uint) string {
 			return fmt.Sprintf("the timeout must be between 1 and %d seconds", maxCommandTimeoutSeconds)
 		}
 	default:
-		return "the type must be pull, up, backup, command or wait_healthy"
+		return "the type must be pull, up, compose, backup, command or wait_healthy"
 	}
 	return ""
+}
+
+func servicesProblem(services []string) string {
+	if len(services) > maxStepServices {
+		return fmt.Sprintf("a step can name at most %d services", maxStepServices)
+	}
+	for i, service := range services {
+		if !serviceNamePattern.MatchString(service) {
+			return fmt.Sprintf("%q is not a valid service name", service)
+		}
+		if slices.Contains(services[:i], service) {
+			return "each service can appear only once"
+		}
+	}
+	return ""
+}
+
+func removesVolumes(argument string) bool {
+	return argument == "-v" || argument == "--volumes" || strings.HasPrefix(argument, "--volumes=")
 }
 
 type UserRef struct {
 	ID       uint   `json:"id"`
 	Username string `json:"username"`
-}
-
-type JobServerInfo struct {
-	ServerID   uint   `json:"server_id"`
-	ServerName string `json:"server_name"`
-	Deleted    bool   `json:"deleted"`
 }
 
 type JobRunSummary struct {
@@ -205,20 +237,27 @@ type JobRunSummary struct {
 
 type JobStepInfo struct {
 	Type            string   `json:"type"`
-	Service         string   `json:"service"`
+	Operation       string   `json:"operation"`
+	Services        []string `json:"services"`
 	Arguments       []string `json:"arguments"`
 	TimeoutSeconds  int      `json:"timeout_seconds"`
 	SettleSeconds   int      `json:"settle_seconds"`
 	RunAfterFailure bool     `json:"run_after_failure"`
-	ServerIDs       []uint   `json:"server_ids"`
+}
+
+type JobTargetInfo struct {
+	ServerID          uint          `json:"server_id"`
+	ServerName        string        `json:"server_name"`
+	ServerDeleted     bool          `json:"server_deleted"`
+	StackName         string        `json:"stack_name"`
+	ContinueOnFailure bool          `json:"continue_on_failure"`
+	Steps             []JobStepInfo `json:"steps"`
 }
 
 type JobInfo struct {
 	ID             uint                              `json:"id"`
 	Name           string                            `json:"name"`
-	StackName      string                            `json:"stack_name"`
-	Servers        []JobServerInfo                   `json:"servers"`
-	Steps          []JobStepInfo                     `json:"steps"`
+	Targets        []JobTargetInfo                   `json:"targets"`
 	CronExpression string                            `json:"cron_expression"`
 	Timezone       string                            `json:"timezone"`
 	WindowEnd      string                            `json:"window_end"`
@@ -239,7 +278,8 @@ type JobInfo struct {
 type JobRunStepInfo struct {
 	ID              uint       `json:"id"`
 	Type            string     `json:"type"`
-	Service         string     `json:"service"`
+	Operation       string     `json:"operation"`
+	Services        []string   `json:"services"`
 	Arguments       []string   `json:"arguments"`
 	RunAfterFailure bool       `json:"run_after_failure"`
 	State           string     `json:"state"`
@@ -253,6 +293,7 @@ type JobRunStepInfo struct {
 type JobRunTargetInfo struct {
 	ServerID   uint             `json:"server_id"`
 	ServerName string           `json:"server_name"`
+	StackName  string           `json:"stack_name"`
 	Position   int              `json:"position"`
 	State      string           `json:"state"`
 	Reason     string           `json:"reason"`

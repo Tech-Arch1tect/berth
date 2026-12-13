@@ -4,8 +4,8 @@ This is a test notification from Berth. The destination works.
 {{.Reason}}
 {{else}}
 Job: {{.JobName}}
-Stack: {{.StackName}}
-{{if eq .Event "job_paused"}}The job paused itself and will not run until it is resumed.
+{{if .StackName}}Stack: {{.StackName}}
+{{end}}{{if eq .Event "job_paused"}}The job paused itself and will not run until it is resumed.
 {{else}}Outcome: {{.Outcome}}
 {{end}}{{if .Reason}}Reason: {{.Reason}}
 {{end}}{{if .Server}}Server: {{.Server}}

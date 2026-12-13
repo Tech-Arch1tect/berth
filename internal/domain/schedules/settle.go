@@ -2,6 +2,7 @@ package schedules
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"berth/internal/domain/stack"
@@ -9,6 +10,7 @@ import (
 
 type settleWatch struct {
 	period    time.Duration
+	services  []string
 	firstSeen map[string]sighting
 }
 
@@ -17,13 +19,16 @@ type sighting struct {
 	at      time.Time
 }
 
-func newSettleWatch(period time.Duration) *settleWatch {
-	return &settleWatch{period: period, firstSeen: map[string]sighting{}}
+func newSettleWatch(period time.Duration, services []string) *settleWatch {
+	return &settleWatch{period: period, services: services, firstSeen: map[string]sighting{}}
 }
 
 func (w *settleWatch) observe(details *stack.StackDetails, now time.Time) (settled bool, failure, pending string) {
 	containers := 0
 	for _, service := range details.Services {
+		if len(w.services) > 0 && !slices.Contains(w.services, service.Name) {
+			continue
+		}
 		for _, container := range service.Containers {
 			containers++
 			waiting, failed := w.assess(container, now)
@@ -34,6 +39,9 @@ func (w *settleWatch) observe(details *stack.StackDetails, now time.Time) (settl
 				pending = waiting
 			}
 		}
+	}
+	if containers == 0 && len(w.services) > 0 {
+		return false, "the chosen services have no containers", ""
 	}
 	if containers == 0 {
 		return false, "the stack has no containers", ""

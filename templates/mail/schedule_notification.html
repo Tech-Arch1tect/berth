@@ -45,7 +45,7 @@
     {{if eq .Event "job_paused"}}<p>The job paused itself and will not run until it is resumed.</p>{{end}}
     <table>
         <tr><th>Job</th><td>{{.JobName}}</td></tr>
-        <tr><th>Stack</th><td>{{.StackName}}</td></tr>
+        {{if .StackName}}<tr><th>Stack</th><td>{{.StackName}}</td></tr>{{end}}
         {{if .Outcome}}<tr><th>Outcome</th><td>{{.Outcome}}</td></tr>{{end}}
         {{if .Reason}}<tr><th>Reason</th><td>{{.Reason}}</td></tr>{{end}}
         {{if .Server}}<tr><th>Server</th><td>{{.Server}}</td></tr>{{end}}

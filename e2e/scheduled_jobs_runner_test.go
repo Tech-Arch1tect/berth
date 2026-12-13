@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -77,59 +78,64 @@ func newScheduleAgent(t *testing.T, app *TestApp, name string, calls *scheduleCa
 	}
 
 	operationIDs := 0
-	mockAgent.RegisterHandler("/api/stacks/core/operations", func(w http.ResponseWriter, r *http.Request) {
-		raw, _ := io.ReadAll(r.Body)
-		var body agentOperationBody
-		_ = json.Unmarshal(raw, &body)
-		call := name + ":" + body.Command
-		if body.Command == "exec" {
-			call += " " + strings.Join(body.Options, " ")
+	for _, stackName := range []string{"core", "edge"} {
+		label := name
+		if stackName != "core" {
+			label += "/" + stackName
 		}
-		calls.add(call)
-		agent.mu.Lock()
-		agent.requests = append(agent.requests, body)
-		operationIDs++
-		operationID := fmt.Sprintf("%s-%d", name, operationIDs)
-		onUp := agent.onUp
-		key := call[len(name)+1:]
-		exitCode, incomplete, delay := agent.exitCodes[key], agent.incomplete[key], agent.delays[key]
-		agent.mu.Unlock()
-		if body.Command == "up" && onUp != nil {
-			onUp()
-		}
-		mockAgent.RegisterHandler("/api/operations/"+operationID+"/stream", func(w http.ResponseWriter, r *http.Request) {
-			time.Sleep(delay)
-			w.Header().Set("Content-Type", "text/event-stream")
-			w.WriteHeader(http.StatusOK)
-			now := time.Now().UTC().Format(time.RFC3339Nano)
-			frames := []string{fmt.Sprintf(`{"type":"stdout","data":"%s","timestamp":"%s"}`, body.Command, now)}
-			if !incomplete {
-				frames = append(frames, fmt.Sprintf(`{"type":"complete","success":%t,"exitCode":%d,"timestamp":"%s"}`, exitCode == 0, exitCode, now))
+		mockAgent.RegisterHandler("/api/stacks/"+stackName+"/operations", func(w http.ResponseWriter, r *http.Request) {
+			raw, _ := io.ReadAll(r.Body)
+			var body agentOperationBody
+			_ = json.Unmarshal(raw, &body)
+			key := body.Command
+			if body.Command == "exec" {
+				key += " " + strings.Join(body.Options, " ")
 			}
-			mockAgent.StreamFrames(w, r, frames...)
+			calls.add(label + ":" + key)
+			agent.mu.Lock()
+			agent.requests = append(agent.requests, body)
+			operationIDs++
+			operationID := fmt.Sprintf("%s-%d", name, operationIDs)
+			onUp := agent.onUp
+			exitCode, incomplete, delay := agent.exitCodes[key], agent.incomplete[key], agent.delays[key]
+			agent.mu.Unlock()
+			if body.Command == "up" && onUp != nil {
+				onUp()
+			}
+			mockAgent.RegisterHandler("/api/operations/"+operationID+"/stream", func(w http.ResponseWriter, r *http.Request) {
+				time.Sleep(delay)
+				w.Header().Set("Content-Type", "text/event-stream")
+				w.WriteHeader(http.StatusOK)
+				now := time.Now().UTC().Format(time.RFC3339Nano)
+				frames := []string{fmt.Sprintf(`{"type":"stdout","data":"%s","timestamp":"%s"}`, body.Command, now)}
+				if !incomplete {
+					frames = append(frames, fmt.Sprintf(`{"type":"complete","success":%t,"exitCode":%d,"timestamp":"%s"}`, exitCode == 0, exitCode, now))
+				}
+				mockAgent.StreamFrames(w, r, frames...)
+			})
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprintf(w, `{"operationId":"%s"}`, operationID)
 		})
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"operationId":"%s"}`, operationID)
-	})
-	mockAgent.RegisterHandler("/api/stacks/core", func(w http.ResponseWriter, r *http.Request) {
-		agent.mu.Lock()
-		status, containers, names := agent.detailStatus, agent.details(), agent.services
-		agent.mu.Unlock()
-		if status != 0 {
-			w.WriteHeader(status)
-			return
-		}
-		services := make([]stack.ComposeService, 0, len(names))
-		for i, service := range names {
-			if i == 0 {
-				services = append(services, stack.ComposeService{Name: service, Containers: containers})
-			} else {
-				services = append(services, stack.ComposeService{Name: service, Containers: []stack.Container{}})
+		mockAgent.RegisterHandler("/api/stacks/"+stackName, func(w http.ResponseWriter, r *http.Request) {
+			agent.mu.Lock()
+			status, containers, names := agent.detailStatus, agent.details(), agent.services
+			agent.mu.Unlock()
+			if status != 0 {
+				w.WriteHeader(status)
+				return
 			}
-		}
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(stack.StackDetails{Name: "core", Services: services})
-	})
+			services := make([]stack.ComposeService, 0, len(names))
+			for i, service := range names {
+				if i == 0 {
+					services = append(services, stack.ComposeService{Name: service, Containers: containers})
+				} else {
+					services = append(services, stack.ComposeService{Name: service, Containers: []stack.Container{}})
+				}
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(stack.StackDetails{Name: stackName, Services: services})
+		})
+	}
 	return agent
 }
 
@@ -175,20 +181,19 @@ func (f scheduleFixture) insertJob(t *testing.T, ownerID uint, change func(*sche
 	job := schedules.Job{
 		OwnerUserID:    ownerID,
 		Name:           "patch core",
-		StackName:      "core",
 		CronExpression: "0 3 * * *",
 		Timezone:       "Europe/London",
 		NextRunAt:      &due,
-		Servers: []schedules.JobServer{
-			{ServerID: f.first.server.ID, Position: 0},
-			{ServerID: f.second.server.ID, Position: 1},
+		Targets: []schedules.JobTarget{
+			{ServerID: f.first.server.ID, StackName: "core", Position: 0},
+			{ServerID: f.second.server.ID, StackName: "core", Position: 1},
 		},
-		Steps: jobSteps(
-			schedules.JobStep{Type: schedules.StepPull},
-			schedules.JobStep{Type: schedules.StepUp},
-			schedules.JobStep{Type: schedules.StepWaitHealthy, TimeoutSeconds: 5},
-		),
 	}
+	everyTarget(&job,
+		schedules.JobStep{Type: schedules.StepPull},
+		schedules.JobStep{Type: schedules.StepUp},
+		schedules.JobStep{Type: schedules.StepWaitHealthy, TimeoutSeconds: 5},
+	)
 	if change != nil {
 		change(&job)
 	}
@@ -197,10 +202,17 @@ func (f scheduleFixture) insertJob(t *testing.T, ownerID uint, change func(*sche
 }
 
 func jobSteps(steps ...schedules.JobStep) []schedules.JobStep {
+	steps = slices.Clone(steps)
 	for i := range steps {
 		steps[i].Position = i
 	}
 	return steps
+}
+
+func everyTarget(job *schedules.Job, steps ...schedules.JobStep) {
+	for i := range job.Targets {
+		job.Targets[i].Steps = jobSteps(steps...)
+	}
 }
 
 func stepStates(target schedules.RunTarget) []string {
@@ -340,8 +352,8 @@ func TestScheduledJobFailsAContainerThatKeepsRestarting(t *testing.T) {
 		}
 	})
 	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
-		j.Steps[2].SettleSeconds = 1
-		j.Steps[2].TimeoutSeconds = 3
+		j.Targets[0].Steps[2].SettleSeconds = 1
+		j.Targets[0].Steps[2].TimeoutSeconds = 3
 	})
 
 	f.runDue(t)
@@ -555,7 +567,7 @@ func TestScheduledJobDueWhileThePreviousRunIsGoingIsSkipped(t *testing.T) {
 }
 
 func commandStep(service string, runAfterFailure bool, arguments ...string) schedules.JobStep {
-	return schedules.JobStep{Type: schedules.StepCommand, Service: service, Arguments: arguments, TimeoutSeconds: 30, RunAfterFailure: runAfterFailure}
+	return schedules.JobStep{Type: schedules.StepCommand, Services: []string{service}, Arguments: arguments, TimeoutSeconds: 30, RunAfterFailure: runAfterFailure}
 }
 
 func TestScheduledJobRunsStepsInOrderAndCleanUpStepsAfterAFailure(t *testing.T) {
@@ -563,7 +575,7 @@ func TestScheduledJobRunsStepsInOrderAndCleanUpStepsAfterAFailure(t *testing.T) 
 	f := setupScheduleFixture(t, "sched-steps")
 	f.first.set(func(a *scheduleAgent) { a.exitCodes["up"] = 1 })
 	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
-		j.Steps = jobSteps(
+		everyTarget(j,
 			commandStep("web", false, "php", "artisan", "down"),
 			schedules.JobStep{Type: schedules.StepPull},
 			schedules.JobStep{Type: schedules.StepUp},
@@ -601,13 +613,19 @@ func TestScheduledJobRunsStepsInOrderAndCleanUpStepsAfterAFailure(t *testing.T) 
 	assert.Equal(t, "exec", command, "the command's output is an operation in Activity")
 }
 
-func TestScheduledJobStepsCanBeLimitedToSomeServers(t *testing.T) {
+func TestScheduledJobRunsEachTargetsOwnStepsOnItsOwnStack(t *testing.T) {
 	t.Parallel()
-	f := setupScheduleFixture(t, "sched-stepservers")
-	dump := commandStep("db", false, "sh", "-c", "pg_dump app > /backups/app.sql")
-	dump.ServerIDs = []uint{f.second.server.ID}
+	f := setupScheduleFixture(t, "sched-targets")
 	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
-		j.Steps = jobSteps(dump, schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
+		j.Targets[0].Steps = jobSteps(schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
+		j.Targets[1].StackName = "edge"
+		j.Targets[1].Steps = jobSteps(
+			schedules.JobStep{Type: schedules.StepCompose, Operation: "restart", Services: []string{"web", "db"}, Arguments: []string{"-t", "5"}},
+			schedules.JobStep{Type: schedules.StepWaitHealthy, Services: []string{"web"}, TimeoutSeconds: 5},
+		)
+		j.Targets = append(j.Targets, schedules.JobTarget{ServerID: f.first.server.ID, StackName: "edge", Position: 2, Steps: jobSteps(
+			schedules.JobStep{Type: schedules.StepCompose, Operation: "stop", Services: []string{"db"}},
+		)})
 	})
 
 	f.runDue(t)
@@ -616,10 +634,53 @@ func TestScheduledJobStepsCanBeLimitedToSomeServers(t *testing.T) {
 	assert.Equal(t, schedules.RunSucceeded, run.Outcome, run.Reason)
 	assert.Equal(t, []string{
 		f.first.name + ":pull", f.first.name + ":up",
-		f.second.name + ":exec sh -c pg_dump app > /backups/app.sql", f.second.name + ":pull", f.second.name + ":up",
+		f.second.name + "/edge:restart",
+		f.first.name + "/edge:stop",
 	}, f.calls.list())
-	assert.Len(t, run.Targets[0].Steps, 2)
-	assert.Len(t, run.Targets[1].Steps, 3)
+	assert.Equal(t, []string{"core", "edge", "edge"}, []string{run.Targets[0].StackName, run.Targets[1].StackName, run.Targets[2].StackName})
+
+	f.second.mu.Lock()
+	restart := f.second.requests[0]
+	f.second.mu.Unlock()
+	assert.Equal(t, agentOperationBody{Command: "restart", Options: []string{"-t", "5"}, Services: []string{"web", "db"}}, restart)
+	steps := run.Targets[1].Steps
+	require.Len(t, steps, 2)
+	assert.Equal(t, schedules.StepCompose, steps[0].Type)
+	assert.Equal(t, "restart", steps[0].Operation)
+	assert.Equal(t, []string{"web", "db"}, steps[0].Services)
+	require.NotNil(t, steps[0].OperationLogID)
+	var logged struct {
+		Command   string
+		StackName string
+	}
+	require.NoError(t, f.app.DB.Table("operation_logs").Select("command, stack_name").Where("id = ?", *steps[0].OperationLogID).Scan(&logged).Error)
+	assert.Equal(t, "restart", logged.Command)
+	assert.Equal(t, "edge", logged.StackName, "the operation runs against the target's own stack")
+}
+
+func TestScheduledJobCarriesOnPastAFailedTargetOnlyWhenTheTargetAllowsIt(t *testing.T) {
+	t.Parallel()
+	for i, carryOn := range []bool{true, false} {
+		t.Run(fmt.Sprintf("continue on failure %t", carryOn), func(t *testing.T) {
+			t.Parallel()
+			f := setupScheduleFixture(t, fmt.Sprintf("sched-carryon-%d", i))
+			f.first.set(func(a *scheduleAgent) { a.exitCodes["up"] = 1 })
+			job := f.insertJob(t, f.adminID, func(j *schedules.Job) { j.Targets[0].ContinueOnFailure = carryOn })
+
+			f.runDue(t)
+
+			run := f.onlyRun(t, job.ID)
+			assert.Equal(t, schedules.RunFailed, run.Outcome, "a failed target fails the run even when later targets go ahead")
+			assert.Equal(t, "up: operation failed with exit code 1", run.Reason)
+			if carryOn {
+				assert.Equal(t, []string{schedules.TargetFailed, schedules.TargetSucceeded}, targetStateList(run))
+				assert.Equal(t, []string{f.first.name + ":pull", f.first.name + ":up", f.second.name + ":pull", f.second.name + ":up"}, f.calls.list())
+				return
+			}
+			assert.Equal(t, []string{schedules.TargetFailed, schedules.TargetNotReached}, targetStateList(run))
+			assert.Equal(t, []string{f.first.name + ":pull", f.first.name + ":up"}, f.calls.list())
+		})
+	}
 }
 
 func TestScheduledJobCommandThatTimesOutFailsAndCleanUpStillRuns(t *testing.T) {
@@ -632,7 +693,7 @@ func TestScheduledJobCommandThatTimesOutFailsAndCleanUpStillRuns(t *testing.T) {
 	slow := commandStep("web", false, "sleep", "600")
 	slow.TimeoutSeconds = 1
 	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
-		j.Steps = jobSteps(slow, schedules.JobStep{Type: schedules.StepPull}, commandStep("web", true, "echo", "done"))
+		everyTarget(j, slow, schedules.JobStep{Type: schedules.StepPull}, commandStep("web", true, "echo", "done"))
 	})
 
 	f.runDue(t)
@@ -667,7 +728,7 @@ func TestScheduledJobSkipsServersItCannotStartOnWithoutTouchingThem(t *testing.T
 			t.Parallel()
 			f := setupScheduleFixture(t, fmt.Sprintf("sched-skip-%d", i))
 			job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
-				j.Steps = jobSteps(commandStep("db", false, "true"), schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
+				everyTarget(j, commandStep("db", false, "true"), schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
 			})
 			tc.breakServer(t, f)
 
@@ -703,7 +764,7 @@ func TestScheduledJobBackupStepFailsWhenBackupsAreNotEnabled(t *testing.T) {
 	f := setupScheduleFixture(t, "sched-nobackup")
 	require.NoError(t, f.app.DB.Model(&server.Server{}).Where("id = ?", f.first.server.ID).Update("backups_enabled", false).Error)
 	job := f.insertJob(t, f.adminID, func(j *schedules.Job) {
-		j.Steps = jobSteps(schedules.JobStep{Type: schedules.StepBackup}, schedules.JobStep{Type: schedules.StepPull})
+		everyTarget(j, schedules.JobStep{Type: schedules.StepBackup}, schedules.JobStep{Type: schedules.StepPull})
 	})
 
 	f.runDue(t)
@@ -724,9 +785,9 @@ func TestScheduledJobSkipsAServerWhereABackupStepNeedsBackupsManage(t *testing.T
 	for _, perm := range []string{permnames.StacksRead, permnames.StacksManage, permnames.SchedulesManage} {
 		grantStackPermission(t, adminClient, owner.roleID, f.second.server.ID, perm)
 	}
-	backup := schedules.JobStep{Type: schedules.StepBackup, ServerIDs: []uint{f.first.server.ID}}
 	job := f.insertJob(t, owner.userID, func(j *schedules.Job) {
-		j.Steps = jobSteps(backup, schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
+		j.Targets[0].Steps = jobSteps(schedules.JobStep{Type: schedules.StepBackup}, schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
+		j.Targets[1].Steps = jobSteps(schedules.JobStep{Type: schedules.StepPull}, schedules.JobStep{Type: schedules.StepUp})
 	})
 
 	f.runDue(t)

@@ -190,9 +190,12 @@ func TestMonitoringReportsNamesAndStatesOnly(t *testing.T) {
 
 	nextRun := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	job := schedules.Job{
-		OwnerUserID: f.adminID, Name: "patch core", StackName: "proxy", CronExpression: "0 3 * * 0",
+		OwnerUserID: f.adminID, Name: "patch core", CronExpression: "0 3 * * 0",
 		Timezone: "UTC", NextRunAt: &nextRun,
-		Servers: []schedules.JobServer{{ServerID: healthy.ID, Position: 0}, {ServerID: broken.ID, Position: 1}},
+		Targets: []schedules.JobTarget{
+			{ServerID: healthy.ID, StackName: "proxy", Position: 0},
+			{ServerID: broken.ID, StackName: "tunnel", Position: 1},
+		},
 	}
 	require.NoError(t, f.app.DB.Create(&job).Error)
 	finished := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
@@ -239,8 +242,10 @@ func TestMonitoringReportsNamesAndStatesOnly(t *testing.T) {
 
 	require.Len(t, report.ScheduledJobs, 1)
 	assert.Equal(t, "patch core", report.ScheduledJobs[0].Name)
-	assert.Equal(t, "proxy", report.ScheduledJobs[0].Stack)
-	assert.Equal(t, []string{"mon-report-alpha", "mon-report-bravo"}, report.ScheduledJobs[0].Servers)
+	assert.Equal(t, []schedules.JobTargetStatus{
+		{Server: "mon-report-alpha", Stack: "proxy"},
+		{Server: "mon-report-bravo", Stack: "tunnel"},
+	}, report.ScheduledJobs[0].Targets)
 	assert.False(t, report.ScheduledJobs[0].Paused)
 	require.NotNil(t, report.ScheduledJobs[0].NextRunAt)
 	assert.True(t, nextRun.Equal(*report.ScheduledJobs[0].NextRunAt))

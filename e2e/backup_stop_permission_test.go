@@ -97,6 +97,11 @@ func TestRestoringFilesOrSecretsNeedsTheirOwnPermission(t *testing.T) {
 
 func grantStackPermission(t *testing.T, adminClient *e2etesting.HTTPClient, roleID, serverID uint, permission string) {
 	t.Helper()
+	grantStackPatternPermission(t, adminClient, roleID, serverID, permission, "*")
+}
+
+func grantStackPatternPermission(t *testing.T, adminClient *e2etesting.HTTPClient, roleID, serverID uint, permission, stackPattern string) {
+	t.Helper()
 	permsResp, err := adminClient.Get("/api/v1/admin/permissions")
 	require.NoError(t, err)
 	var permList response.Response[rbac.ListPermissionsData]
@@ -108,7 +113,7 @@ func grantStackPermission(t *testing.T, adminClient *e2etesting.HTTPClient, role
 		}
 	}
 	resp, err := adminClient.Post("/api/v1/admin/roles/"+Itoa(roleID)+"/stack-permissions", map[string]any{
-		"server_id": serverID, "permission_id": permID, "stack_pattern": "*",
+		"server_id": serverID, "permission_id": permID, "stack_pattern": stackPattern,
 	})
 	require.NoError(t, err)
 	require.Equal(t, http.StatusCreated, resp.StatusCode, resp.GetString())

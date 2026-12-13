@@ -3,6 +3,7 @@ package schedules
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"berth/internal/domain/notifications"
@@ -37,12 +38,11 @@ func (r *Runner) notifyPaused(job Job, reason string) {
 		ctx, cancel := context.WithTimeout(context.Background(), notificationTimeout)
 		defer cancel()
 		message := notifications.Message{
-			Event:     notifications.EventJobPaused,
-			JobID:     job.ID,
-			JobName:   job.Name,
-			StackName: job.StackName,
-			Reason:    reason,
-			URL:       r.link(job.ID, 0),
+			Event:   notifications.EventJobPaused,
+			JobID:   job.ID,
+			JobName: job.Name,
+			Reason:  reason,
+			URL:     r.link(job.ID, 0),
 		}
 		for _, delivery := range r.notifier.Deliver(ctx, ids, fmt.Sprintf("Berth: %s paused itself", job.Name), message) {
 			if delivery.State != notifications.DeliverySent {
@@ -121,7 +121,6 @@ func runMessage(job Job, run Run, serverName, url string) (string, notifications
 		Event:        notifications.EventRunFinished,
 		JobID:        job.ID,
 		JobName:      job.Name,
-		StackName:    job.StackName,
 		RunID:        run.ID,
 		Outcome:      run.Outcome,
 		Reason:       run.Reason,
@@ -132,6 +131,7 @@ func runMessage(job Job, run Run, serverName, url string) (string, notifications
 		URL:          url,
 	}
 	if target := failingTarget(run); target != nil {
+		message.StackName = target.StackName
 		if target.Reason != "" {
 			message.Reason = target.Reason
 		}
@@ -157,10 +157,16 @@ func stepLabel(step RunStep) string {
 		return "Recreate containers (up)"
 	case StepBackup:
 		return "Back up the stack"
+	case StepCompose:
+		label := "docker compose " + step.Operation
+		if len(step.Services) > 0 {
+			label += " (" + strings.Join(step.Services, ", ") + ")"
+		}
+		return label
 	case StepWaitHealthy:
 		return "Wait until healthy"
 	case StepCommand:
-		return "Command in service " + step.Service
+		return "Command in service " + strings.Join(step.Services, ", ")
 	default:
 		return step.Type
 	}

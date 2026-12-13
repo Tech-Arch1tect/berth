@@ -24,7 +24,7 @@ func TestStartMarksRunsLeftRunningByAStoppedBerthAsInterrupted(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&Job{}, &JobDestination{}, &Run{}, &RunTarget{}, &RunStep{}, &RunNotification{}))
-	job := Job{Name: "patch core", StackName: "core", CronExpression: "0 3 * * *", Timezone: "UTC", NotifyOn: NotifyFailures,
+	job := Job{Name: "patch core", CronExpression: "0 3 * * *", Timezone: "UTC", NotifyOn: NotifyFailures,
 		Destinations: []JobDestination{{DestinationID: 7}}}
 	require.NoError(t, db.Create(&job).Error)
 

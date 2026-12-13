@@ -36,7 +36,7 @@ func TestSettleWatchJudgesHealthcheckedContainersByTheirStatus(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			settled, failure, pending := newSettleWatch(0).observe(stackWith(tc.container), now)
+			settled, failure, pending := newSettleWatch(0, nil).observe(stackWith(tc.container), now)
 			assert.Equal(t, tc.settled, settled)
 			assert.Equal(t, tc.failure, failure)
 			assert.Equal(t, tc.pendingPrefix, pending)
@@ -45,9 +45,27 @@ func TestSettleWatchJudgesHealthcheckedContainersByTheirStatus(t *testing.T) {
 }
 
 func TestSettleWatchFailsAStackWithoutContainers(t *testing.T) {
-	settled, failure, _ := newSettleWatch(0).observe(&stack.StackDetails{Services: []stack.ComposeService{{Name: "web"}}}, time.Now())
+	settled, failure, _ := newSettleWatch(0, nil).observe(&stack.StackDetails{Services: []stack.ComposeService{{Name: "web"}}}, time.Now())
 	assert.False(t, settled)
 	assert.Equal(t, "the stack has no containers", failure)
+}
+
+func TestSettleWatchJudgesOnlyTheChosenServices(t *testing.T) {
+	details := &stack.StackDetails{Services: []stack.ComposeService{
+		{Name: "web", Containers: []stack.Container{{Name: "web-1", State: "running", Health: withHealth("healthy")}}},
+		{Name: "worker", Containers: []stack.Container{{Name: "worker-1", State: "exited"}}},
+		{Name: "cache"},
+	}}
+
+	settled, failure, _ := newSettleWatch(0, []string{"web"}).observe(details, time.Now())
+	assert.True(t, settled, "a stopped service outside the chosen ones does not fail the wait")
+	assert.Empty(t, failure)
+
+	_, failure, _ = newSettleWatch(0, []string{"web", "worker"}).observe(details, time.Now())
+	assert.Equal(t, "container worker-1 is exited", failure)
+
+	_, failure, _ = newSettleWatch(0, []string{"cache"}).observe(details, time.Now())
+	assert.Equal(t, "the chosen services have no containers", failure)
 }
 
 func TestSettleWatchNeedsEveryContainerToPass(t *testing.T) {
@@ -55,14 +73,14 @@ func TestSettleWatchNeedsEveryContainerToPass(t *testing.T) {
 		stack.Container{Name: "a", State: "running", Health: withHealth("healthy")},
 		stack.Container{Name: "b", State: "running", Health: withHealth("starting")},
 	)
-	settled, failure, pending := newSettleWatch(0).observe(details, time.Now())
+	settled, failure, pending := newSettleWatch(0, nil).observe(details, time.Now())
 	assert.False(t, settled)
 	assert.Empty(t, failure)
 	assert.Equal(t, "container b health is starting", pending)
 }
 
 func TestSettleWatchRestartsTheSettlingPeriodWhenAContainerRestarts(t *testing.T) {
-	watch := newSettleWatch(10 * time.Second)
+	watch := newSettleWatch(10*time.Second, nil)
 	start := time.Now()
 	first := stackWith(stack.Container{Name: "a", State: "running", Started: "2026-12-10T03:00:00Z"})
 	restarted := stackWith(stack.Container{Name: "a", State: "running", Started: "2026-12-10T03:00:09Z"})

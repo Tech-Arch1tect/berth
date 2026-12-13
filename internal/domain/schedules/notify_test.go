@@ -18,14 +18,14 @@ func TestShouldNotifySendsSuccessOnlyForEveryRunJobs(t *testing.T) {
 
 func TestRunMessageNamesTheFailingStepWithoutItsCommand(t *testing.T) {
 	finished := time.Date(2026, 12, 13, 3, 4, 0, 0, time.UTC)
-	job := Job{Name: "patch core", StackName: "core"}
+	job := Job{Name: "patch core"}
 	job.ID = 4
 	run := Run{ID: 9, JobID: 4, Outcome: RunFailed, Reason: "server edge-2 failed", FinishedAt: &finished, Targets: []RunTarget{
-		{ServerID: 1, State: TargetSucceeded, Steps: []RunStep{{Type: StepPull, State: TargetSucceeded}}},
-		{ServerID: 2, State: TargetFailed, Steps: []RunStep{
+		{ServerID: 1, StackName: "core", State: TargetSucceeded, Steps: []RunStep{{Type: StepPull, State: TargetSucceeded}}},
+		{ServerID: 2, StackName: "proxy", State: TargetFailed, Steps: []RunStep{
 			{Type: StepPull, State: TargetSucceeded},
-			{Type: StepCommand, Service: "db", Arguments: []string{"pg_dump", "--password=hunter2"}, State: TargetFailed, Reason: "command exited with code 1"},
-			{Type: StepCommand, Service: "web", Arguments: []string{"rm", "/tmp/maintenance"}, State: TargetFailed, Reason: "later failure"},
+			{Type: StepCommand, Services: []string{"db"}, Arguments: []string{"pg_dump", "--password=hunter2"}, State: TargetFailed, Reason: "command exited with code 1"},
+			{Type: StepCommand, Services: []string{"web"}, Arguments: []string{"rm", "/tmp/maintenance"}, State: TargetFailed, Reason: "later failure"},
 		}},
 	}}
 
@@ -33,6 +33,7 @@ func TestRunMessageNamesTheFailingStepWithoutItsCommand(t *testing.T) {
 
 	assert.Equal(t, "Berth: patch core failed", subject)
 	assert.Equal(t, "edge-2", message.Server)
+	assert.Equal(t, "proxy", message.StackName, "the stack named is the failing target's, not the first target's")
 	assert.Equal(t, "Command in service db", message.Step)
 	assert.Equal(t, "command exited with code 1", message.Reason)
 	assert.Equal(t, uint(9), message.RunID)
@@ -46,4 +47,10 @@ func TestRunMessageFallsBackToTheRunReasonWhenNoServerFailed(t *testing.T) {
 	assert.Equal(t, run.Reason, message.Reason)
 	assert.Empty(t, message.Step)
 	assert.Empty(t, message.Server)
+	assert.Empty(t, message.StackName)
+}
+
+func TestStepLabelNamesTheComposeOperationAndServices(t *testing.T) {
+	assert.Equal(t, "docker compose restart (web, db)", stepLabel(RunStep{Type: StepCompose, Operation: "restart", Services: []string{"web", "db"}, Arguments: []string{"-t", "5"}}))
+	assert.Equal(t, "docker compose down", stepLabel(RunStep{Type: StepCompose, Operation: "down"}))
 }
