@@ -82,6 +82,8 @@ describe('requestFromForm', () => {
         ...valid,
         name: ' patch core ',
         windowEnd: '05:00',
+        notifyOn: 'every_run',
+        destinationIds: [7, 2],
         steps: [
           dump,
           { ...newStep('backup'), service: 'ignored' },
@@ -96,6 +98,8 @@ describe('requestFromForm', () => {
       cron_expression: '0 3 * * 0',
       timezone: 'Europe/London',
       window_end: '05:00',
+      notify_on: 'every_run',
+      destination_ids: [7, 2],
       steps: [
         {
           type: 'command',
@@ -155,7 +159,14 @@ describe('formFromJob', () => {
       cron_expression: '0 3 * * 0',
       timezone: 'UTC',
       window_end: '',
+      notify_on: 'every_run',
+      destinations: [
+        { id: 5, name: 'ops mail', kind: 'email' },
+        { id: 9, name: 'ops hook', kind: 'webhook' },
+      ],
     } as JobInfo);
+    expect(form.notifyOn).toBe('every_run');
+    expect(form.destinationIds).toEqual([5, 9]);
     expect(form.serverIds).toEqual([1]);
     expect(form.steps[0]).toMatchObject({
       onlySomeServers: true,

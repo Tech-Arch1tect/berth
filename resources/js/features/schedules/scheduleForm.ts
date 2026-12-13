@@ -13,6 +13,8 @@ const SHELL_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 
 export type StepType = 'pull' | 'up' | 'backup' | 'command' | 'wait_healthy';
 
+export type NotifyOn = 'failures' | 'every_run';
+
 export const STEP_LABELS: Record<StepType, string> = {
   pull: 'Pull images',
   up: 'Recreate containers (up)',
@@ -41,6 +43,8 @@ export interface ScheduleForm {
   timezone: string;
   windowEnd: string;
   steps: StepForm[];
+  notifyOn: NotifyOn;
+  destinationIds: number[];
 }
 
 let nextStepKey = 1;
@@ -68,6 +72,8 @@ export function emptyScheduleForm(timezone: string): ScheduleForm {
     timezone,
     windowEnd: '',
     steps: [newStep('pull'), newStep('up'), newStep('wait_healthy')],
+    notifyOn: 'failures',
+    destinationIds: [],
   };
 }
 
@@ -92,6 +98,8 @@ export function formFromJob(job: JobInfo): ScheduleForm {
       onlySomeServers: step.server_ids.length > 0,
       serverIds: step.server_ids.filter((id) => serverIds.includes(id)),
     })),
+    notifyOn: job.notify_on === 'every_run' ? 'every_run' : 'failures',
+    destinationIds: job.destinations.map((destination) => destination.id),
   };
 }
 
@@ -118,6 +126,8 @@ export function requestFromForm(form: ScheduleForm): JobRequest {
     timezone: form.timezone,
     window_end: form.windowEnd,
     steps: form.steps.map(stepRequest),
+    notify_on: form.notifyOn,
+    destination_ids: form.destinationIds,
   };
 }
 

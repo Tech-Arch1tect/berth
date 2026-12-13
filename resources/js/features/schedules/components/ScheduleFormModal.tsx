@@ -28,8 +28,10 @@ import {
   withoutRemovedServers,
   type ScheduleForm,
 } from '../scheduleForm';
+import { useGetApiV1NotificationDestinations } from '../../../api/generated/notifications/notifications';
 import { ServerOrderField, type ServerChoice } from './ServerOrderField';
 import { StepListField } from './StepListField';
+import { NotifyField } from './NotifyField';
 
 interface ScheduleFormModalProps {
   isOpen: boolean;
@@ -77,6 +79,10 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
 
   const { data: serversResponse } = useGetApiV1Servers({ query: { enabled: isOpen } });
   const servers = useMemo(() => serversResponse?.data?.servers ?? [], [serversResponse]);
+  const { data: destinationsResponse } = useGetApiV1NotificationDestinations({
+    query: { enabled: isOpen },
+  });
+  const destinations = destinationsResponse?.data ?? [];
 
   const stackName = useDebounced(form.stackName.trim(), 300);
   const stackNameValid = isValidStackName(stackName);
@@ -295,6 +301,13 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
             its steps.
           </p>
         </div>
+
+        <NotifyField
+          destinations={destinations}
+          destinationIds={form.destinationIds}
+          notifyOn={form.notifyOn}
+          onChange={update}
+        />
 
         <div className="flex justify-end gap-3 pt-2">
           <button type="button" onClick={onClose} className={theme.buttons.secondary}>

@@ -84,6 +84,20 @@ vi.mock('../../../api/generated/schedules/schedules', () => ({
             steps: [step(11, 'pull', 5), step(12, 'command', 6), step(13, 'wait_healthy', null)],
           },
         ],
+        notifications: [
+          {
+            destination_name: 'ops hook',
+            state: 'failed',
+            reason: 'the webhook answered with status 500',
+            sent_at: '2026-12-10T03:01:01Z',
+          },
+          {
+            destination_name: 'ops mail',
+            state: 'sent',
+            reason: '',
+            sent_at: '2026-12-10T03:01:01Z',
+          },
+        ],
       },
     },
   }),
@@ -149,6 +163,12 @@ describe('ScheduleRuns', () => {
         'you need stacks.read on the stack on this server to see the output of a command'
       )
     ).toBeTruthy();
+  });
+
+  it('shows whether each notification of the run was sent', () => {
+    render(<ScheduleRuns />);
+    expect(screen.getByText(/not sent, the webhook answered with status 500/)).toBeTruthy();
+    expect(screen.getByText('sent')).toBeTruthy();
   });
 
   it('pages through runs older than the first page', () => {

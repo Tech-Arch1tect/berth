@@ -121,11 +121,21 @@ function RunStepList({
   );
 }
 
+const NOTIFICATION_WAIT_MS = 30_000;
+
 function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
   const queryClient = useQueryClient();
   const { data, isLoading, isError } = useGetApiV1SchedulesIdRunsRunid(jobId, runId, {
     query: {
-      refetchInterval: (query) => (query.state.data?.data.outcome === 'running' ? 2_000 : false),
+      refetchInterval: (query) => {
+        const current = query.state.data?.data;
+        if (!current) return false;
+        if (current.outcome === 'running') return 2_000;
+        const justFinished =
+          current.finished_at !== null &&
+          Date.now() - Date.parse(current.finished_at) < NOTIFICATION_WAIT_MS;
+        return justFinished ? 3_000 : false;
+      },
     },
   });
   const outcome = data?.data.outcome;
@@ -172,6 +182,23 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
             </li>
           ))}
         </ol>
+      )}
+      {run.notifications.length > 0 && (
+        <div>
+          <p className={cn('text-xs font-semibold', theme.text.standard)}>Notifications</p>
+          <ul className="mt-1 space-y-1">
+            {run.notifications.map((notification, index) => (
+              <li key={index} className={cn('text-sm', theme.text.standard)}>
+                {notification.destination_name}:{' '}
+                {notification.state === 'sent' ? (
+                  <span className={theme.text.success}>sent</span>
+                ) : (
+                  <span className={theme.text.danger}>not sent, {notification.reason}</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       <p className={cn('text-xs', theme.text.subtle)}>
         Its operations are recorded in Activity under{' '}

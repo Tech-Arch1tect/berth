@@ -24,6 +24,7 @@ import {
   EllipsisHorizontalIcon,
   CalendarDaysIcon,
   SignalIcon,
+  BellAlertIcon,
 } from '@heroicons/react/24/outline';
 import { useGetApiV1Version } from '../../api/generated/system/system';
 import { useAuth } from '../auth/auth-context';
@@ -114,6 +115,12 @@ const adminNavigation: NavItem[] = [
     href: '/admin/monitoring',
     icon: SignalIcon,
     isActive: (p) => p.startsWith('/admin/monitoring'),
+  },
+  {
+    name: 'Notifications',
+    href: '/admin/notifications',
+    icon: BellAlertIcon,
+    isActive: (p) => p.startsWith('/admin/notifications'),
   },
   {
     name: 'Users',

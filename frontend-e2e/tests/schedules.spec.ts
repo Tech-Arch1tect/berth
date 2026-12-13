@@ -62,6 +62,8 @@ test.describe('schedules', () => {
       cron_expression: '30 2 * * 0',
       timezone: 'Europe/London',
       window_end: '',
+      notify_on: 'failures',
+      destination_ids: [],
       steps: [
         {
           type: 'command',
