@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"berth/internal/domain/authz"
+	"berth/internal/domain/notifications"
 	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/rbac/permnames"
 	"berth/internal/domain/server"
@@ -31,15 +32,25 @@ type operationLogReader interface {
 	GetOperationLogDetails(logID uint, userID *uint, key *authz.KeyDescriptor) (*operationlogs.OperationLogDetailData, error)
 }
 
-type Service struct {
-	db         *gorm.DB
-	authorizer stackAuthorizer
-	runner     manualRunner
-	logs       operationLogReader
+type destinationReader interface {
+	Exist(ctx context.Context, ids []uint) (bool, error)
+	Names(ctx context.Context, ids []uint) (map[uint]notifications.DestinationOption, error)
 }
 
-func NewService(db *gorm.DB, authorizer stackAuthorizer, runner manualRunner, logs operationLogReader) *Service {
-	return &Service{db: db, authorizer: authorizer, runner: runner, logs: logs}
+type Service struct {
+	db           *gorm.DB
+	authorizer   stackAuthorizer
+	runner       manualRunner
+	logs         operationLogReader
+	destinations destinationReader
+}
+
+func NewService(db *gorm.DB, authorizer stackAuthorizer, runner manualRunner, logs operationLogReader, destinations destinationReader) *Service {
+	return &Service{db: db, authorizer: authorizer, runner: runner, logs: logs, destinations: destinations}
+}
+
+func DetachDestination(tx *gorm.DB, destinationID uint) error {
+	return tx.Where("destination_id = ?", destinationID).Delete(&JobDestination{}).Error
 }
 
 func NextRuns(cronExpression, timezone string, now time.Time) ([]time.Time, error) {
@@ -176,7 +187,23 @@ func (s *Service) GetRun(ctx context.Context, p authz.Principal, jobID, runID ui
 	if err != nil {
 		return nil, err
 	}
-	detail := &JobRunDetail{JobRunSummary: summarise(run, usernames), Targets: make([]JobRunTargetInfo, 0, len(run.Targets))}
+	var sent []RunNotification
+	if err := s.db.WithContext(ctx).Where("run_id = ?", run.ID).Order("id").Find(&sent).Error; err != nil {
+		return nil, fmt.Errorf("failed to read scheduled job run notifications: %w", err)
+	}
+	detail := &JobRunDetail{
+		JobRunSummary: summarise(run, usernames),
+		Targets:       make([]JobRunTargetInfo, 0, len(run.Targets)),
+		Notifications: make([]RunNotificationInfo, 0, len(sent)),
+	}
+	for _, notification := range sent {
+		detail.Notifications = append(detail.Notifications, RunNotificationInfo{
+			DestinationName: notification.DestinationName,
+			State:           notification.State,
+			Reason:          notification.Reason,
+			SentAt:          notification.SentAt,
+		})
+	}
 	for _, target := range run.Targets {
 		info := JobRunTargetInfo{
 			ServerID:   target.ServerID,
@@ -331,6 +358,17 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 	if existing != int64(len(req.ServerIDs)) {
 		return ErrJobNotPermitted
 	}
+	found, err := s.destinations.Exist(ctx, req.DestinationIDs)
+	if err != nil {
+		return err
+	}
+	if !found {
+		return ErrDestinationMissing
+	}
+	destinations := make([]JobDestination, 0, len(req.DestinationIDs))
+	for _, id := range req.DestinationIDs {
+		destinations = append(destinations, JobDestination{DestinationID: id})
+	}
 	for _, serverID := range req.ServerIDs {
 		allowed, err := s.holds(p, serverID, req.StackName, permissionsFor(steps, serverID)...)
 		if err != nil {
@@ -346,6 +384,7 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 	job.CronExpression = req.CronExpression
 	job.Timezone = req.Timezone
 	job.WindowEnd = req.WindowEnd
+	job.NotifyOn = req.NotifyOn
 	next, err := sched.nextAfter(now)
 	if err != nil {
 		return err
@@ -359,11 +398,12 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 		job.NextRunAt = &next
 		job.Servers = servers
 		job.Steps = steps
+		job.Destinations = destinations
 		return s.db.WithContext(ctx).Create(job).Error
 	}
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Model(job).
-			Select("name", "stack_name", "cron_expression", "timezone", "window_end").
+			Select("name", "stack_name", "cron_expression", "timezone", "window_end", "notify_on").
 			Updates(job).Error; err != nil {
 			return err
 		}
@@ -374,6 +414,9 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 			return err
 		}
 		if err := tx.Where("job_id = ?", job.ID).Delete(&JobStep{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("job_id = ?", job.ID).Delete(&JobDestination{}).Error; err != nil {
 			return err
 		}
 		for i := range servers {
@@ -388,6 +431,14 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 		if err := tx.Create(&steps).Error; err != nil {
 			return err
 		}
+		if len(destinations) > 0 {
+			for i := range destinations {
+				destinations[i].JobID = job.ID
+			}
+			if err := tx.Create(&destinations).Error; err != nil {
+				return err
+			}
+		}
 		return withJobChildren(tx).First(job, job.ID).Error
 	})
 }
@@ -395,7 +446,8 @@ func (s *Service) apply(ctx context.Context, p authz.Principal, job *Job, req Jo
 func withJobChildren(tx *gorm.DB) *gorm.DB {
 	return tx.
 		Preload("Servers", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
-		Preload("Steps", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") })
+		Preload("Steps", func(tx *gorm.DB) *gorm.DB { return tx.Order("position") }).
+		Preload("Destinations", func(tx *gorm.DB) *gorm.DB { return tx.Order("id") })
 }
 
 func (s *Service) jobsQuery(ctx context.Context) *gorm.DB {
@@ -516,8 +568,9 @@ func (s *Service) describeOne(ctx context.Context, p authz.Principal, job Job) (
 }
 
 func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) ([]JobInfo, error) {
-	var serverIDs, userIDs []uint
+	var serverIDs, userIDs, destinationIDs []uint
 	for _, job := range jobs {
+		destinationIDs = append(destinationIDs, job.destinationIDs()...)
 		userIDs = append(userIDs, job.OwnerUserID)
 		if job.PausedByUserID != nil {
 			userIDs = append(userIDs, *job.PausedByUserID)
@@ -531,6 +584,10 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 		return nil, err
 	}
 	deleted, err := s.deletedServers(ctx, serverIDs)
+	if err != nil {
+		return nil, err
+	}
+	destinationNames, err := s.destinations.Names(ctx, destinationIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -570,10 +627,17 @@ func (s *Service) describe(ctx context.Context, p authz.Principal, jobs []Job) (
 			PausedAt:       job.PausedAt,
 			PausedReason:   job.PausedReason,
 			NextRuns:       []time.Time{},
+			NotifyOn:       job.NotifyOn,
+			Destinations:   make([]notifications.DestinationOption, 0, len(job.Destinations)),
 			CanEdit:        canEdit(p, job),
 			CanOperate:     canOperate,
 			CreatedAt:      job.CreatedAt,
 			UpdatedAt:      job.UpdatedAt,
+		}
+		for _, id := range job.destinationIDs() {
+			if option, ok := destinationNames[id]; ok {
+				info.Destinations = append(info.Destinations, option)
+			}
 		}
 		for _, target := range job.Servers {
 			info.Servers = append(info.Servers, JobServerInfo{ServerID: target.ServerID, ServerName: serverNames[target.ServerID], Deleted: deleted[target.ServerID]})

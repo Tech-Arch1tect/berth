@@ -268,7 +268,7 @@ func (h *APIHandler) respondError(c echo.Context, err error) error {
 	case errors.Is(err, ErrJobRunInProgress):
 		return response.Conflict(c, err.Error())
 	case errors.Is(err, ErrInvalidCron), errors.Is(err, ErrCronNeverRuns), errors.Is(err, ErrInvalidTimezone), errors.Is(err, ErrInvalidWindowEnd),
-		errors.Is(err, ErrJobStepsRequired):
+		errors.Is(err, ErrJobStepsRequired), errors.Is(err, ErrDestinationMissing):
 		return response.BadRequest(c, err.Error())
 	default:
 		h.logger.Error("scheduled job request failed", zap.String("path", c.Path()), zap.Error(err))

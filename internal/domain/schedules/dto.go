@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"berth/internal/domain/notifications"
 	"berth/internal/pkg/validation"
 )
 
@@ -20,30 +21,35 @@ const (
 	maxTimeoutSeconds        = 3600
 	maxCommandArguments      = 256
 	maxCommandTimeoutSeconds = 86400
+	maxJobDestinations       = 20
 	upcomingRunCount         = 3
 )
 
 var serviceNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
 
 var (
-	ErrJobNotFound        = errors.New("scheduled job not found")
-	ErrJobNotPermitted    = errors.New("every chosen server needs schedules.manage and stacks.read on the stack, plus stacks.manage for pull, up and command steps and backups.manage for backup steps that run there")
-	ErrJobNotEditable     = errors.New("only the job's owner or an administrator can change or delete it")
-	ErrJobNotOperable     = errors.New("only someone who could create this job can run or resume it")
-	ErrJobRunInProgress   = errors.New("the job has a run in progress")
-	ErrRunNotFound        = errors.New("run not found")
-	ErrStepNotFound       = errors.New("step not found")
-	ErrStepHasNoOutput    = errors.New("this step has no output")
-	ErrStepOutputRemoved  = errors.New("the output of this step is no longer kept")
-	ErrStepOutputHidden   = errors.New("you need stacks.read on the stack on this server to see the output of a command")
-	ErrRunPageInvalid     = errors.New("page must be at least 1 and per_page between 1 and 100")
-	ErrJobNameRequired    = errors.New("name is required")
-	ErrJobNameTooLong     = errors.New("name must be at most 100 characters")
-	ErrJobServersRequired = errors.New("choose at least one server")
-	ErrJobTooManyServers  = errors.New("a job can update at most 200 servers")
-	ErrJobDuplicateServer = errors.New("each server can appear only once")
-	ErrJobStepsRequired   = errors.New("add at least one step")
-	ErrJobTooManySteps    = errors.New("a job can have at most 50 steps")
+	ErrJobNotFound          = errors.New("scheduled job not found")
+	ErrJobNotPermitted      = errors.New("every chosen server needs schedules.manage and stacks.read on the stack, plus stacks.manage for pull, up and command steps and backups.manage for backup steps that run there")
+	ErrJobNotEditable       = errors.New("only the job's owner or an administrator can change or delete it")
+	ErrJobNotOperable       = errors.New("only someone who could create this job can run or resume it")
+	ErrJobRunInProgress     = errors.New("the job has a run in progress")
+	ErrRunNotFound          = errors.New("run not found")
+	ErrStepNotFound         = errors.New("step not found")
+	ErrStepHasNoOutput      = errors.New("this step has no output")
+	ErrStepOutputRemoved    = errors.New("the output of this step is no longer kept")
+	ErrStepOutputHidden     = errors.New("you need stacks.read on the stack on this server to see the output of a command")
+	ErrRunPageInvalid       = errors.New("page must be at least 1 and per_page between 1 and 100")
+	ErrJobNameRequired      = errors.New("name is required")
+	ErrJobNameTooLong       = errors.New("name must be at most 100 characters")
+	ErrJobServersRequired   = errors.New("choose at least one server")
+	ErrJobTooManyServers    = errors.New("a job can update at most 200 servers")
+	ErrJobDuplicateServer   = errors.New("each server can appear only once")
+	ErrJobStepsRequired     = errors.New("add at least one step")
+	ErrJobTooManySteps      = errors.New("a job can have at most 50 steps")
+	ErrNotifyOnInvalid      = errors.New("notify_on must be failures or every_run")
+	ErrTooManyDestinations  = errors.New("a job can notify at most 20 destinations")
+	ErrDuplicateDestination = errors.New("each notification destination can appear only once")
+	ErrDestinationMissing   = errors.New("a chosen notification destination does not exist")
 )
 
 type StepError struct {
@@ -73,6 +79,8 @@ type JobRequest struct {
 	Timezone       string        `json:"timezone"`
 	WindowEnd      string        `json:"window_end"`
 	Steps          []StepRequest `json:"steps"`
+	NotifyOn       string        `json:"notify_on"`
+	DestinationIDs []uint        `json:"destination_ids"`
 }
 
 func DefaultSteps() []StepRequest {
@@ -95,6 +103,20 @@ func (r *JobRequest) Validate() error {
 		return ErrJobTooManyServers
 	case len(r.Steps) > maxJobSteps:
 		return ErrJobTooManySteps
+	case len(r.DestinationIDs) > maxJobDestinations:
+		return ErrTooManyDestinations
+	}
+	switch r.NotifyOn {
+	case "":
+		r.NotifyOn = NotifyFailures
+	case NotifyFailures, NotifyEveryRun:
+	default:
+		return ErrNotifyOnInvalid
+	}
+	for i, id := range r.DestinationIDs {
+		if slices.Contains(r.DestinationIDs[:i], id) {
+			return ErrDuplicateDestination
+		}
 	}
 	if err := validation.ValidateStackName(r.StackName); err != nil {
 		return err
@@ -192,24 +214,26 @@ type JobStepInfo struct {
 }
 
 type JobInfo struct {
-	ID             uint            `json:"id"`
-	Name           string          `json:"name"`
-	StackName      string          `json:"stack_name"`
-	Servers        []JobServerInfo `json:"servers"`
-	Steps          []JobStepInfo   `json:"steps"`
-	CronExpression string          `json:"cron_expression"`
-	Timezone       string          `json:"timezone"`
-	WindowEnd      string          `json:"window_end"`
-	Owner          UserRef         `json:"owner"`
-	PausedAt       *time.Time      `json:"paused_at"`
-	PausedBy       *UserRef        `json:"paused_by"`
-	PausedReason   string          `json:"paused_reason"`
-	NextRuns       []time.Time     `json:"next_runs"`
-	LastRun        *JobRunSummary  `json:"last_run"`
-	CanEdit        bool            `json:"can_edit"`
-	CanOperate     bool            `json:"can_operate"`
-	CreatedAt      time.Time       `json:"created_at"`
-	UpdatedAt      time.Time       `json:"updated_at"`
+	ID             uint                              `json:"id"`
+	Name           string                            `json:"name"`
+	StackName      string                            `json:"stack_name"`
+	Servers        []JobServerInfo                   `json:"servers"`
+	Steps          []JobStepInfo                     `json:"steps"`
+	CronExpression string                            `json:"cron_expression"`
+	Timezone       string                            `json:"timezone"`
+	WindowEnd      string                            `json:"window_end"`
+	Owner          UserRef                           `json:"owner"`
+	PausedAt       *time.Time                        `json:"paused_at"`
+	PausedBy       *UserRef                          `json:"paused_by"`
+	PausedReason   string                            `json:"paused_reason"`
+	NextRuns       []time.Time                       `json:"next_runs"`
+	LastRun        *JobRunSummary                    `json:"last_run"`
+	NotifyOn       string                            `json:"notify_on"`
+	Destinations   []notifications.DestinationOption `json:"destinations"`
+	CanEdit        bool                              `json:"can_edit"`
+	CanOperate     bool                              `json:"can_operate"`
+	CreatedAt      time.Time                         `json:"created_at"`
+	UpdatedAt      time.Time                         `json:"updated_at"`
 }
 
 type JobRunStepInfo struct {
@@ -235,9 +259,17 @@ type JobRunTargetInfo struct {
 	Steps      []JobRunStepInfo `json:"steps"`
 }
 
+type RunNotificationInfo struct {
+	DestinationName string    `json:"destination_name"`
+	State           string    `json:"state"`
+	Reason          string    `json:"reason"`
+	SentAt          time.Time `json:"sent_at"`
+}
+
 type JobRunDetail struct {
 	JobRunSummary
-	Targets []JobRunTargetInfo `json:"targets"`
+	Targets       []JobRunTargetInfo    `json:"targets"`
+	Notifications []RunNotificationInfo `json:"notifications"`
 }
 
 type RunListRequest struct {

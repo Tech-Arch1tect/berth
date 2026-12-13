@@ -15,6 +15,7 @@ import (
 	"berth/internal/domain/logs"
 	"berth/internal/domain/maintenance"
 	"berth/internal/domain/monitoring"
+	"berth/internal/domain/notifications"
 	"berth/internal/domain/rbac"
 	"berth/internal/domain/registry"
 	"berth/internal/domain/s3buckets"
@@ -2089,6 +2090,84 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
 		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Token not found").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/notification-destinations").
+		Tags("notifications").
+		Summary("List notification destinations to choose for a job").
+		Description("Returns the ID, name and kind of each notification destination, for choosing which ones a scheduled job notifies. Email addresses and webhook URLs are not included. API keys cannot use this route.").
+		Response(http.StatusOK, response.Response[[]notifications.DestinationOption]{}, "Notification destinations").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "API keys cannot use this route").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("GET", "/api/v1/admin/notification-destinations").
+		Tags("notifications").
+		Summary("List notification destinations").
+		Description("Returns every notification destination with its email addresses. Webhook URLs are never returned. API keys cannot use this route.").
+		Response(http.StatusOK, response.Response[[]notifications.DestinationInfo]{}, "Notification destinations").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("POST", "/api/v1/admin/notification-destinations").
+		Tags("notifications").
+		Summary("Create a notification destination").
+		Description("Creates a named destination that scheduled jobs can notify: email with up to 10 addresses, sent through the server's mail settings, or a webhook URL that receives a JSON POST. The webhook URL is stored encrypted and never returned. API keys cannot use this route.").
+		Body(notifications.DestinationRequest{}, "Destination settings").
+		Response(http.StatusCreated, response.Response[notifications.DestinationInfo]{}, "Destination created").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid settings").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
+		Response(http.StatusConflict, response.ErrorResponseBody{}, "A destination with this name already exists").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("PUT", "/api/v1/admin/notification-destinations/{id}").
+		Tags("notifications").
+		Summary("Change a notification destination").
+		Description("Changes the name, the email addresses or the webhook URL. An empty webhook_url keeps the current URL. The kind cannot be changed. API keys cannot use this route.").
+		PathParam("id", "Destination ID").TypeInt().Required().
+		Body(notifications.DestinationRequest{}, "Destination settings").
+		Response(http.StatusOK, response.Response[notifications.DestinationInfo]{}, "Destination changed").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid settings").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Destination not found").
+		Response(http.StatusConflict, response.ErrorResponseBody{}, "A destination with this name already exists").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("DELETE", "/api/v1/admin/notification-destinations/{id}").
+		Tags("notifications").
+		Summary("Delete a notification destination").
+		Description("Deletes the destination and removes it from every scheduled job that notified it. API keys cannot use this route.").
+		PathParam("id", "Destination ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[notifications.DeleteResponse]{}, "Destination deleted").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Destination not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
+		Security("bearerAuth", "session").
+		Build()
+
+	apiDoc.Document("POST", "/api/v1/admin/notification-destinations/{id}/test").
+		Tags("notifications").
+		Summary("Send a test notification").
+		Description("Sends a test notification to the destination and returns whether it was delivered and, if not, why. A failed delivery still answers 200. API keys cannot use this route.").
+		PathParam("id", "Destination ID").TypeInt().Required().
+		Response(http.StatusOK, response.Response[notifications.Delivery]{}, "Delivery result").
+		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
+		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions or API key").
+		Response(http.StatusNotFound, response.ErrorResponseBody{}, "Destination not found").
+		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").
 		Security("bearerAuth", "session").
 		Build()
 

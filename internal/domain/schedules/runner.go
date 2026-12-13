@@ -5,11 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"berth/internal/domain/authz"
 	"berth/internal/domain/backups"
+	"berth/internal/domain/notifications"
 	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/operations"
 	"berth/internal/domain/server"
@@ -24,6 +26,8 @@ const (
 	dispatchInterval   = 30 * time.Second
 	lateRunTolerance   = 2 * time.Minute
 	healthPollInterval = 2 * time.Second
+
+	notificationDrainTimeout = 10 * time.Second
 )
 
 type runAuthorizer interface {
@@ -39,23 +43,32 @@ type stackInspector interface {
 	GetStackDetails(ctx context.Context, p authz.Principal, serverID uint, stackname string) (*stack.StackDetails, error)
 }
 
+type runNotifier interface {
+	Deliver(ctx context.Context, ids []uint, subject string, message notifications.Message) []notifications.Delivery
+}
+
 type Runner struct {
 	db         *gorm.DB
 	authorizer runAuthorizer
 	operations operationRunner
 	stacks     stackInspector
+	notifier   runNotifier
+	appURL     string
 	logger     *zap.Logger
 	ctx        context.Context
 	cancel     context.CancelFunc
+	notifying  sync.WaitGroup
 }
 
-func NewRunner(db *gorm.DB, authorizer runAuthorizer, operations operationRunner, stacks stackInspector, logger *zap.Logger) *Runner {
+func NewRunner(db *gorm.DB, authorizer runAuthorizer, operations operationRunner, stacks stackInspector, notifier runNotifier, appURL string, logger *zap.Logger) *Runner {
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Runner{
 		db:         db,
 		authorizer: authorizer,
 		operations: operations,
 		stacks:     stacks,
+		notifier:   notifier,
+		appURL:     strings.TrimRight(appURL, "/"),
 		logger:     logger,
 		ctx:        ctx,
 		cancel:     cancel,
@@ -63,14 +76,28 @@ func NewRunner(db *gorm.DB, authorizer runAuthorizer, operations operationRunner
 }
 
 func (r *Runner) Start() {
-	if err := r.markInterruptedRuns(); err != nil {
+	interrupted, err := r.markInterruptedRuns()
+	if err != nil {
 		r.logger.Error("failed to mark interrupted scheduled job runs", zap.Error(err))
+	}
+	for _, runID := range interrupted {
+		r.notifyRun(runID)
 	}
 	go r.loop()
 }
 
 func (r *Runner) Stop() {
 	r.cancel()
+	done := make(chan struct{})
+	go func() {
+		r.notifying.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(notificationDrainTimeout):
+		r.logger.Warn("stopped before every scheduled job notification was sent")
+	}
 }
 
 func (r *Runner) loop() {
@@ -86,8 +113,15 @@ func (r *Runner) loop() {
 	}
 }
 
-func (r *Runner) markInterruptedRuns() error {
-	return r.db.Transaction(func(tx *gorm.DB) error {
+func (r *Runner) markInterruptedRuns() ([]uint, error) {
+	var interrupted []uint
+	err := r.db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&Run{}).Where("outcome = ?", RunRunning).Pluck("id", &interrupted).Error; err != nil {
+			return err
+		}
+		if len(interrupted) == 0 {
+			return nil
+		}
 		leftover := tx.Model(&Run{}).Select("id").Where("outcome = ?", RunRunning)
 		leftoverTargets := tx.Model(&RunTarget{}).Select("id").Where("run_id IN (?)", leftover)
 		if err := tx.Model(&RunStep{}).
@@ -100,12 +134,13 @@ func (r *Runner) markInterruptedRuns() error {
 			Update("state", TargetNotReached).Error; err != nil {
 			return err
 		}
-		return tx.Model(&Run{}).Where("outcome = ?", RunRunning).Updates(map[string]any{
+		return tx.Model(&Run{}).Where("id IN ?", interrupted).Updates(map[string]any{
 			"outcome":     RunInterrupted,
 			"reason":      "Berth stopped during the run",
 			"finished_at": time.Now(),
 		}).Error
 	})
+	return interrupted, err
 }
 
 func (r *Runner) RunDue(ctx context.Context, now time.Time) {
@@ -138,7 +173,11 @@ func (r *Runner) RunDue(ctx context.Context, now time.Time) {
 			r.logger.Error("failed to start scheduled job run", zap.Uint("job_id", job.ID), zap.Error(err))
 			continue
 		}
-		if run == nil || run.Outcome != RunRunning {
+		if run == nil {
+			continue
+		}
+		if run.Outcome != RunRunning {
+			r.notifyRun(run.ID)
 			continue
 		}
 		windowEnd, _ := sched.windowEndFor(run.ScheduledFor)
@@ -211,13 +250,18 @@ func (r *Runner) RunNow(job Job, userID uint) (*Run, error) {
 }
 
 func (r *Runner) pauseItself(ctx context.Context, job Job, reason string) {
-	if err := r.db.WithContext(ctx).Model(&Job{}).
+	paused := r.db.WithContext(ctx).Model(&Job{}).
 		Where("id = ? AND paused_at IS NULL", job.ID).
-		Updates(map[string]any{"paused_at": time.Now(), "paused_by_user_id": nil, "paused_reason": reason, "next_run_at": nil}).Error; err != nil {
-		r.logger.Error("failed to pause scheduled job", zap.Uint("job_id", job.ID), zap.Error(err))
+		Updates(map[string]any{"paused_at": time.Now(), "paused_by_user_id": nil, "paused_reason": reason, "next_run_at": nil})
+	if paused.Error != nil {
+		r.logger.Error("failed to pause scheduled job", zap.Uint("job_id", job.ID), zap.Error(paused.Error))
+		return
+	}
+	if paused.RowsAffected == 0 {
 		return
 	}
 	r.logger.Warn("scheduled job paused itself", zap.Uint("job_id", job.ID), zap.String("reason", reason))
+	r.notifyPaused(job, reason)
 }
 
 func hasRunningRun(tx *gorm.DB, jobID uint) (bool, error) {
@@ -261,7 +305,9 @@ func (r *Runner) execute(ctx context.Context, job Job, windowEnd time.Time, run 
 		}).Error
 	}); err != nil {
 		r.logger.Error("failed to record scheduled job run result", zap.Uint("run_id", run.ID), zap.Error(err))
+		return
 	}
+	r.notifyRun(run.ID)
 }
 
 func (r *Runner) updateServers(ctx context.Context, job Job, windowEnd time.Time, run *Run) (string, string) {

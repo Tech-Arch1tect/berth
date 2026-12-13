@@ -7,6 +7,11 @@ POST	/api/v1/admin/migration/import	internal/domain/dataexport.(*Handler).Import
 GET	/api/v1/admin/monitoring-tokens	internal/domain/monitoring.(*APIHandler).ListTokens-fm
 POST	/api/v1/admin/monitoring-tokens	internal/domain/monitoring.(*APIHandler).CreateToken-fm
 DELETE	/api/v1/admin/monitoring-tokens/:id	internal/domain/monitoring.(*APIHandler).RevokeToken-fm
+GET	/api/v1/admin/notification-destinations	internal/domain/notifications.(*APIHandler).List-fm
+POST	/api/v1/admin/notification-destinations	internal/domain/notifications.(*APIHandler).Create-fm
+DELETE	/api/v1/admin/notification-destinations/:id	internal/domain/notifications.(*APIHandler).Delete-fm
+PUT	/api/v1/admin/notification-destinations/:id	internal/domain/notifications.(*APIHandler).Update-fm
+POST	/api/v1/admin/notification-destinations/:id/test	internal/domain/notifications.(*APIHandler).Test-fm
 GET	/api/v1/admin/operation-logs	internal/domain/operationlogs.(*Handler).ListOperationLogs-fm
 GET	/api/v1/admin/operation-logs/:id	internal/domain/operationlogs.(*Handler).GetOperationLogDetails-fm
 GET	/api/v1/admin/operation-logs/stats	internal/domain/operationlogs.(*Handler).GetOperationLogsStats-fm
@@ -68,6 +73,7 @@ GET	/api/v1/image-updates	internal/domain/imageupdates.(*APIHandler).ListAvailab
 GET	/api/v1/monitoring	internal/domain/monitoring.(*APIHandler).RegisterPublicAPIRoutes.(*APIHandler).report.func1
 echo_route_not_found	/api/v1/monitoring	internal/app.registerMonitoringAPIRoutes.registerMonitoringAPIRoutes.RequireAuth.func1.func2
 echo_route_not_found	/api/v1/monitoring/*	internal/app.registerMonitoringAPIRoutes.registerMonitoringAPIRoutes.RequireAuth.func1.func2
+GET	/api/v1/notification-destinations	internal/domain/notifications.(*APIHandler).ListOptions-fm
 GET	/api/v1/operation-logs	internal/domain/operationlogs.(*Handler).ListUserOperationLogs-fm
 GET	/api/v1/operation-logs/:id	internal/domain/operationlogs.(*Handler).GetUserOperationLogDetails-fm
 GET	/api/v1/operation-logs/by-operation-id/:operationId	internal/domain/operationlogs.(*Handler).GetOperationLogDetailsByOperationID-fm

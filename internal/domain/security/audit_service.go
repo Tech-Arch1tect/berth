@@ -291,6 +291,20 @@ func (s *AuditService) LogMonitoringTokenEvent(eventType string, actorUserID uin
 	})
 }
 
+func (s *AuditService) LogNotificationDestinationEvent(eventType string, actorUserID uint, actorUsername string, destinationID uint, destinationName string, ip string, metadata map[string]any) error {
+	return s.Log(LogEvent{
+		EventType:     eventType,
+		Success:       true,
+		ActorUserID:   &actorUserID,
+		ActorUsername: actorUsername,
+		ActorIP:       ip,
+		TargetType:    TargetTypeNotificationDest,
+		TargetID:      &destinationID,
+		TargetName:    destinationName,
+		Metadata:      metadata,
+	})
+}
+
 func (s *AuditService) LogAuthorizationDenied(actorUserID *uint, actorUsername string, ip string, resource string, permission string, metadata map[string]any) error {
 	if metadata == nil {
 		metadata = make(map[string]any)

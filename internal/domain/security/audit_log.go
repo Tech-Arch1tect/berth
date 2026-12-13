@@ -71,6 +71,7 @@ const (
 	TargetTypeS3Bucket           = "s3_bucket"
 	TargetTypeScheduledJob       = "scheduled_job"
 	TargetTypeMonitoringToken    = "monitoring_token"
+	TargetTypeNotificationDest   = "notification_destination"
 )
 
 func (l *SecurityAuditLog) BeforeCreate(tx *gorm.DB) error {

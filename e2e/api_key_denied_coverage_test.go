@@ -95,6 +95,12 @@ func TestRequireAPIKeyDeniedCoverage(t *testing.T) {
 		{"GET /api/v1/admin/monitoring-tokens", http.MethodGet, "/api/v1/admin/monitoring-tokens", nil},
 		{"POST /api/v1/admin/monitoring-tokens", http.MethodPost, "/api/v1/admin/monitoring-tokens", map[string]any{"name": "x"}},
 		{"DELETE /api/v1/admin/monitoring-tokens/:id", http.MethodDelete, "/api/v1/admin/monitoring-tokens/1", nil},
+		{"GET /api/v1/notification-destinations", http.MethodGet, "/api/v1/notification-destinations", nil},
+		{"GET /api/v1/admin/notification-destinations", http.MethodGet, "/api/v1/admin/notification-destinations", nil},
+		{"POST /api/v1/admin/notification-destinations", http.MethodPost, "/api/v1/admin/notification-destinations", map[string]any{"name": "x", "kind": "email", "email_addresses": []string{"a@example.com"}}},
+		{"PUT /api/v1/admin/notification-destinations/:id", http.MethodPut, "/api/v1/admin/notification-destinations/1", map[string]any{"name": "x", "kind": "email", "email_addresses": []string{"a@example.com"}}},
+		{"DELETE /api/v1/admin/notification-destinations/:id", http.MethodDelete, "/api/v1/admin/notification-destinations/1", nil},
+		{"POST /api/v1/admin/notification-destinations/:id/test", http.MethodPost, "/api/v1/admin/notification-destinations/1/test", nil},
 	}
 
 	for _, tc := range cases {

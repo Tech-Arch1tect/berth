@@ -21,6 +21,7 @@ import (
 	"berth/internal/domain/logs"
 	"berth/internal/domain/maintenance"
 	"berth/internal/domain/monitoring"
+	"berth/internal/domain/notifications"
 	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/operations"
 	"berth/internal/domain/rbac"
@@ -138,6 +139,8 @@ type Graph struct {
 	SchedulesSvc            *schedules.Service
 	SchedulesAPIHandler     *schedules.APIHandler
 	MonitoringAPIHandler    *monitoring.APIHandler
+	NotificationsSvc        *notifications.Service
+	NotificationsAPIHandler *notifications.APIHandler
 	WSEventRegistry         *websocket.StackEventRegistry
 	WSEventsHandler         *websocket.EventsHandler
 	WSAgentMgr              *websocket.AgentManager
@@ -309,12 +312,15 @@ func Build(
 		func(context.Context) error { g.VulnscanPoller.Stop(); return nil },
 	)
 
-	g.SchedulesRunner = schedules.NewRunner(db, g.AuthzEngine, g.OperationsSvc, g.StackSvc, logger)
+	g.NotificationsSvc = notifications.NewService(db, g.Crypto, g.Mail, logger)
+	g.NotificationsSvc.OnDelete(schedules.DetachDestination)
+	g.NotificationsAPIHandler = notifications.NewAPIHandler(g.NotificationsSvc, g.SecurityAuditSvc)
+	g.SchedulesRunner = schedules.NewRunner(db, g.AuthzEngine, g.OperationsSvc, g.StackSvc, g.NotificationsSvc, cfg.App.URL, logger)
 	g.addHook("scheduled jobs runner",
 		func(context.Context) error { g.SchedulesRunner.Start(); return nil },
 		func(context.Context) error { g.SchedulesRunner.Stop(); return nil },
 	)
-	g.SchedulesSvc = schedules.NewService(db, g.AuthzEngine, g.SchedulesRunner, g.OperationLogsSvc)
+	g.SchedulesSvc = schedules.NewService(db, g.AuthzEngine, g.SchedulesRunner, g.OperationLogsSvc, g.NotificationsSvc)
 	g.SchedulesAPIHandler = schedules.NewAPIHandler(g.SchedulesSvc, g.SecurityAuditSvc, logger)
 	g.MonitoringAPIHandler = monitoring.NewAPIHandler(
 		monitoring.NewService(db, cfg.Custom.MonitoringEndpointEnabled, g.ServerSvc, g.StackSvc, g.SchedulesSvc, g.ImageUpdatesSvc, g.VulnscanSvc),

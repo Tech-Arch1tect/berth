@@ -18,6 +18,7 @@ import (
 	"berth/internal/domain/logs"
 	"berth/internal/domain/maintenance"
 	"berth/internal/domain/monitoring"
+	"berth/internal/domain/notifications"
 	"berth/internal/domain/operationlogs"
 	"berth/internal/domain/operations"
 	"berth/internal/domain/rbac"
@@ -91,10 +92,10 @@ func registerRoutes(g *Graph) {
 		g.AuthAPIHandler, g.ServerUserAPIHandler, authzEngine,
 		g.StackAPIHandler, g.FilesAPIHandler, g.BackupsAPIHandler, g.LogsHandler, g.OperationsHandler,
 		g.OperationLogsHandler, g.MaintAPIHandler, g.VulnscanHandler,
-		g.ImageUpdatesAPIHandler, g.APIKeyHandler, g.VersionHandler, g.RegistryAPIHandler, g.SecretsAPIHandler, g.SchedulesAPIHandler)
+		g.ImageUpdatesAPIHandler, g.APIKeyHandler, g.VersionHandler, g.RegistryAPIHandler, g.SecretsAPIHandler, g.SchedulesAPIHandler, g.NotificationsAPIHandler)
 	adminRegistrar := registerAdminAPIRoutes(api, generalApiRateLimit, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc,
 		g.RBACAPIHandler, g.OperationLogsHandler,
-		g.ServerAPIHandler, g.DataExportHandler, g.SecurityHandler, g.S3BucketsAPIHandler, g.BackupsAPIHandler, g.ComposeGrantsAPIHandler, g.MonitoringAPIHandler, authzEngine)
+		g.ServerAPIHandler, g.DataExportHandler, g.SecurityHandler, g.S3BucketsAPIHandler, g.BackupsAPIHandler, g.ComposeGrantsAPIHandler, g.MonitoringAPIHandler, g.NotificationsAPIHandler, authzEngine)
 	monitoringRegistrar := registerMonitoringAPIRoutes(api, generalApiRateLimit, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc, g.MonitoringAPIHandler, authzEngine)
 	wsRegistrar := registerAPIWebSocketRoutes(e, g.JWTSvc, g.APIKeySvc, g.AuthUserProv, g.SecurityAuditSvc, g.WSHandler, g.WSEventsHandler, g.OperationsStreamHandler, authzEngine)
 
@@ -145,7 +146,7 @@ func registerProtectedAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middle
 	operationsHandler *operations.Handler, operationLogsHandler *operationlogs.Handler, maintenanceAPIHandler *maintenance.APIHandler,
 	vulnscanHandler *vulnscan.Handler, imageUpdatesAPIHandler *imageupdates.APIHandler, apiKeyHandler *apikey.Handler,
 	versionHandler *version.Handler, registryAPIHandler *registry.APIHandler, secretsAPIHandler *secrets.APIHandler,
-	schedulesAPIHandler *schedules.APIHandler) *authz.Registrar {
+	schedulesAPIHandler *schedules.APIHandler, notificationsAPIHandler *notifications.APIHandler) *authz.Registrar {
 
 	apiProtected := api.Group("")
 	apiProtected.Use(generalApiRateLimit)
@@ -201,6 +202,9 @@ func registerProtectedAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middle
 	if schedulesAPIHandler != nil {
 		schedulesAPIHandler.RegisterProtectedAPIRoutes(protectedRegistrar)
 	}
+	if notificationsAPIHandler != nil {
+		notificationsAPIHandler.RegisterProtectedAPIRoutes(protectedRegistrar)
+	}
 
 	return protectedRegistrar
 }
@@ -208,7 +212,8 @@ func registerProtectedAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middle
 func registerAdminAPIRoutes(api *echo.Group, generalApiRateLimit echo.MiddlewareFunc, jwtSvc *tokens.Service, apiKeySvc *apikey.Service, userProvider auth.UserProvider, auditor auth.APIKeyAuthAuditor,
 	rbacAPIHandler *rbac.APIHandler, operationLogsHandler *operationlogs.Handler,
 	serverAPIHandler *server.APIHandler, migrationHandler *dataexport.Handler, securityHandler *security.Handler, s3BucketsHandler *s3buckets.APIHandler,
-	backupsAPIHandler *backups.APIHandler, composeGrantsAPIHandler *composegrants.APIHandler, monitoringAPIHandler *monitoring.APIHandler, authzEngine *authzengine.Engine) *authz.Registrar {
+	backupsAPIHandler *backups.APIHandler, composeGrantsAPIHandler *composegrants.APIHandler, monitoringAPIHandler *monitoring.APIHandler,
+	notificationsAPIHandler *notifications.APIHandler, authzEngine *authzengine.Engine) *authz.Registrar {
 
 	if rbacAPIHandler == nil {
 		return nil
@@ -245,6 +250,9 @@ func registerAdminAPIRoutes(api *echo.Group, generalApiRateLimit echo.Middleware
 	}
 	if monitoringAPIHandler != nil {
 		monitoringAPIHandler.RegisterAdminAPIRoutes(adminRegistrar)
+	}
+	if notificationsAPIHandler != nil {
+		notificationsAPIHandler.RegisterAdminAPIRoutes(adminRegistrar)
 	}
 
 	return adminRegistrar

@@ -1,0 +1,20 @@
+{{.Subject}}
+{{with .Message}}{{if eq .Event "test"}}
+This is a test notification from Berth. The destination works.
+{{.Reason}}
+{{else}}
+Job: {{.JobName}}
+Stack: {{.StackName}}
+{{if eq .Event "job_paused"}}The job paused itself and will not run until it is resumed.
+{{else}}Outcome: {{.Outcome}}
+{{end}}{{if .Reason}}Reason: {{.Reason}}
+{{end}}{{if .Server}}Server: {{.Server}}
+{{end}}{{if .Step}}Step: {{.Step}}
+{{end}}{{with .ScheduledFor}}Scheduled for: {{.Format "2006-01-02 15:04:05 MST"}}
+{{end}}{{with .StartedAt}}Started: {{.Format "2006-01-02 15:04:05 MST"}}
+{{end}}{{with .FinishedAt}}Finished: {{.Format "2006-01-02 15:04:05 MST"}}
+{{end}}{{if .URL}}
+Details: {{.URL}}
+{{end}}{{end}}{{end}}
+---
+This is an automated message from Berth, please do not reply to this email.

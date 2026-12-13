@@ -30,18 +30,43 @@ const (
 
 type Job struct {
 	db.BaseModel
-	OwnerUserID    uint        `gorm:"not null;index"`
-	Name           string      `gorm:"not null"`
-	StackName      string      `gorm:"not null"`
-	CronExpression string      `gorm:"not null"`
-	Timezone       string      `gorm:"not null"`
-	WindowEnd      string      `gorm:"not null;default:''"`
-	PausedAt       *time.Time  `gorm:""`
-	PausedByUserID *uint       `gorm:""`
-	PausedReason   string      `gorm:"not null;default:''"`
-	NextRunAt      *time.Time  `gorm:"index"`
-	Servers        []JobServer `gorm:"foreignKey:JobID"`
-	Steps          []JobStep   `gorm:"foreignKey:JobID"`
+	OwnerUserID    uint             `gorm:"not null;index"`
+	Name           string           `gorm:"not null"`
+	StackName      string           `gorm:"not null"`
+	CronExpression string           `gorm:"not null"`
+	Timezone       string           `gorm:"not null"`
+	WindowEnd      string           `gorm:"not null;default:''"`
+	PausedAt       *time.Time       `gorm:""`
+	PausedByUserID *uint            `gorm:""`
+	PausedReason   string           `gorm:"not null;default:''"`
+	NextRunAt      *time.Time       `gorm:"index"`
+	NotifyOn       string           `gorm:"not null;default:'failures'"`
+	Servers        []JobServer      `gorm:"foreignKey:JobID"`
+	Steps          []JobStep        `gorm:"foreignKey:JobID"`
+	Destinations   []JobDestination `gorm:"foreignKey:JobID"`
+}
+
+const (
+	NotifyFailures = "failures"
+	NotifyEveryRun = "every_run"
+)
+
+type JobDestination struct {
+	ID            uint `gorm:"primarykey"`
+	JobID         uint `gorm:"not null;index"`
+	DestinationID uint `gorm:"not null;index"`
+}
+
+func (JobDestination) TableName() string {
+	return "scheduled_job_notification_destinations"
+}
+
+func (j Job) destinationIDs() []uint {
+	ids := make([]uint, 0, len(j.Destinations))
+	for _, destination := range j.Destinations {
+		ids = append(ids, destination.DestinationID)
+	}
+	return ids
 }
 
 func (Job) TableName() string {
@@ -136,4 +161,18 @@ type RunStep struct {
 
 func (RunStep) TableName() string {
 	return "scheduled_job_run_steps"
+}
+
+type RunNotification struct {
+	ID              uint      `gorm:"primarykey"`
+	RunID           uint      `gorm:"not null;index"`
+	DestinationID   uint      `gorm:"not null"`
+	DestinationName string    `gorm:"not null"`
+	State           string    `gorm:"not null"`
+	Reason          string    `gorm:"type:text"`
+	SentAt          time.Time `gorm:"not null"`
+}
+
+func (RunNotification) TableName() string {
+	return "scheduled_job_run_notifications"
 }
