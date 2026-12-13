@@ -1,23 +1,40 @@
-import type { JobInfo, JobRequest, StepRequest } from '../../api/generated/models';
+import type {
+  JobInfo,
+  JobRequest,
+  JobStepInfo,
+  StepRequest,
+  TargetRequest,
+} from '../../api/generated/models';
 import {
   PERM_BACKUPS_MANAGE,
   PERM_SCHEDULES_MANAGE,
   PERM_STACKS_MANAGE,
   PERM_STACKS_READ,
 } from '../../shared/constants/permissions';
+import {
+  draftFromOperation,
+  draftHasInvalidValue,
+  emptyOperationDraft,
+  operationFromDraft,
+  type ComposeCommand,
+  type OperationDraft,
+} from '../operations/utils/operationOptions';
 
 const STACK_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const SERVICE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 const CLOCK_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 const SHELL_SAFE = /^[A-Za-z0-9_@%+=:,./-]+$/;
 
-export type StepType = 'pull' | 'up' | 'backup' | 'command' | 'wait_healthy';
+export const SCHEDULED_EXCLUDED_FLAGS = ['--volumes'];
+
+export type StepType = 'pull' | 'up' | 'compose' | 'backup' | 'command' | 'wait_healthy';
 
 export type NotifyOn = 'failures' | 'every_run';
 
 export const STEP_LABELS: Record<StepType, string> = {
   pull: 'Pull images',
   up: 'Recreate containers (up)',
+  compose: 'Docker Compose operation',
   backup: 'Back up the stack',
   command: 'Run a command',
   wait_healthy: 'Wait until healthy',
@@ -26,78 +43,113 @@ export const STEP_LABELS: Record<StepType, string> = {
 export interface StepForm {
   key: number;
   type: StepType;
+  operation: OperationDraft;
   service: string;
+  services: string[];
   arguments: string[];
   timeoutSeconds: string;
   settleSeconds: string;
   runAfterFailure: boolean;
-  onlySomeServers: boolean;
-  serverIds: number[];
+}
+
+export interface TargetForm {
+  key: number;
+  serverId: number;
+  stackName: string;
+  continueOnFailure: boolean;
+  steps: StepForm[];
 }
 
 export interface ScheduleForm {
   name: string;
-  stackName: string;
-  serverIds: number[];
+  targets: TargetForm[];
   cronExpression: string;
   timezone: string;
   windowEnd: string;
-  steps: StepForm[];
   notifyOn: NotifyOn;
   destinationIds: number[];
 }
 
-let nextStepKey = 1;
+let nextKey = 1;
 
 export function newStep(type: StepType): StepForm {
   return {
-    key: nextStepKey++,
+    key: nextKey++,
     type,
+    operation: emptyOperationDraft(),
     service: '',
+    services: [],
     arguments: type === 'command' ? [''] : [],
     timeoutSeconds: type === 'command' ? '300' : type === 'wait_healthy' ? '180' : '',
     settleSeconds: type === 'wait_healthy' ? '10' : '',
     runAfterFailure: false,
-    onlySomeServers: false,
-    serverIds: [],
+  };
+}
+
+export function copySteps(steps: StepForm[]): StepForm[] {
+  return steps.map((step) => ({
+    ...step,
+    key: nextKey++,
+    operation: structuredClone(step.operation),
+    services: [...step.services],
+    arguments: [...step.arguments],
+  }));
+}
+
+export function newTarget(serverId: number, stackName: string, steps?: StepForm[]): TargetForm {
+  return {
+    key: nextKey++,
+    serverId,
+    stackName,
+    continueOnFailure: false,
+    steps: steps ? copySteps(steps) : [newStep('pull'), newStep('up'), newStep('wait_healthy')],
   };
 }
 
 export function emptyScheduleForm(timezone: string): ScheduleForm {
   return {
     name: '',
-    stackName: '',
-    serverIds: [],
+    targets: [],
     cronExpression: '0 3 * * 0',
     timezone,
     windowEnd: '',
-    steps: [newStep('pull'), newStep('up'), newStep('wait_healthy')],
     notifyOn: 'failures',
     destinationIds: [],
   };
 }
 
+function stepFromJob(step: JobStepInfo): StepForm {
+  const type = step.type as StepType;
+  return {
+    ...newStep(type),
+    operation:
+      type === 'compose'
+        ? draftFromOperation(step.operation as ComposeCommand, step.arguments, step.services)
+        : emptyOperationDraft(),
+    service: type === 'command' ? (step.services[0] ?? '') : '',
+    services: type === 'wait_healthy' ? step.services : [],
+    arguments: type === 'command' ? step.arguments : [],
+    timeoutSeconds: step.timeout_seconds ? String(step.timeout_seconds) : '',
+    settleSeconds: type === 'wait_healthy' ? String(step.settle_seconds) : '',
+    runAfterFailure: step.run_after_failure,
+  };
+}
+
 export function formFromJob(job: JobInfo): ScheduleForm {
-  const serverIds = job.servers
-    .filter((server) => !server.deleted)
-    .map((server) => server.server_id);
   return {
     name: job.name,
-    stackName: job.stack_name,
-    serverIds,
+    targets: job.targets
+      .filter((target) => !target.server_deleted)
+      .map((target) => ({
+        key: nextKey++,
+        serverId: target.server_id,
+        stackName: target.stack_name,
+        continueOnFailure: target.continue_on_failure,
+        steps: target.steps.map(stepFromJob),
+      })),
     cronExpression: job.cron_expression,
     timezone: job.timezone,
     windowEnd: job.window_end,
-    steps: job.steps.map((step) => ({
-      ...newStep(step.type as StepType),
-      service: step.service,
-      arguments: step.arguments,
-      timeoutSeconds: step.timeout_seconds ? String(step.timeout_seconds) : '',
-      settleSeconds: step.type === 'wait_healthy' ? String(step.settle_seconds) : '',
-      runAfterFailure: step.run_after_failure,
-      onlySomeServers: step.server_ids.length > 0,
-      serverIds: step.server_ids.filter((id) => serverIds.includes(id)),
-    })),
     notifyOn: job.notify_on === 'every_run' ? 'every_run' : 'failures',
     destinationIds: job.destinations.map((destination) => destination.id),
   };
@@ -105,27 +157,40 @@ export function formFromJob(job: JobInfo): ScheduleForm {
 
 function stepRequest(step: StepForm): StepRequest {
   const request: StepRequest = { type: step.type, run_after_failure: step.runAfterFailure };
+  if (step.type === 'compose') {
+    const operation = operationFromDraft(step.operation);
+    request.operation = operation.command;
+    if (operation.options.length > 0) request.arguments = operation.options;
+    if (operation.services.length > 0) request.services = operation.services;
+  }
   if (step.type === 'command') {
-    request.service = step.service.trim();
+    request.services = [step.service.trim()];
     request.arguments = step.arguments;
   }
+  if (step.type === 'wait_healthy' && step.services.length > 0) request.services = step.services;
   if (step.type === 'command' || step.type === 'wait_healthy') {
     request.timeout_seconds = Number(step.timeoutSeconds);
   }
   if (step.type === 'wait_healthy') request.settle_seconds = Number(step.settleSeconds);
-  if (step.onlySomeServers) request.server_ids = step.serverIds;
   return request;
+}
+
+function targetRequest(target: TargetForm): TargetRequest {
+  return {
+    server_id: target.serverId,
+    stack_name: target.stackName.trim(),
+    continue_on_failure: target.continueOnFailure,
+    steps: target.steps.map(stepRequest),
+  };
 }
 
 export function requestFromForm(form: ScheduleForm): JobRequest {
   return {
     name: form.name.trim(),
-    stack_name: form.stackName.trim(),
-    server_ids: form.serverIds,
+    targets: form.targets.map(targetRequest),
     cron_expression: form.cronExpression.trim(),
     timezone: form.timezone,
     window_end: form.windowEnd,
-    steps: form.steps.map(stepRequest),
     notify_on: form.notifyOn,
     destination_ids: form.destinationIds,
   };
@@ -142,8 +207,8 @@ function wholeNumberBetween(value: string, min: number, max: number): boolean {
 }
 
 function stepProblem(step: StepForm): string | null {
-  if (step.onlySomeServers && step.serverIds.length === 0) {
-    return 'Choose at least one server, or let the step run on every server';
+  if (step.type === 'compose' && draftHasInvalidValue(step.operation)) {
+    return 'Correct the option values marked above';
   }
   if (step.type === 'command') {
     if (!SERVICE_NAME.test(step.service.trim())) return 'Enter the service the command runs in';
@@ -163,31 +228,39 @@ function stepProblem(step: StepForm): string | null {
   return null;
 }
 
+function targetProblem(target: TargetForm): string | null {
+  if (!target.serverId) return 'Choose a server';
+  if (!isValidStackName(target.stackName.trim())) {
+    return 'Enter a stack name of letters, numbers, dots, dashes and underscores';
+  }
+  if (target.steps.length === 0) return 'Add at least one step';
+  return null;
+}
+
 export function validateScheduleForm(form: ScheduleForm): Record<string, string> {
   const errors: Record<string, string> = {};
   const name = form.name.trim();
   if (name === '') errors.name = 'Name is required';
   else if (name.length > 100) errors.name = 'Name must be at most 100 characters';
-  if (!isValidStackName(form.stackName.trim())) {
-    errors.stackName = 'Use letters, numbers, dots, dashes and underscores';
-  }
-  if (form.serverIds.length === 0) errors.servers = 'Choose at least one server';
+  if (form.targets.length === 0) errors.targets = 'Add at least one target';
   if (form.windowEnd !== '' && !CLOCK_TIME.test(form.windowEnd)) {
     errors.windowEnd = 'Use a time in HH:MM format';
   }
-  if (form.steps.length === 0) errors.steps = 'Add at least one step';
-  form.steps.forEach((step) => {
-    const problem = stepProblem(step);
-    if (problem) errors[`step-${step.key}`] = problem;
-  });
+  for (const target of form.targets) {
+    const problem = targetProblem(target);
+    if (problem) errors[`target-${target.key}`] = problem;
+    for (const step of target.steps) {
+      const stepError = stepProblem(step);
+      if (stepError) errors[`step-${step.key}`] = stepError;
+    }
+  }
   return errors;
 }
 
-export function permissionsForServer(steps: StepForm[], serverId: number): string[] {
+export function permissionsForSteps(steps: StepForm[]): string[] {
   const required = [PERM_SCHEDULES_MANAGE, PERM_STACKS_READ];
   for (const step of steps) {
     if (step.type === 'wait_healthy') continue;
-    if (step.onlySomeServers && !step.serverIds.includes(serverId)) continue;
     const permission = step.type === 'backup' ? PERM_BACKUPS_MANAGE : PERM_STACKS_MANAGE;
     if (!required.includes(permission)) required.push(permission);
   }
@@ -199,13 +272,6 @@ export function missingSchedulePermissions(
   required: readonly string[]
 ): string[] {
   return required.filter((permission) => !granted.includes(permission));
-}
-
-export function withoutRemovedServers(steps: StepForm[], serverIds: number[]): StepForm[] {
-  return steps.map((step) => ({
-    ...step,
-    serverIds: step.serverIds.filter((id) => serverIds.includes(id)),
-  }));
 }
 
 export function moveItem<T>(items: T[], index: number, offset: -1 | 1): T[] {
@@ -227,4 +293,17 @@ export function commandLine(argumentsList: string[]): string {
 
 export function wrapInShell(argumentsList: string[]): string[] {
   return ['sh', '-c', argumentsList.filter((argument) => argument !== '').join(' ')];
+}
+
+export function stepTitle(
+  step: Pick<JobStepInfo, 'type' | 'operation' | 'services' | 'arguments'>
+) {
+  if (step.type === 'command') return `In ${step.services[0]}: ${commandLine(step.arguments)}`;
+  if (step.type === 'compose') {
+    return ['docker compose', step.operation, ...step.arguments, ...step.services].join(' ');
+  }
+  if (step.type === 'wait_healthy' && step.services.length > 0) {
+    return `${STEP_LABELS.wait_healthy}: ${step.services.join(', ')}`;
+  }
+  return STEP_LABELS[step.type as StepType] ?? step.type;
 }

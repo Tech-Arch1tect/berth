@@ -160,12 +160,11 @@ export default function Schedules() {
       <span className={cn('text-sm', theme.text.subtle)}>Not run yet</span>
     );
 
-  const serverSummary = (job: JobInfo) => {
-    const [canary, ...rest] = job.servers;
-    if (!canary) return 'n/a';
-    return rest.length === 0
-      ? canary.server_name
-      : `${canary.server_name}, then ${rest.length} more`;
+  const targetSummary = (job: JobInfo) => {
+    const [first, ...rest] = job.targets;
+    if (!first) return 'n/a';
+    const name = `${first.server_name} / ${first.stack_name}`;
+    return rest.length === 0 ? name : `${name}, then ${rest.length} more`;
   };
 
   if (isLoading) {
@@ -207,7 +206,7 @@ export default function Schedules() {
             emptyIcon={<CalendarDaysIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
             defaultSortKey="name"
             searchValue={(job) =>
-              `${job.name} ${job.stack_name} ${job.owner.username} ${job.servers.map((s) => s.server_name).join(' ')}`
+              `${job.name} ${job.owner.username} ${job.targets.map((t) => `${t.server_name} ${t.stack_name}`).join(' ')}`
             }
             searchPlaceholder="Search by name, stack, server or owner"
             columns={[
@@ -225,16 +224,11 @@ export default function Schedules() {
                 ),
               },
               {
-                key: 'stack',
-                header: 'Stack',
-                sortValue: (job) => job.stack_name,
+                key: 'targets',
+                header: 'Targets',
+                sortValue: (job) => targetSummary(job),
                 render: (job) => (
-                  <div>
-                    <div className={cn('font-mono text-xs', theme.text.standard)}>
-                      {job.stack_name}
-                    </div>
-                    <div className={cn('text-xs', theme.text.subtle)}>{serverSummary(job)}</div>
-                  </div>
+                  <span className={cn('text-xs', theme.text.standard)}>{targetSummary(job)}</span>
                 ),
               },
               {
@@ -272,10 +266,10 @@ export default function Schedules() {
                 <div>
                   <p className={cn('text-sm font-medium', theme.text.strong)}>{job.name}</p>
                   <p className={cn('font-mono text-xs', theme.text.muted)}>
-                    {job.stack_name} · {job.cron_expression} · {job.timezone}
+                    {job.cron_expression} · {job.timezone}
                   </p>
                   <p className={cn('text-xs', theme.text.subtle)}>
-                    {serverSummary(job)} · Owner {job.owner.username}
+                    {targetSummary(job)} · Owner {job.owner.username}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-4">

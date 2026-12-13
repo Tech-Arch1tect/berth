@@ -1,9 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { Modal } from '../../../shared/components/Modal';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
+import { useDebounced } from '../../../shared/hooks/useDebounced';
 import { useGetApiV1Servers } from '../../../api/generated/servers/servers';
 import {
   getApiV1ServersServeridStacksStacknamePermissions,
@@ -22,15 +23,13 @@ import {
   formFromJob,
   isValidStackName,
   missingSchedulePermissions,
-  permissionsForServer,
+  permissionsForSteps,
   requestFromForm,
   validateScheduleForm,
-  withoutRemovedServers,
   type ScheduleForm,
 } from '../scheduleForm';
 import { useGetApiV1NotificationDestinations } from '../../../api/generated/notifications/notifications';
-import { ServerOrderField, type ServerChoice } from './ServerOrderField';
-import { StepListField } from './StepListField';
+import { TargetListField } from './TargetListField';
 import { NotifyField } from './NotifyField';
 
 interface ScheduleFormModalProps {
@@ -57,15 +56,6 @@ function runTimeFormat(timezone: string): Intl.DateTimeFormat {
   }
 }
 
-function useDebounced<T>(value: T, delayMs: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), delayMs);
-    return () => clearTimeout(timer);
-  }, [value, delayMs]);
-  return debounced;
-}
-
 export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalProps) {
   const queryClient = useQueryClient();
   const [form, setForm] = useState<ScheduleForm>(() =>
@@ -84,37 +74,37 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
   });
   const destinations = destinationsResponse?.data ?? [];
 
-  const stackName = useDebounced(form.stackName.trim(), 300);
-  const stackNameValid = isValidStackName(stackName);
+  const debouncedTargets = useDebounced(form.targets, 300);
+  const checkedTargets = debouncedTargets.filter(
+    (target) => target.serverId > 0 && isValidStackName(target.stackName.trim())
+  );
   const permissionQueries = useQueries({
-    queries: servers.map((server) => ({
-      queryKey: getGetApiV1ServersServeridStacksStacknamePermissionsQueryKey(server.id, stackName),
-      queryFn: () => getApiV1ServersServeridStacksStacknamePermissions(server.id, stackName),
-      enabled: isOpen && stackNameValid,
+    queries: checkedTargets.map((target) => ({
+      queryKey: getGetApiV1ServersServeridStacksStacknamePermissionsQueryKey(
+        target.serverId,
+        target.stackName.trim()
+      ),
+      queryFn: () =>
+        getApiV1ServersServeridStacksStacknamePermissions(target.serverId, target.stackName.trim()),
+      enabled: isOpen,
       retry: false,
     })),
   });
-
-  const serverChoices: ServerChoice[] = servers.map((server, index) => {
+  const targetIssues: Record<number, string | null> = {};
+  checkedTargets.forEach((target, index) => {
     const query = permissionQueries[index];
-    let unavailableReason: string | null = null;
-    if (!stackNameValid) unavailableReason = 'enter the stack name first';
-    else if (query.isLoading) unavailableReason = 'checking permissions';
-    else if (query.isError) unavailableReason = 'no access to this stack';
-    else {
-      const missing = missingSchedulePermissions(
-        query.data?.data?.permissions ?? [],
-        permissionsForServer(form.steps, server.id)
-      );
-      if (missing.length > 0) unavailableReason = `needs ${missing.join(', ')}`;
+    if (query.isLoading) return;
+    if (query.isError) {
+      targetIssues[target.key] = 'No access to this stack on this server';
+      return;
     }
-    return { id: server.id, name: server.name, unavailableReason };
+    const missing = missingSchedulePermissions(
+      query.data?.data?.permissions ?? [],
+      permissionsForSteps(target.steps)
+    );
+    if (missing.length > 0) targetIssues[target.key] = `Needs ${missing.join(', ')}`;
   });
-  const chosenServers = form.serverIds.map((id) => ({
-    id,
-    name: servers.find((server) => server.id === id)?.name ?? `Server #${id}`,
-  }));
-  const deletedServers = job?.servers.filter((server) => server.deleted) ?? [];
+  const deletedTargets = job?.targets.filter((target) => target.server_deleted) ?? [];
 
   const cronExpression = useDebounced(form.cronExpression.trim(), 300);
   const preview = useGetApiV1SchedulesNextRuns(
@@ -128,13 +118,8 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const validation = validateScheduleForm(form);
-    if (
-      !validation.servers &&
-      serverChoices.some(
-        (server) => form.serverIds.includes(server.id) && server.unavailableReason !== null
-      )
-    ) {
-      validation.servers = 'Remove the servers marked above, or change the steps that need more';
+    if (!validation.targets && Object.values(targetIssues).some((issue) => issue)) {
+      validation.targets = 'Fix or remove the targets marked above';
     }
     setErrors(validation);
     if (Object.keys(validation).length > 0) return;
@@ -160,18 +145,21 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
       isOpen={isOpen}
       onClose={onClose}
       title={job ? `Edit ${job.name}` : 'Create Schedule'}
-      size="lg"
+      size="xl"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <p className={cn('text-sm', theme.text.muted)}>
           {job
             ? `Runs as ${job.owner.username}, with their permissions at the time of each run.`
-            : 'Run steps on a stack on each chosen server in turn. Runs use your permissions at the time of each run and stop at the first server that fails.'}
+            : 'Run steps on stacks on your servers, one target at a time. Runs use your permissions at the time of each run.'}
         </p>
-        {deletedServers.length > 0 && (
+        {deletedTargets.length > 0 && (
           <p className={cn('text-sm', theme.text.warning)}>
-            Deleted servers are dropped from this job when you save:{' '}
-            {deletedServers.map((server) => server.server_name).join(', ')}.
+            Targets on deleted servers are dropped from this job when you save:{' '}
+            {deletedTargets
+              .map((target) => `${target.server_name} / ${target.stack_name}`)
+              .join(', ')}
+            .
           </p>
         )}
 
@@ -187,48 +175,25 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="schedule-name" className={theme.forms.label}>
-              Name
-            </label>
-            <input
-              type="text"
-              id="schedule-name"
-              value={form.name}
-              onChange={(e) => update({ name: e.target.value })}
-              className={cn('mt-1', theme.forms.input)}
-            />
-            {fieldError('name')}
-          </div>
-          <div>
-            <label htmlFor="schedule-stack" className={theme.forms.label}>
-              Stack
-            </label>
-            <input
-              type="text"
-              id="schedule-stack"
-              value={form.stackName}
-              onChange={(e) => update({ stackName: e.target.value })}
-              className={cn('mt-1 font-mono text-sm', theme.forms.input)}
-            />
-            {fieldError('stackName')}
-          </div>
+        <div>
+          <label htmlFor="schedule-name" className={theme.forms.label}>
+            Name
+          </label>
+          <input
+            type="text"
+            id="schedule-name"
+            value={form.name}
+            onChange={(e) => update({ name: e.target.value })}
+            className={cn('mt-1', theme.forms.input)}
+          />
+          {fieldError('name')}
         </div>
 
-        <ServerOrderField
-          servers={serverChoices}
-          value={form.serverIds}
-          onChange={(serverIds) =>
-            update({ serverIds, steps: withoutRemovedServers(form.steps, serverIds) })
-          }
-          error={errors.servers}
-        />
-
-        <StepListField
-          steps={form.steps}
-          servers={chosenServers}
-          onChange={(steps) => update({ steps })}
+        <TargetListField
+          targets={form.targets}
+          servers={servers.map((server) => ({ id: server.id, name: server.name }))}
+          issues={targetIssues}
+          onChange={(targets) => update({ targets })}
           errors={errors}
         />
 
@@ -297,8 +262,8 @@ export function ScheduleFormModal({ isOpen, job, onClose }: ScheduleFormModalPro
             {fieldError('windowEnd')}
           </div>
           <p className={cn('text-xs sm:col-span-2 sm:self-end', theme.text.subtle)}>
-            No new server is started after the window end. A server already being updated finishes
-            its steps.
+            No new target is started after the window end. A target already running finishes its
+            steps.
           </p>
         </div>
 

@@ -9,9 +9,16 @@ const invalidateQueries = vi.fn();
 const job = (id: number, name: string, canOperate: boolean, paused: boolean) => ({
   id,
   name,
-  stack_name: 'core',
-  servers: [{ server_id: 1, server_name: 'edge-1', deleted: false }],
-  steps: [],
+  targets: [
+    {
+      server_id: 1,
+      server_name: 'edge-1',
+      server_deleted: false,
+      stack_name: 'core',
+      continue_on_failure: false,
+      steps: [],
+    },
+  ],
   cron_expression: '0 3 * * 0',
   timezone: 'UTC',
   window_end: '',

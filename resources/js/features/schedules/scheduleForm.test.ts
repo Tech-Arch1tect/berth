@@ -1,27 +1,31 @@
 import { describe, expect, it } from 'vitest';
 import {
   commandLine,
+  copySteps,
   emptyScheduleForm,
   formFromJob,
   missingSchedulePermissions,
   moveItem,
   newStep,
-  permissionsForServer,
+  newTarget,
+  permissionsForSteps,
   requestFromForm,
+  stepTitle,
   validateScheduleForm,
-  withoutRemovedServers,
   wrapInShell,
   type ScheduleForm,
   type StepForm,
+  type TargetForm,
 } from './scheduleForm';
 import type { JobInfo } from '../../api/generated/models';
 
-const valid: ScheduleForm = {
-  ...emptyScheduleForm('Europe/London'),
-  name: 'patch core',
-  stackName: 'core',
-  serverIds: [3, 1],
-};
+function target(changes: Partial<TargetForm> = {}): TargetForm {
+  return { ...newTarget(3, 'core'), ...changes };
+}
+
+function form(...targets: TargetForm[]): ScheduleForm {
+  return { ...emptyScheduleForm('Europe/London'), name: 'patch core', targets };
+}
 
 function command(changes: Partial<StepForm> = {}): StepForm {
   return {
@@ -32,21 +36,35 @@ function command(changes: Partial<StepForm> = {}): StepForm {
   };
 }
 
+function compose(changes: Partial<StepForm['operation']>): StepForm {
+  const step = newStep('compose');
+  return { ...step, operation: { ...step.operation, ...changes } };
+}
+
 describe('validateScheduleForm', () => {
   it('accepts a complete form', () => {
-    expect(validateScheduleForm(valid)).toEqual({});
+    expect(
+      validateScheduleForm(form(target(), target({ serverId: 1, stackName: 'proxy' })))
+    ).toEqual({});
   });
 
   it.each([
     ['name', { name: '   ' }],
     ['name', { name: 'x'.repeat(101) }],
-    ['stackName', { stackName: '../etc' }],
-    ['stackName', { stackName: '-core' }],
-    ['servers', { serverIds: [] }],
     ['windowEnd', { windowEnd: '24:00' }],
-    ['steps', { steps: [] }],
+    ['targets', { targets: [] }],
   ])('refuses an invalid %s', (field, change) => {
-    expect(validateScheduleForm({ ...valid, ...change })).toHaveProperty(field);
+    expect(validateScheduleForm({ ...form(target()), ...change })).toHaveProperty(field);
+  });
+
+  it.each([
+    ['without a server', { serverId: 0 }],
+    ['with an unsafe stack name', { stackName: '../etc' }],
+    ['with a stack name that looks like an option', { stackName: '-core' }],
+    ['without steps', { steps: [] }],
+  ])('refuses a target %s and names the target', (_, change) => {
+    const invalid = target(change);
+    expect(validateScheduleForm(form(target(), invalid))).toHaveProperty(`target-${invalid.key}`);
   });
 
   it.each([
@@ -59,76 +77,101 @@ describe('validateScheduleForm', () => {
       'a health wait with a fractional settle time',
       { ...newStep('wait_healthy'), settleSeconds: '1.5' },
     ],
-    ['a step limited to no servers', { ...newStep('pull'), onlySomeServers: true, serverIds: [] }],
+    [
+      'a compose step with an option value out of range',
+      compose({ command: 'stop', flags: ['--timeout'], values: { '--timeout': '0' } }),
+    ],
   ])('refuses %s and names the step', (_, step) => {
-    expect(validateScheduleForm({ ...valid, steps: [newStep('pull'), step] })).toHaveProperty(
+    expect(validateScheduleForm(form(target({ steps: [newStep('pull'), step] })))).toHaveProperty(
       `step-${step.key}`
     );
   });
 });
 
 describe('requestFromForm', () => {
-  it('sends only the settings each step type takes, in order', () => {
+  it('sends each target with only the settings each step type takes, in order', () => {
+    const restart = compose({
+      command: 'restart',
+      flags: ['--timeout', '--no-deps'],
+      values: { '--timeout': '5' },
+      services: ['web', 'worker'],
+    });
+    const wait = { ...newStep('wait_healthy'), services: ['web'] };
     const dump = command({
       service: ' db ',
       arguments: ['sh', '-c', 'pg_dump app > /backups/app.sql'],
       timeoutSeconds: '600',
-      onlySomeServers: true,
-      serverIds: [1],
     });
-    const cleanUp = command({ arguments: ['php', 'artisan', 'up'], runAfterFailure: true });
     expect(
       requestFromForm({
-        ...valid,
+        ...form(
+          target({
+            serverId: 3,
+            stackName: ' core ',
+            steps: [dump, { ...newStep('backup'), service: 'ignored' }],
+          }),
+          target({
+            serverId: 1,
+            stackName: 'proxy',
+            continueOnFailure: true,
+            steps: [restart, wait],
+          })
+        ),
         name: ' patch core ',
         windowEnd: '05:00',
         notifyOn: 'every_run',
         destinationIds: [7, 2],
-        steps: [
-          dump,
-          { ...newStep('backup'), service: 'ignored' },
-          newStep('wait_healthy'),
-          cleanUp,
-        ],
       })
     ).toEqual({
       name: 'patch core',
-      stack_name: 'core',
-      server_ids: [3, 1],
       cron_expression: '0 3 * * 0',
       timezone: 'Europe/London',
       window_end: '05:00',
       notify_on: 'every_run',
       destination_ids: [7, 2],
-      steps: [
+      targets: [
         {
-          type: 'command',
-          service: 'db',
-          arguments: ['sh', '-c', 'pg_dump app > /backups/app.sql'],
-          timeout_seconds: 600,
-          run_after_failure: false,
-          server_ids: [1],
+          server_id: 3,
+          stack_name: 'core',
+          continue_on_failure: false,
+          steps: [
+            {
+              type: 'command',
+              services: ['db'],
+              arguments: ['sh', '-c', 'pg_dump app > /backups/app.sql'],
+              timeout_seconds: 600,
+              run_after_failure: false,
+            },
+            { type: 'backup', run_after_failure: false },
+          ],
         },
-        { type: 'backup', run_after_failure: false },
         {
-          type: 'wait_healthy',
-          timeout_seconds: 180,
-          settle_seconds: 10,
-          run_after_failure: false,
-        },
-        {
-          type: 'command',
-          service: 'app',
-          arguments: ['php', 'artisan', 'up'],
-          timeout_seconds: 300,
-          run_after_failure: true,
+          server_id: 1,
+          stack_name: 'proxy',
+          continue_on_failure: true,
+          steps: [
+            {
+              type: 'compose',
+              operation: 'restart',
+              arguments: ['--timeout', '5', '--no-deps'],
+              services: ['web', 'worker'],
+              run_after_failure: false,
+            },
+            {
+              type: 'wait_healthy',
+              services: ['web'],
+              timeout_seconds: 180,
+              settle_seconds: 10,
+              run_after_failure: false,
+            },
+          ],
         },
       ],
     });
   });
 
-  it('defaults to pulling, recreating and waiting for health', () => {
-    expect(requestFromForm(valid).steps).toEqual([
+  it('gives a new target the pull, recreate and health wait steps', () => {
+    expect(requestFromForm(form(target())).targets[0].steps).toEqual([
       { type: 'pull', run_after_failure: false },
       { type: 'up', run_after_failure: false },
       { type: 'wait_healthy', timeout_seconds: 180, settle_seconds: 10, run_after_failure: false },
@@ -137,58 +180,111 @@ describe('requestFromForm', () => {
 });
 
 describe('formFromJob', () => {
-  it('drops deleted servers from the job and from its steps', () => {
-    const form = formFromJob({
-      name: 'patch core',
-      stack_name: 'core',
-      servers: [
-        { server_id: 1, server_name: 'alpha', deleted: false },
-        { server_id: 2, server_name: 'gone', deleted: true },
-      ],
-      steps: [
-        {
-          type: 'command',
-          service: 'db',
-          arguments: ['true'],
-          timeout_seconds: 30,
-          settle_seconds: 0,
-          run_after_failure: false,
-          server_ids: [1, 2],
-        },
-      ],
-      cron_expression: '0 3 * * 0',
-      timezone: 'UTC',
-      window_end: '',
-      notify_on: 'every_run',
-      destinations: [
-        { id: 5, name: 'ops mail', kind: 'email' },
-        { id: 9, name: 'ops hook', kind: 'webhook' },
-      ],
-    } as JobInfo);
-    expect(form.notifyOn).toBe('every_run');
-    expect(form.destinationIds).toEqual([5, 9]);
-    expect(form.serverIds).toEqual([1]);
-    expect(form.steps[0]).toMatchObject({
-      onlySomeServers: true,
-      serverIds: [1],
-      timeoutSeconds: '30',
-    });
+  const job = {
+    name: 'patch core',
+    targets: [
+      {
+        server_id: 1,
+        server_name: 'alpha',
+        server_deleted: false,
+        stack_name: 'proxy',
+        continue_on_failure: true,
+        steps: [
+          {
+            type: 'compose',
+            operation: 'up',
+            services: ['web'],
+            arguments: ['--pull=always', '--force-recreate', '--wait-timeout', '90'],
+            timeout_seconds: 0,
+            settle_seconds: 0,
+            run_after_failure: false,
+          },
+          {
+            type: 'wait_healthy',
+            operation: '',
+            services: ['web'],
+            arguments: [],
+            timeout_seconds: 60,
+            settle_seconds: 5,
+            run_after_failure: true,
+          },
+        ],
+      },
+      {
+        server_id: 2,
+        server_name: 'gone',
+        server_deleted: true,
+        stack_name: 'core',
+        continue_on_failure: false,
+        steps: [],
+      },
+    ],
+    cron_expression: '0 3 * * 0',
+    timezone: 'UTC',
+    window_end: '',
+    notify_on: 'every_run',
+    destinations: [
+      { id: 5, name: 'ops mail', kind: 'email' },
+      { id: 9, name: 'ops hook', kind: 'webhook' },
+    ],
+  } as unknown as JobInfo;
+
+  it('drops targets on deleted servers and keeps the rest unchanged when saved again', () => {
+    const loaded = formFromJob(job);
+    expect(loaded.notifyOn).toBe('every_run');
+    expect(loaded.destinationIds).toEqual([5, 9]);
+    expect(loaded.targets.map((t) => t.serverId)).toEqual([1]);
+    expect(requestFromForm(loaded).targets).toEqual([
+      {
+        server_id: 1,
+        stack_name: 'proxy',
+        continue_on_failure: true,
+        steps: [
+          {
+            type: 'compose',
+            operation: 'up',
+            services: ['web'],
+            arguments: ['--pull', 'always', '--force-recreate', '--wait-timeout', '90'],
+            run_after_failure: false,
+          },
+          {
+            type: 'wait_healthy',
+            services: ['web'],
+            timeout_seconds: 60,
+            settle_seconds: 5,
+            run_after_failure: true,
+          },
+        ],
+      },
+    ]);
   });
 });
 
-describe('permissionsForServer', () => {
-  it('asks for the permission of each step that runs on the server', () => {
-    const backupOnFirst = { ...newStep('backup'), onlySomeServers: true, serverIds: [1] };
-    expect(permissionsForServer([backupOnFirst, newStep('wait_healthy')], 1)).toEqual([
+describe('copySteps', () => {
+  it('copies steps so editing a copy leaves the original alone', () => {
+    const original = [compose({ command: 'restart', services: ['web'] }), command()];
+    const copied = copySteps(original);
+    copied[0].operation.services.push('db');
+    copied[1].arguments[0] = 'rm';
+
+    expect(original[0].operation.services).toEqual(['web']);
+    expect(original[1].arguments[0]).toBe('php');
+    expect(copied.map((step) => step.key)).not.toContain(original[0].key);
+  });
+});
+
+describe('permissionsForSteps', () => {
+  it('asks for the permission each step needs', () => {
+    expect(permissionsForSteps([newStep('backup'), newStep('wait_healthy')])).toEqual([
       'schedules.manage',
       'stacks.read',
       'backups.manage',
     ]);
-    expect(permissionsForServer([backupOnFirst, newStep('wait_healthy')], 2)).toEqual([
+    expect(permissionsForSteps([newStep('wait_healthy')])).toEqual([
       'schedules.manage',
       'stacks.read',
     ]);
-    expect(permissionsForServer([command(), newStep('pull')], 2)).toEqual([
+    expect(permissionsForSteps([compose({ command: 'down' })])).toEqual([
       'schedules.manage',
       'stacks.read',
       'stacks.manage',
@@ -197,22 +293,21 @@ describe('permissionsForServer', () => {
 
   it('names what is missing', () => {
     expect(
-      missingSchedulePermissions(
-        ['stacks.read', 'files.read'],
-        permissionsForServer(valid.steps, 1)
-      )
+      missingSchedulePermissions(['stacks.read', 'files.read'], permissionsForSteps(target().steps))
     ).toEqual(['schedules.manage', 'stacks.manage']);
   });
 });
 
-describe('withoutRemovedServers', () => {
-  it('removes a server from step lists and leaves an emptied list for validation to catch', () => {
-    const limited = { ...newStep('pull'), onlySomeServers: true, serverIds: [2] };
-    const [step] = withoutRemovedServers([limited], [1]);
-    expect(step).toMatchObject({ onlySomeServers: true, serverIds: [] });
-    expect(validateScheduleForm({ ...valid, serverIds: [1], steps: [step] })).toHaveProperty(
-      `step-${step.key}`
-    );
+describe('stepTitle', () => {
+  it('shows a compose step as the command it runs', () => {
+    expect(
+      stepTitle({
+        type: 'compose',
+        operation: 'restart',
+        services: ['web'],
+        arguments: ['-t', '5'],
+      })
+    ).toBe('docker compose restart -t 5 web');
   });
 });
 

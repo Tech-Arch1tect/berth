@@ -2,6 +2,7 @@ import { ArrowDownIcon, ArrowUpIcon, PlusIcon, XMarkIcon } from '@heroicons/reac
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import {
+  SCHEDULED_EXCLUDED_FLAGS,
   STEP_LABELS,
   commandLine,
   moveItem,
@@ -10,15 +11,12 @@ import {
   type StepForm,
   type StepType,
 } from '../scheduleForm';
-
-interface JobServer {
-  id: number;
-  name: string;
-}
+import { OperationBuilder } from '../../operations/components/OperationBuilder';
 
 interface StepListFieldProps {
+  fieldId: string;
   steps: StepForm[];
-  servers: JobServer[];
+  services: string[];
   onChange: (steps: StepForm[]) => void;
   errors: Record<string, string>;
 }
@@ -27,19 +25,38 @@ const rowButton = cn('inline-flex min-h-[44px] items-center text-sm', theme.butt
 
 function StepFields({
   step,
-  servers,
+  services,
   onChange,
 }: {
   step: StepForm;
-  servers: JobServer[];
+  services: string[];
   onChange: (changes: Partial<StepForm>) => void;
 }) {
   const id = (field: string) => `step-${step.key}-${field}`;
   const setArgument = (index: number, value: string) =>
     onChange({ arguments: step.arguments.map((argument, i) => (i === index ? value : argument)) });
+  const checkableServices = [...new Set([...services, ...step.services])];
 
   return (
     <div className="mt-2 min-w-0 space-y-3 sm:pl-8">
+      {step.type === 'compose' && (
+        <>
+          <OperationBuilder
+            value={step.operation}
+            onChange={(operation) => onChange({ operation })}
+            services={[...new Set([...services, ...step.operation.services])].map((name) => ({
+              name,
+            }))}
+            excludedFlags={SCHEDULED_EXCLUDED_FLAGS}
+            idPrefix={id('option')}
+          />
+          <p className={cn('text-xs', theme.text.subtle)}>
+            Volumes cannot be removed by a scheduled down.
+            {services.length === 0 && ' The services appear once the stack can be read.'}
+          </p>
+        </>
+      )}
+
       {step.type === 'command' && (
         <>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -158,58 +175,40 @@ function StepFields({
             Containers with a healthcheck must be healthy; others must run for the settle period
             without restarting, within the timeout.
           </p>
-        </div>
-      )}
-
-      {servers.length > 1 && (
-        <fieldset>
-          <legend className={theme.forms.label}>Runs on</legend>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-            <label className={cn('inline-flex items-center gap-2 text-sm', theme.text.standard)}>
-              <input
-                type="radio"
-                name={id('servers')}
-                checked={!step.onlySomeServers}
-                onChange={() => onChange({ onlySomeServers: false, serverIds: [] })}
-              />
-              Every server
-            </label>
-            <label className={cn('inline-flex items-center gap-2 text-sm', theme.text.standard)}>
-              <input
-                type="radio"
-                name={id('servers')}
-                checked={step.onlySomeServers}
-                onChange={() => onChange({ onlySomeServers: true })}
-              />
-              Only these servers
-            </label>
-          </div>
-          {step.onlySomeServers && (
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-              {servers.map((server) => (
-                <label
-                  key={server.id}
-                  className={cn('inline-flex items-center gap-2 text-sm', theme.text.standard)}
-                >
-                  <input
-                    type="checkbox"
-                    checked={step.serverIds.includes(server.id)}
-                    onChange={(e) =>
-                      onChange({
-                        serverIds: e.target.checked
-                          ? servers
-                              .map((s) => s.id)
-                              .filter((sid) => sid === server.id || step.serverIds.includes(sid))
-                          : step.serverIds.filter((sid) => sid !== server.id),
-                      })
-                    }
-                  />
-                  {server.name}
-                </label>
-              ))}
-            </div>
+          {checkableServices.length > 0 && (
+            <fieldset className="sm:col-span-2">
+              <legend className={theme.forms.label}>Services to check (leave empty for all)</legend>
+              <div className="mt-1 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
+                {checkableServices.map((service) => {
+                  const selected = step.services.includes(service);
+                  return (
+                    <button
+                      key={service}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() =>
+                        onChange({
+                          services: selected
+                            ? step.services.filter((name) => name !== service)
+                            : [...step.services, service],
+                        })
+                      }
+                      className={cn(
+                        theme.selectable.tileBase,
+                        selected ? theme.selectable.tileActive : theme.selectable.tileInactive,
+                        'cursor-pointer'
+                      )}
+                    >
+                      <span className="block truncate font-medium" title={service}>
+                        {service}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
           )}
-        </fieldset>
+        </div>
       )}
 
       <div>
@@ -222,7 +221,7 @@ function StepFields({
           Run even if an earlier step failed
         </label>
         <p className={cn('text-xs', theme.text.subtle)}>
-          For clean-up such as leaving maintenance mode. It runs however far the server got, so put
+          For clean-up such as leaving maintenance mode. It runs however far the target got, so put
           the step it undoes first.
         </p>
       </div>
@@ -230,21 +229,21 @@ function StepFields({
   );
 }
 
-export function StepListField({ steps, servers, onChange, errors }: StepListFieldProps) {
+export function StepListField({ fieldId, steps, services, onChange, errors }: StepListFieldProps) {
   const replace = (key: number, changes: Partial<StepForm>) =>
     onChange(steps.map((step) => (step.key === key ? { ...step, ...changes } : step)));
 
   return (
     <div>
-      <label htmlFor="schedule-add-step" className={theme.forms.label}>
-        Steps, run on each server in order
+      <label htmlFor={fieldId} className={theme.forms.label}>
+        Steps, run in order
       </label>
       <p className={cn('mt-1 text-xs', theme.text.subtle)}>
-        After a step fails, the remaining steps on that server are skipped unless they run even
-        after a failure, and no further server is started.
+        After a step fails, the remaining steps of this target are skipped unless they run even
+        after a failure.
       </p>
       <select
-        id="schedule-add-step"
+        id={fieldId}
         value=""
         onChange={(e) => {
           const type = e.target.value as StepType;
@@ -317,7 +316,7 @@ export function StepListField({ steps, servers, onChange, errors }: StepListFiel
                 </div>
                 <StepFields
                   step={step}
-                  servers={servers}
+                  services={services}
                   onChange={(changes) => replace(step.key, changes)}
                 />
                 {errors[`step-${step.key}`] && (

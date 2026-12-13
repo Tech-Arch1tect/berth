@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/test';
 
 test.describe('schedules', () => {
-  test('an admin creates a schedule with the servers in the chosen rollout order', async ({
+  test('an admin creates a schedule with its own steps on each target, in the chosen order', async ({
     page,
     api,
     auth,
@@ -16,34 +16,23 @@ test.describe('schedules', () => {
     await page.getByRole('button', { name: 'Create Schedule' }).click();
 
     await page.getByLabel('Name').fill('patch core');
-    await page.getByLabel('Stack').fill('core');
-    const addServer = page.getByLabel('Servers, in rollout order');
-    await expect(addServer.locator('option', { hasText: 'alpha' })).toBeEnabled();
-    await addServer.selectOption(String(first.serverId));
-    await addServer.selectOption(String(second.serverId));
-    await page.getByRole('button', { name: 'Move bravo up' }).click();
-    await expect(page.getByRole('listitem').first()).toContainText('bravo');
-    await expect(page.getByRole('listitem').first()).toContainText('Canary');
-
-    await page.getByLabel('Steps, run on each server in order').selectOption('command');
-    await page.getByRole('button', { name: 'Move step 4, Run a command up' }).click();
-    await page.getByRole('button', { name: 'Move step 3, Run a command up' }).click();
-    await page.getByRole('button', { name: 'Move step 2, Run a command up' }).click();
+    await page.getByLabel('Targets, run in order').selectOption(String(first.serverId));
     await page.locator('form button[type="submit"]').click();
-    await expect(page.getByText('Enter the service the command runs in')).toBeVisible();
-    await page.getByLabel('Service').fill('app');
-    await page.getByLabel('Argument 1', { exact: true }).fill('pg_dump');
-    await page.getByRole('button', { name: 'Add argument' }).click();
-    await page.getByLabel('Argument 2', { exact: true }).fill('app > /backups/app.sql');
+    await expect(page.getByText('Enter a stack name of letters, numbers')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Stack' }).fill('core');
+
+    await page.getByLabel('Steps, run in order').selectOption('compose');
+    await page.getByRole('button', { name: /^restart/ }).click();
+    await page.getByRole('button', { name: "--no-deps: Don't restart dependent services" }).click();
+    await expect(page.getByRole('button', { name: /--volumes/ })).toHaveCount(0);
+    await page.getByRole('checkbox', { name: 'Stop the run if this target fails' }).uncheck();
+
+    await page.getByRole('button', { name: 'bravo', exact: true }).click();
+    await page.getByRole('button', { name: 'Add 1 target' }).click();
+    await page.getByRole('button', { name: 'Move target 2, bravo / core up' }).click();
     await expect(
-      page.getByText("docker compose exec -T app pg_dump 'app > /backups/app.sql'")
+      page.getByRole('button', { name: 'Move target 1, bravo / core down' })
     ).toBeVisible();
-    await page.getByRole('button', { name: 'Wrap in sh -c' }).click();
-    await expect(page.getByLabel('Argument 3', { exact: true })).toHaveValue(
-      'pg_dump app > /backups/app.sql'
-    );
-    await page.getByRole('radio', { name: 'Only these servers' }).first().check();
-    await page.getByRole('checkbox', { name: 'alpha' }).check();
 
     await page.getByLabel('Schedule (cron)').fill('0 0 31 2 *');
     await expect(page.getByText('cron expression never matches a date')).toBeVisible();
@@ -51,42 +40,32 @@ test.describe('schedules', () => {
     await page.getByLabel('Timezone').selectOption('Europe/London');
     await expect(page.getByText(/Sunday, .* at 2:30/).first()).toBeVisible();
 
+    const steps = [
+      { type: 'pull', run_after_failure: false },
+      { type: 'up', run_after_failure: false },
+      { type: 'wait_healthy', run_after_failure: false, timeout_seconds: 180, settle_seconds: 10 },
+      { type: 'compose', run_after_failure: false, operation: 'restart', arguments: ['--no-deps'] },
+    ];
     const created = page.waitForRequest(
       (request) => request.method() === 'POST' && request.url().endsWith('/api/v1/schedules')
     );
     await page.locator('form button[type="submit"]').click();
     expect((await created).postDataJSON()).toEqual({
       name: 'patch core',
-      stack_name: 'core',
-      server_ids: [second.serverId, first.serverId],
       cron_expression: '30 2 * * 0',
       timezone: 'Europe/London',
       window_end: '',
       notify_on: 'failures',
       destination_ids: [],
-      steps: [
-        {
-          type: 'command',
-          run_after_failure: false,
-          service: 'app',
-          arguments: ['sh', '-c', 'pg_dump app > /backups/app.sql'],
-          timeout_seconds: 300,
-          server_ids: [first.serverId],
-        },
-        { type: 'pull', run_after_failure: false },
-        { type: 'up', run_after_failure: false },
-        {
-          type: 'wait_healthy',
-          run_after_failure: false,
-          timeout_seconds: 180,
-          settle_seconds: 10,
-        },
+      targets: [
+        { server_id: second.serverId, stack_name: 'core', continue_on_failure: true, steps },
+        { server_id: first.serverId, stack_name: 'core', continue_on_failure: true, steps },
       ],
     });
 
     await expect(page.getByRole('button', { name: 'Close modal' })).toHaveCount(0);
     await expect(page.getByText('patch core')).toBeVisible();
-    await expect(page.getByText('bravo, then 1 more')).toBeVisible();
+    await expect(page.getByText('bravo / core, then 1 more')).toBeVisible();
     await page.getByRole('button', { name: 'Pause patch core' }).click();
     await expect(page.getByText(`Paused by ${admin.username}`)).toBeVisible();
   });

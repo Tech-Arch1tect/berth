@@ -1,22 +1,26 @@
-import React, { useState } from 'react';
-import { DockerOperationRequest } from '../types';
+import React from 'react';
 import {
-  buildOptionsPayload,
   commandOptionCatalog,
+  draftValue,
   optionValueIsValid,
   type CommandOptionSpec,
+  type ComposeCommand,
+  type OperationDraft,
 } from '../utils/operationOptions';
 import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 
 interface OperationBuilderProps {
-  onOperationBuild: (operation: DockerOperationRequest) => void;
+  value: OperationDraft;
+  onChange: (draft: OperationDraft) => void;
   disabled?: boolean;
   className?: string;
   services?: Array<{ name: string; service_name?: string }>;
+  excludedFlags?: string[];
+  idPrefix?: string;
 }
 
-const commandDescriptions: Record<DockerOperationRequest['command'], string> = {
+const commandDescriptions: Record<ComposeCommand, string> = {
   up: 'Create and start containers',
   down: 'Stop and remove containers, networks',
   start: 'Start existing stopped containers',
@@ -24,8 +28,6 @@ const commandDescriptions: Record<DockerOperationRequest['command'], string> = {
   restart: 'Restart containers',
   pull: 'Pull service images from registry',
 };
-
-const optionValueId = (command: string, flag: string) => `option-value-${command}-${flag}`;
 
 const invalidValueHint = (spec: CommandOptionSpec) => {
   if (spec.value.kind === 'scale') {
@@ -40,81 +42,46 @@ const invalidValueHint = (spec: CommandOptionSpec) => {
 };
 
 export const OperationBuilder: React.FC<OperationBuilderProps> = ({
-  onOperationBuild,
+  value,
+  onChange,
   disabled = false,
   className = '',
   services = [],
+  excludedFlags = [],
+  idPrefix = 'option-value',
 }) => {
-  const [command, setCommand] = useState<DockerOperationRequest['command']>('up');
-  const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
-  const [optionValues, setOptionValues] = useState<Record<string, string>>({});
-  const [selectedServices, setSelectedServices] = useState<string[]>([]);
-  const [prevCommand, setPrevCommand] = useState(command);
+  const { command, flags, services: selectedServices } = value;
+  const optionValueId = (flag: string) => `${idPrefix}-${command}-${flag}`;
 
-  if (command !== prevCommand) {
-    setPrevCommand(command);
-    setSelectedOptions([]);
-  }
+  const toggle = (items: string[], item: string) =>
+    items.includes(item) ? items.filter((candidate) => candidate !== item) : [...items, item];
 
-  const handleOptionToggle = (option: string) => {
-    setSelectedOptions((prev) =>
-      prev.includes(option) ? prev.filter((o) => o !== option) : [...prev, option]
-    );
-  };
+  const setValue = (flag: string, optionValue: string) =>
+    onChange({ ...value, values: { ...value.values, [flag]: optionValue } });
 
-  const handleServiceToggle = (serviceName: string) => {
-    setSelectedServices((prev) =>
-      prev.includes(serviceName) ? prev.filter((s) => s !== serviceName) : [...prev, serviceName]
-    );
-  };
-
-  const availableOptions = commandOptionCatalog[command] || [];
+  const availableOptions = commandOptionCatalog[command].filter(
+    (spec) => !excludedFlags.includes(spec.flag)
+  );
 
   const selectedValueSpecs = availableOptions.filter(
-    (spec) => spec.value.kind !== 'none' && selectedOptions.includes(spec.flag)
+    (spec) => spec.value.kind !== 'none' && flags.includes(spec.flag)
   );
-
-  const valueFor = (spec: CommandOptionSpec) =>
-    optionValues[spec.flag] ??
-    (spec.value.kind === 'enum' || spec.value.kind === 'number' ? spec.value.defaultValue : '');
-
-  const hasInvalidValue = availableOptions.some(
-    (spec) =>
-      selectedOptions.includes(spec.flag) &&
-      spec.value.kind !== 'none' &&
-      !optionValueIsValid(spec, valueFor(spec))
-  );
-
-  const buildOperation = () => {
-    const initialValues: Record<string, string> = {};
-    for (const spec of availableOptions) {
-      if (spec.value.kind !== 'none') {
-        initialValues[spec.flag] = valueFor(spec);
-      }
-    }
-
-    const operation: DockerOperationRequest = {
-      command,
-      options: buildOptionsPayload(command, selectedOptions, initialValues),
-      services: selectedServices,
-    };
-
-    onOperationBuild(operation);
-  };
 
   return (
     <div className={cn('space-y-6', className)}>
-      {/* Command Selection */}
       <div>
         <label className={cn(theme.forms.label, 'mb-2')}>Command</label>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
-          {(Object.keys(commandDescriptions) as DockerOperationRequest['command'][]).map((cmd) => (
+          {(Object.keys(commandDescriptions) as ComposeCommand[]).map((cmd) => (
             <button
               key={cmd}
-              onClick={() => setCommand(cmd)}
+              onClick={() => cmd !== command && onChange({ ...value, command: cmd, flags: [] })}
+              aria-pressed={command === cmd}
+              disabled={disabled}
               className={cn(
                 theme.selectable.tileBase,
-                command === cmd ? theme.selectable.tileActive : theme.selectable.tileInactive
+                command === cmd ? theme.selectable.tileActive : theme.selectable.tileInactive,
+                disabled && theme.selectable.tileDisabled
               )}
               type="button"
             >
@@ -125,13 +92,12 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
         </div>
       </div>
 
-      {/* Options */}
       {availableOptions.length > 0 && (
         <div>
           <label className={cn(theme.forms.label, 'mb-2')}>Options</label>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
             {availableOptions.map((spec) => {
-              const isSelected = selectedOptions.includes(spec.flag);
+              const isSelected = flags.includes(spec.flag);
 
               return (
                 <button
@@ -140,7 +106,7 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
                   title={spec.description}
                   aria-label={`${spec.flag}: ${spec.description}`}
                   aria-pressed={isSelected}
-                  onClick={() => handleOptionToggle(spec.flag)}
+                  onClick={() => onChange({ ...value, flags: toggle(flags, spec.flag) })}
                   disabled={disabled}
                   className={cn(
                     theme.selectable.tileBase,
@@ -159,8 +125,8 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
           {selectedValueSpecs.length > 0 && (
             <div className="mt-3 space-y-2">
               {selectedValueSpecs.map((spec) => {
-                const value = valueFor(spec);
-                const invalid = !optionValueIsValid(spec, value);
+                const optionValue = draftValue(value, spec);
+                const invalid = !optionValueIsValid(spec, optionValue);
 
                 return (
                   <div key={spec.flag} className="flex flex-wrap items-center gap-2">
@@ -170,11 +136,9 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
 
                     {spec.value.kind === 'enum' && (
                       <select
-                        id={optionValueId(command, spec.flag)}
-                        value={value}
-                        onChange={(e) =>
-                          setOptionValues((prev) => ({ ...prev, [spec.flag]: e.target.value }))
-                        }
+                        id={optionValueId(spec.flag)}
+                        value={optionValue}
+                        onChange={(e) => setValue(spec.flag, e.target.value)}
                         disabled={disabled}
                         className={cn(theme.forms.input, 'w-32 px-2 py-1 text-sm')}
                       >
@@ -188,12 +152,10 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
 
                     {spec.value.kind === 'number' && (
                       <input
-                        id={optionValueId(command, spec.flag)}
+                        id={optionValueId(spec.flag)}
                         type="number"
-                        value={value}
-                        onChange={(e) =>
-                          setOptionValues((prev) => ({ ...prev, [spec.flag]: e.target.value }))
-                        }
+                        value={optionValue}
+                        onChange={(e) => setValue(spec.flag, e.target.value)}
                         disabled={disabled}
                         min={spec.value.min}
                         max={spec.value.max}
@@ -208,13 +170,11 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
 
                     {spec.value.kind === 'scale' && (
                       <input
-                        id={optionValueId(command, spec.flag)}
+                        id={optionValueId(spec.flag)}
                         type="text"
-                        value={value}
+                        value={optionValue}
                         placeholder="service=2"
-                        onChange={(e) =>
-                          setOptionValues((prev) => ({ ...prev, [spec.flag]: e.target.value }))
-                        }
+                        onChange={(e) => setValue(spec.flag, e.target.value)}
                         disabled={disabled}
                         aria-invalid={invalid}
                         className={cn(
@@ -238,7 +198,6 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
         </div>
       )}
 
-      {/* Service Selection */}
       {services.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-2">
@@ -246,7 +205,7 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
             {selectedServices.length > 0 && (
               <button
                 type="button"
-                onClick={() => setSelectedServices([])}
+                onClick={() => onChange({ ...value, services: [] })}
                 disabled={disabled}
                 className={cn(
                   'text-sm transition-colors',
@@ -267,7 +226,11 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
               return (
                 <button
                   key={service.name}
-                  onClick={() => handleServiceToggle(serviceName)}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() =>
+                    onChange({ ...value, services: toggle(selectedServices, serviceName) })
+                  }
                   disabled={disabled}
                   className={cn(
                     theme.selectable.tileBase,
@@ -289,20 +252,6 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
           </div>
         </div>
       )}
-
-      {/* Build Button */}
-      <div className="flex justify-end">
-        <button
-          onClick={buildOperation}
-          disabled={disabled || hasInvalidValue}
-          className={cn(
-            theme.buttons.primary,
-            (disabled || hasInvalidValue) && 'cursor-not-allowed opacity-60'
-          )}
-        >
-          Run Operation
-        </button>
-      </div>
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useOperationsContext } from '../contexts/OperationsContext';
 import { OperationBuilder } from './OperationBuilder';
 import { OperationTracker } from './OperationTracker';
@@ -6,6 +6,11 @@ import { useOperations } from '../hooks/useOperations';
 import { Modal } from '../../../shared/components/Modal';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
+import {
+  draftHasInvalidValue,
+  emptyOperationDraft,
+  operationFromDraft,
+} from '../utils/operationOptions';
 
 export interface AdvancedOperationsConfig {
   serverid: string;
@@ -18,6 +23,7 @@ export const AdvancedOperationsModal: React.FC<{ config: AdvancedOperationsConfi
   config,
 }) => {
   const { operations, removeOperation } = useOperationsContext();
+  const [draft, setDraft] = useState(emptyOperationDraft);
   const runningOps = operations.filter((op) => op.is_incomplete);
   const completedOps = operations.filter((op) => !op.is_incomplete);
 
@@ -55,12 +61,24 @@ export const AdvancedOperationsModal: React.FC<{ config: AdvancedOperationsConfi
             Build Custom Operation
           </h4>
           <OperationBuilder
+            value={draft}
+            onChange={setDraft}
             services={config.services || []}
-            onOperationBuild={(operation) => {
-              advancedOps.startOperation(operation);
-            }}
             disabled={advancedOps.operationStatus.isRunning}
           />
+          <div className="mt-6 flex justify-end">
+            <button
+              type="button"
+              onClick={() => advancedOps.startOperation(operationFromDraft(draft))}
+              disabled={advancedOps.operationStatus.isRunning || draftHasInvalidValue(draft)}
+              className={cn(
+                theme.buttons.primary,
+                'disabled:cursor-not-allowed disabled:opacity-60'
+              )}
+            >
+              Run Operation
+            </button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 lg:flex-none lg:w-1/2 flex flex-col overflow-hidden bg-white dark:bg-zinc-900">

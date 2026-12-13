@@ -193,6 +193,65 @@ export function optionValueIsValid(spec: CommandOptionSpec, value: string): bool
   }
 }
 
+export type ComposeCommand = DockerOperationRequest['command'];
+
+export interface OperationDraft {
+  command: ComposeCommand;
+  flags: string[];
+  values: Record<string, string>;
+  services: string[];
+}
+
+export function emptyOperationDraft(command: ComposeCommand = 'up'): OperationDraft {
+  return { command, flags: [], values: {}, services: [] };
+}
+
+export function draftValue(draft: OperationDraft, spec: CommandOptionSpec): string {
+  return (
+    draft.values[spec.flag] ??
+    (spec.value.kind === 'enum' || spec.value.kind === 'number' ? spec.value.defaultValue : '')
+  );
+}
+
+export function draftHasInvalidValue(draft: OperationDraft): boolean {
+  return commandOptionCatalog[draft.command].some(
+    (spec) =>
+      draft.flags.includes(spec.flag) &&
+      spec.value.kind !== 'none' &&
+      !optionValueIsValid(spec, draftValue(draft, spec))
+  );
+}
+
+export function operationFromDraft(draft: OperationDraft): DockerOperationRequest {
+  const values: Record<string, string> = {};
+  for (const spec of commandOptionCatalog[draft.command]) {
+    if (spec.value.kind !== 'none') values[spec.flag] = draftValue(draft, spec);
+  }
+  return {
+    command: draft.command,
+    options: buildOptionsPayload(draft.command, draft.flags, values),
+    services: draft.services,
+  };
+}
+
+export function draftFromOperation(
+  command: ComposeCommand,
+  options: string[],
+  services: string[]
+): OperationDraft {
+  const draft = emptyOperationDraft(command);
+  draft.services = [...services];
+  for (let i = 0; i < options.length; i++) {
+    const [flag, inlineValue] = options[i].split(/=(.*)/s);
+    const spec = commandOptionCatalog[command].find((candidate) => candidate.flag === flag);
+    if (!spec) continue;
+    draft.flags.push(flag);
+    if (spec.value.kind === 'none') continue;
+    draft.values[flag] = inlineValue ?? options[++i] ?? '';
+  }
+  return draft;
+}
+
 export function buildOptionsPayload(
   command: DockerOperationRequest['command'],
   selectedFlags: string[],

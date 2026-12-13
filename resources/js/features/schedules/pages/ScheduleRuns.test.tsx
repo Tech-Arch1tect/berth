@@ -9,9 +9,16 @@ const outputRequests = vi.fn();
 const job = {
   id: 7,
   name: 'patch core',
-  stack_name: 'core',
-  servers: [{ server_id: 1, server_name: 'edge-1', deleted: false }],
-  steps: [],
+  targets: [
+    {
+      server_id: 1,
+      server_name: 'edge-1',
+      server_deleted: false,
+      stack_name: 'core',
+      continue_on_failure: false,
+      steps: [],
+    },
+  ],
   cron_expression: '0 3 * * 0',
   timezone: 'UTC',
   window_end: '',
@@ -40,7 +47,8 @@ const run = {
 const step = (id: number, type: string, operationLogId: number | null) => ({
   id,
   type,
-  service: type === 'command' ? 'app' : '',
+  operation: '',
+  services: type === 'command' ? ['app'] : [],
   arguments: type === 'command' ? ['env'] : [],
   run_after_failure: false,
   state: 'succeeded',
@@ -78,6 +86,7 @@ vi.mock('../../../api/generated/schedules/schedules', () => ({
           {
             server_id: 1,
             server_name: 'edge-1',
+            stack_name: 'core',
             position: 0,
             state: 'failed',
             reason: '',

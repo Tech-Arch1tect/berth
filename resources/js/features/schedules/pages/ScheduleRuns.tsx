@@ -18,15 +18,10 @@ import {
   useGetApiV1SchedulesIdRunsRunid,
   useGetApiV1SchedulesIdRunsRunidStepsStepidOutput,
 } from '../../../api/generated/schedules/schedules';
-import type {
-  JobInfo,
-  JobRunStepInfo,
-  JobRunSummary,
-  JobStepInfo,
-} from '../../../api/generated/models';
+import type { JobInfo, JobRunStepInfo, JobRunSummary } from '../../../api/generated/models';
 import { RunOutcomeBadge } from '../components/RunOutcomeBadge';
 import { RunNowAction } from '../components/RunNowAction';
-import { STEP_LABELS, commandLine, type StepType } from '../scheduleForm';
+import { stepTitle } from '../scheduleForm';
 import { OperationOutput } from '../../operation-logs/components/OperationOutput';
 
 const actionButton = 'inline-flex min-h-[44px] items-center px-4 text-sm';
@@ -34,11 +29,6 @@ const runPageSize = 20;
 
 function startedBy(run: JobRunSummary) {
   return run.triggered_by ? `Manual, by ${run.triggered_by.username || 'unknown'}` : 'Scheduled';
-}
-
-function stepTitle(step: JobStepInfo | JobRunStepInfo) {
-  if (step.type === 'command') return `In ${step.service}: ${commandLine(step.arguments)}`;
-  return STEP_LABELS[step.type as StepType] ?? step.type;
 }
 
 function pausedText(job: JobInfo, pausedAt: string) {
@@ -81,7 +71,13 @@ function RunStepList({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={cn('min-w-0 break-all', theme.text.standard)}>
               {index + 1}.{' '}
-              <span className={step.type === 'command' ? 'font-mono text-xs' : undefined}>
+              <span
+                className={
+                  step.type === 'command' || step.type === 'compose'
+                    ? 'font-mono text-xs'
+                    : undefined
+                }
+              >
                 {stepTitle(step)}
               </span>
               {step.run_after_failure && (
@@ -166,12 +162,13 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
         <ol className="space-y-2">
           {run.targets.map((target) => (
             <li
-              key={target.server_id}
+              key={target.position}
               className={cn('rounded-md border p-3', theme.surface.panel, theme.text.standard)}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className={cn('text-sm font-medium', theme.text.strong)}>
-                  {target.position + 1}. {target.server_name || `Server #${target.server_id}`}
+                  {target.position + 1}. {target.server_name || `Server #${target.server_id}`} /{' '}
+                  <span className="font-mono">{target.stack_name}</span>
                 </span>
                 <RunOutcomeBadge outcome={target.state} />
               </div>
@@ -283,7 +280,7 @@ export default function ScheduleRuns() {
         {!job ? (
           <EmptyState
             title="Schedule not found"
-            description="It may have been deleted, or you no longer hold schedules.manage on every server it updates."
+            description="It may have been deleted, or you no longer hold schedules.manage on the stack of every target."
             variant="error"
           />
         ) : (
@@ -298,39 +295,45 @@ export default function ScheduleRuns() {
                 )}
               </div>
               <p className={cn('mt-1 text-sm', theme.text.subtle)}>
-                Updates <span className="font-mono">{job.stack_name}</span> on{' '}
-                {job.servers
-                  .map((server) =>
-                    server.deleted ? `${server.server_name} (deleted)` : server.server_name
-                  )
-                  .join(', then ')}
-                , at <span className="font-mono">{job.cron_expression}</span> ({job.timezone}
-                {job.window_end ? `, no new server after ${job.window_end}` : ''}). Owner{' '}
+                Runs at <span className="font-mono">{job.cron_expression}</span> ({job.timezone}
+                {job.window_end ? `, no new target after ${job.window_end}` : ''}). Owner{' '}
                 {job.owner.username}.
               </p>
-              <ol className={cn('mt-2 list-inside list-decimal text-sm', theme.text.standard)}>
-                {job.steps.map((step, index) => (
-                  <li key={index} className="break-all">
-                    <span className={step.type === 'command' ? 'font-mono text-xs' : undefined}>
-                      {stepTitle(step)}
+              <ol className={cn('mt-2 space-y-2 text-sm', theme.text.standard)}>
+                {job.targets.map((target, index) => (
+                  <li key={index}>
+                    <span className={cn('font-medium', theme.text.strong)}>
+                      {index + 1}. {target.server_name}
+                      {target.server_deleted ? ' (deleted)' : ''} /{' '}
+                      <span className="font-mono">{target.stack_name}</span>
                     </span>
-                    {step.server_ids.length > 0 && (
+                    {target.continue_on_failure && (
                       <span className={cn('text-xs', theme.text.subtle)}>
                         {' '}
-                        (only on{' '}
-                        {job.servers
-                          .filter((server) => step.server_ids.includes(server.server_id))
-                          .map((server) => server.server_name)
-                          .join(', ')}
-                        )
+                        (carries on after a failure)
                       </span>
                     )}
-                    {step.run_after_failure && (
-                      <span className={cn('text-xs', theme.text.subtle)}>
-                        {' '}
-                        (runs after a failure)
-                      </span>
-                    )}
+                    <ol className="ml-5 list-inside list-decimal">
+                      {target.steps.map((step, stepIndex) => (
+                        <li key={stepIndex} className="break-all">
+                          <span
+                            className={
+                              step.type === 'command' || step.type === 'compose'
+                                ? 'font-mono text-xs'
+                                : undefined
+                            }
+                          >
+                            {stepTitle(step)}
+                          </span>
+                          {step.run_after_failure && (
+                            <span className={cn('text-xs', theme.text.subtle)}>
+                              {' '}
+                              (runs after a failure)
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
                   </li>
                 ))}
               </ol>
