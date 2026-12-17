@@ -525,12 +525,12 @@ func TestSnapshotServerAPI(t *testing.T) {
 
 	mockAgent.RegisterJSONHandler("/api/stacks", []map[string]interface{}{
 		{"name": "snap-stack", "path": "/opt/snap-stack", "compose_file": "docker-compose.yml",
-			"is_healthy": true, "total_containers": 1, "running_containers": 1},
+			"status": "healthy", "is_healthy": true, "total_containers": 1, "running_containers": 1},
 	})
 	mockAgent.RegisterJSONHandler("/api/stacks/snap-stack", map[string]interface{}{
-		"name": "snap-stack", "path": "/opt/snap-stack", "compose_file": "docker-compose.yml",
+		"name": "snap-stack", "path": "/opt/snap-stack", "compose_file": "docker-compose.yml", "status": "healthy",
 		"services": []map[string]interface{}{
-			{"name": "web", "image": "nginx:latest", "containers": []map[string]interface{}{
+			{"name": "web", "image": "nginx:latest", "state": "running", "one_shot": false, "optional": false, "containers": []map[string]interface{}{
 				{"name": "snap-stack-web-1", "state": "running"},
 			}},
 		},

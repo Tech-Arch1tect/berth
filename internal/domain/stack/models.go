@@ -69,6 +69,7 @@ type Stack struct {
 	ComposeFile       string              `json:"compose_file"`
 	ServerID          uint                `json:"server_id"`
 	ServerName        string              `json:"server_name"`
+	Status            string              `json:"status"`
 	IsHealthy         bool                `json:"is_healthy"`
 	TotalContainers   int                 `json:"total_containers"`
 	RunningContainers int                 `json:"running_containers"`
@@ -76,17 +77,20 @@ type Stack struct {
 }
 
 type StackHealthDetails struct {
-	Percentage     int      `json:"percentage"`
-	HealthyCount   int      `json:"healthy_count"`
-	UnhealthyCount int      `json:"unhealthy_count"`
-	StoppedCount   int      `json:"stopped_count"`
-	Reasons        []string `json:"reasons"`
+	Percentage       int      `json:"percentage"`
+	ReadyServices    int      `json:"ready_services"`
+	RequiredServices int      `json:"required_services"`
+	HealthyCount     int      `json:"healthy_count"`
+	UnhealthyCount   int      `json:"unhealthy_count"`
+	StoppedCount     int      `json:"stopped_count"`
+	Reasons          []string `json:"reasons"`
 }
 
 type StackDetails struct {
 	Name        string           `json:"name"`
 	Path        string           `json:"path"`
 	ComposeFile string           `json:"compose_file"`
+	Status      string           `json:"status"`
 	Services    []ComposeService `json:"services"`
 	ServerID    uint             `json:"server_id"`
 	ServerName  string           `json:"server_name"`
@@ -96,6 +100,9 @@ type ComposeService struct {
 	Name       string      `json:"name"`
 	Image      string      `json:"image,omitempty"`
 	Ports      []string    `json:"ports,omitempty"`
+	State      string      `json:"state"`
+	OneShot    bool        `json:"one_shot"`
+	Optional   bool        `json:"optional"`
 	Containers []Container `json:"containers"`
 }
 

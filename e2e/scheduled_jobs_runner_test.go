@@ -53,6 +53,7 @@ type scheduleAgent struct {
 	delays       map[string]time.Duration
 	onUp         func()
 	details      func() []stack.Container
+	state        string
 	services     []string
 	detailStatus int
 	requests     []agentOperationBody
@@ -73,7 +74,7 @@ func newScheduleAgent(t *testing.T, app *TestApp, name string, calls *scheduleCa
 	t.Helper()
 	mockAgent, srv := app.CreateTestServerWithAgent(t, name)
 	agent := &scheduleAgent{
-		name: name, server: srv, details: healthyContainers, services: []string{"web", "db"},
+		name: name, server: srv, details: healthyContainers, state: "running", services: []string{"web", "db"},
 		exitCodes: map[string]int{}, incomplete: map[string]bool{}, delays: map[string]time.Duration{},
 	}
 
@@ -118,7 +119,7 @@ func newScheduleAgent(t *testing.T, app *TestApp, name string, calls *scheduleCa
 		})
 		mockAgent.RegisterHandler("/api/stacks/"+stackName, func(w http.ResponseWriter, r *http.Request) {
 			agent.mu.Lock()
-			status, containers, names := agent.detailStatus, agent.details(), agent.services
+			status, containers, state, names := agent.detailStatus, agent.details(), agent.state, agent.services
 			agent.mu.Unlock()
 			if status != 0 {
 				w.WriteHeader(status)
@@ -127,9 +128,11 @@ func newScheduleAgent(t *testing.T, app *TestApp, name string, calls *scheduleCa
 			services := make([]stack.ComposeService, 0, len(names))
 			for i, service := range names {
 				if i == 0 {
-					services = append(services, stack.ComposeService{Name: service, Containers: containers})
+					services = append(services, stack.ComposeService{Name: service, State: state, Containers: containers})
 				} else {
-					services = append(services, stack.ComposeService{Name: service, Containers: []stack.Container{}})
+					services = append(services, stack.ComposeService{Name: service, State: "running", Containers: []stack.Container{
+						{Name: stackName + "-" + service + "-1", State: "running", Health: &stack.HealthStatus{Status: "healthy"}},
+					}})
 				}
 			}
 			w.Header().Set("Content-Type", "application/json")
@@ -312,15 +315,23 @@ func TestScheduledJobStopsAtTheFirstFailedServer(t *testing.T) {
 		{"up exits non-zero", func(a *scheduleAgent) { a.exitCodes["up"] = 1 }, "up: operation failed with exit code 1"},
 		{"up never completes", func(a *scheduleAgent) { a.incomplete["up"] = true }, "up: operation did not report completion"},
 		{"container unhealthy", func(a *scheduleAgent) {
+			a.state = "unhealthy"
 			a.details = func() []stack.Container {
 				return []stack.Container{{Name: "core-web-1", State: "running", Started: "2026-12-10T03:00:00Z", Health: &stack.HealthStatus{Status: "unhealthy"}}}
 			}
-		}, "container core-web-1 is unhealthy"},
+		}, "service web is failing its health check"},
 		{"container exited", func(a *scheduleAgent) {
+			a.state = "stopped"
 			a.details = func() []stack.Container {
 				return []stack.Container{{Name: "core-web-1", State: "exited"}}
 			}
-		}, "container core-web-1 is exited"},
+		}, "service web is stopped"},
+		{"init service failed", func(a *scheduleAgent) {
+			a.state = "failed"
+			a.details = func() []stack.Container {
+				return []stack.Container{{Name: "core-web-1", State: "exited"}}
+			}
+		}, "service web did not complete successfully"},
 	}
 	for i, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

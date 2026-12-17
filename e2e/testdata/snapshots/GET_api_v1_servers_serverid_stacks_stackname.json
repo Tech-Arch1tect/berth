@@ -22,9 +22,13 @@
             }
           ],
           "image": "nginx:latest",
-          "name": "web"
+          "name": "web",
+          "one_shot": false,
+          "optional": false,
+          "state": "running"
         }
-      ]
+      ],
+      "status": "healthy"
     },
     "success": true
   }

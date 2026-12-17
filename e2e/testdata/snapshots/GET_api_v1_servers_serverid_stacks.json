@@ -16,6 +16,7 @@
           "running_containers": 1,
           "server_id": 1,
           "server_name": "snap-server-api",
+          "status": "healthy",
           "total_containers": 1
         }
       ]
