@@ -3,6 +3,7 @@ import type { ComposeService } from '../../../../api/generated/models';
 import { WebSocketConnectionStatus } from '../../../../shared/websocket/connection';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import { countReadyServices } from '../../utils/statusHelpers';
 
 interface StackStatusBarProps {
   services: ComposeService[];
@@ -19,10 +20,7 @@ export const StackStatusBar: React.FC<StackStatusBarProps> = ({
   isOperationRunning,
   runningOperation,
 }) => {
-  const runningCount = services.filter((s) =>
-    s.containers?.some((c) => c.state?.toLowerCase() === 'running')
-  ).length;
-  const totalCount = services.length;
+  const { ready: readyCount, required: totalCount } = countReadyServices(services);
 
   const connectionConfig: Record<WebSocketConnectionStatus, { dot: string; text: string }> = {
     connected: {
@@ -79,13 +77,13 @@ export const StackStatusBar: React.FC<StackStatusBarProps> = ({
         {/* Service counts */}
         <div className={theme.text.muted}>
           <span
-            className={runningCount === totalCount ? 'text-emerald-600 dark:text-emerald-400' : ''}
+            className={readyCount === totalCount ? 'text-emerald-600 dark:text-emerald-400' : ''}
           >
-            {runningCount}
+            {readyCount}
           </span>
           <span className={theme.text.subtle}>/</span>
           <span>{totalCount}</span>
-          <span className={cn('ml-1', theme.text.subtle)}>services</span>
+          <span className={cn('ml-1', theme.text.subtle)}>services ready</span>
         </div>
       </div>
 

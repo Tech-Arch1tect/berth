@@ -143,9 +143,11 @@ export const theme = {
     stack: {
       compact: {
         base: 'group relative block rounded-xl border-2 transition-all duration-200 overflow-hidden bg-white dark:bg-zinc-900',
-        healthy:
+        success:
           'border-emerald-200 hover:border-emerald-400 dark:border-emerald-900/50 dark:hover:border-emerald-700',
-        unhealthy:
+        warning:
+          'border-amber-200 hover:border-amber-400 dark:border-amber-900/50 dark:hover:border-amber-700',
+        danger:
           'border-rose-200 hover:border-rose-400 dark:border-rose-900/50 dark:hover:border-rose-700',
         lift: 'hover:shadow-xl hover:-translate-y-0.5',
       },

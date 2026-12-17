@@ -3,6 +3,7 @@ import {
   ServerIcon,
   CircleStackIcon,
   CheckCircleIcon,
+  ClockIcon,
   XCircleIcon,
   FolderIcon,
 } from '@heroicons/react/24/outline';
@@ -11,6 +12,25 @@ import { theme } from '../../../shared/theme';
 import type { Stack } from '../../../api/generated/models';
 import { useStackImageUpdates } from '../../image-updates/hooks/useStackImageUpdates';
 import { UpdateAvailableBadge } from '../../image-updates/components';
+import { getStackStatusInfo, type StackTone } from '../../stacks/utils/statusHelpers';
+
+const toneIcons: Record<StackTone, typeof CheckCircleIcon> = {
+  success: CheckCircleIcon,
+  warning: ClockIcon,
+  danger: XCircleIcon,
+};
+
+const toneTracks: Record<StackTone, string> = {
+  success: 'bg-emerald-100 dark:bg-emerald-900/20',
+  warning: 'bg-amber-100 dark:bg-amber-900/20',
+  danger: 'bg-red-100 dark:bg-red-900/20',
+};
+
+const toneRemainders: Record<StackTone, string> = {
+  success: theme.progress.healthyGradient,
+  warning: theme.progress.warning,
+  danger: theme.progress.unhealthyGradient,
+};
 
 interface StackCardProps {
   stack: Stack;
@@ -25,21 +45,14 @@ export const StackCard: React.FC<StackCardProps> = ({ stack, compact = false }) 
   });
 
   const healthDetails = stack.health_details;
-
-  const healthyPercentage =
-    healthDetails?.percentage ??
-    (stack.total_containers > 0
-      ? Math.round((stack.running_containers / stack.total_containers) * 100)
-      : 0);
-
-  const unhealthyPercentage = stack.total_containers > 0 ? 100 - healthyPercentage : 0;
-
-  const getUnhealthyReason = () => {
-    if (!healthDetails || healthDetails.reasons.length === 0) {
-      return 'Unhealthy';
-    }
-    return healthDetails.reasons.join(', ');
-  };
+  const { tone, label } = getStackStatusInfo(stack.status);
+  const ToneIcon = toneIcons[tone];
+  const readyServices = healthDetails?.ready_services ?? 0;
+  const requiredServices = healthDetails?.required_services ?? 0;
+  const readyPercentage = healthDetails?.percentage ?? 0;
+  const remainingPercentage = requiredServices > 0 ? 100 - readyPercentage : 0;
+  const statusTitle =
+    tone === 'success' || !healthDetails?.reasons.length ? label : healthDetails.reasons.join(', ');
 
   if (compact) {
     return (
@@ -48,39 +61,31 @@ export const StackCard: React.FC<StackCardProps> = ({ stack, compact = false }) 
         params={{ serverid: String(stack.server_id), stackname: stack.name }}
         className={cn(
           theme.cards.stack.compact.base,
-          stack.is_healthy
-            ? theme.cards.stack.compact.healthy
-            : theme.cards.stack.compact.unhealthy,
+          theme.cards.stack.compact[tone],
           theme.cards.stack.compact.lift
         )}
-        title={stack.is_healthy ? 'Healthy' : getUnhealthyReason()}
+        title={statusTitle}
       >
         <div className="p-3 pb-4">
           <div className="flex items-start justify-between gap-2 mb-2">
             <div className="flex items-center gap-2 min-w-0 flex-1">
-              <CircleStackIcon
-                className={cn(
-                  'h-4 w-4 flex-shrink-0',
-                  stack.is_healthy ? theme.text.success : theme.text.danger
-                )}
-              />
+              <CircleStackIcon className={cn('h-4 w-4 flex-shrink-0', theme.text[tone])} />
               <h3 className={cn('truncate text-sm font-semibold', theme.text.strong)}>
                 {stack.name}
               </h3>
             </div>
             <div className="flex items-center gap-1.5 flex-shrink-0">
-              {stack.is_healthy ? (
-                <CheckCircleIcon className={cn('h-3.5 w-3.5', theme.text.success)} />
-              ) : (
-                <XCircleIcon className={cn('h-3.5 w-3.5', theme.text.danger)} />
-              )}
+              <ToneIcon className={cn('h-3.5 w-3.5', theme.text[tone])} />
               <UpdateAvailableBadge count={updateCount} variant="compact" />
             </div>
 
             <div className="flex items-center justify-between text-xs">
               <span className={cn('truncate', theme.text.subtle)}>{stack.server_name}</span>
-              <span className={cn('font-semibold ml-2 flex-shrink-0', theme.text.strong)}>
-                {stack.running_containers}/{stack.total_containers}
+              <span
+                className={cn('font-semibold ml-2 flex-shrink-0', theme.text.strong)}
+                title="Services ready"
+              >
+                {readyServices}/{requiredServices}
               </span>
             </div>
           </div>
@@ -99,37 +104,20 @@ export const StackCard: React.FC<StackCardProps> = ({ stack, compact = false }) 
         <div className="mb-4">
           <div className="flex items-center justify-between text-xs mb-1">
             <span className={cn(theme.text.subtle)}>Health Status</span>
-            <span
-              className={cn(
-                'font-medium',
-                stack.is_healthy ? theme.text.success : theme.text.danger
-              )}
-            >
-              {healthyPercentage}% healthy
-            </span>
+            <span className={cn('font-medium', theme.text[tone])}>{label}</span>
           </div>
-          <div
-            className={cn(
-              'relative h-2.5 overflow-hidden rounded-full flex',
-              stack.is_healthy
-                ? 'bg-emerald-100 dark:bg-emerald-900/20'
-                : 'bg-red-100 dark:bg-red-900/20'
-            )}
-          >
+          <div className={cn('relative h-2.5 overflow-hidden rounded-full flex', toneTracks[tone])}>
             <div
               className={theme.progress.healthyGradient}
-              style={{ width: `${healthyPercentage}%` }}
+              style={{ width: `${readyPercentage}%` }}
             />
-            {unhealthyPercentage > 0 && (
-              <div
-                className={theme.progress.unhealthyGradient}
-                style={{ width: `${unhealthyPercentage}%` }}
-              />
+            {remainingPercentage > 0 && (
+              <div className={toneRemainders[tone]} style={{ width: `${remainingPercentage}%` }} />
             )}
           </div>
-          {!stack.is_healthy && (
+          {tone !== 'success' && (
             <div className="mt-1 text-xs text-right">
-              <span className={cn(theme.text.subtle)}>{getUnhealthyReason()}</span>
+              <span className={cn(theme.text.subtle)}>{statusTitle}</span>
             </div>
           )}
         </div>
@@ -140,7 +128,7 @@ export const StackCard: React.FC<StackCardProps> = ({ stack, compact = false }) 
             <div
               className={cn(
                 theme.icon.squareMd,
-                stack.is_healthy ? theme.intent.success.icon : theme.intent.danger.icon,
+                theme.intent[tone].icon,
                 'shadow-md flex-shrink-0'
               )}
             >
@@ -158,14 +146,7 @@ export const StackCard: React.FC<StackCardProps> = ({ stack, compact = false }) 
           </div>
           <div className="flex flex-col items-end gap-2 flex-shrink-0">
             {/* Icon-only health indicator */}
-            {stack.is_healthy ? (
-              <CheckCircleIcon className={cn('h-5 w-5', theme.text.success)} title="Healthy" />
-            ) : (
-              <XCircleIcon
-                className={cn('h-5 w-5', theme.text.danger)}
-                title={getUnhealthyReason()}
-              />
-            )}
+            <ToneIcon className={cn('h-5 w-5', theme.text[tone])} title={statusTitle} />
             <UpdateAvailableBadge count={updateCount} variant="compact" />
           </div>
         </div>
@@ -178,29 +159,20 @@ export const StackCard: React.FC<StackCardProps> = ({ stack, compact = false }) 
             <div
               className={cn(
                 'flex items-center justify-center h-8 w-8 rounded-lg',
-                stack.is_healthy ? theme.intent.success.surface : theme.intent.danger.surface
+                theme.intent[tone].surface
               )}
             >
-              <ServerIcon
-                className={cn('h-4 w-4', stack.is_healthy ? theme.text.success : theme.text.danger)}
-              />
+              <ServerIcon className={cn('h-4 w-4', theme.text[tone])} />
             </div>
             <div>
-              <div className={cn('text-xs font-medium', theme.text.subtle)}>Containers</div>
+              <div className={cn('text-xs font-medium', theme.text.subtle)}>Services ready</div>
               <div className={cn('text-lg font-bold', theme.text.strong)}>
-                {stack.running_containers}/{stack.total_containers}
+                {readyServices}/{requiredServices}
               </div>
             </div>
           </div>
           <div className="text-right">
-            <div
-              className={cn(
-                'text-2xl font-bold',
-                stack.is_healthy ? theme.text.success : theme.text.danger
-              )}
-            >
-              {healthyPercentage}%
-            </div>
+            <div className={cn('text-2xl font-bold', theme.text[tone])}>{readyPercentage}%</div>
           </div>
         </div>
 

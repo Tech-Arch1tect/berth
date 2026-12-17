@@ -8,11 +8,15 @@ const stackDetailsBody = (state: 'running' | 'exited') => ({
   path: '/stacks/web-frontend',
   compose_file: 'docker-compose.yml',
   server_name: 'atlas-prod',
+  status: state === 'running' ? 'healthy' : 'down',
   services: [
     {
       name: 'nginx',
       image: 'nginx:alpine',
       ports: ['80:80'],
+      state: state === 'running' ? 'running' : 'stopped',
+      one_shot: false,
+      optional: false,
       containers: [
         {
           name: 'nginx-1',
@@ -64,6 +68,11 @@ test.describe('stack live updates', () => {
       .locator('span')
       .first();
     await expect(containersStat).toHaveText('1/1');
+    const servicesStat = page
+      .locator('span', { hasText: 'services ready' })
+      .locator('span')
+      .first();
+    await expect(servicesStat).toHaveText('1/1');
 
     await mockStackDetailEndpoints(api, server, 'exited');
     await api.pushStackEvent({
@@ -79,5 +88,6 @@ test.describe('stack live updates', () => {
     });
 
     await expect(containersStat).toHaveText('0/1', { timeout: 10_000 });
+    await expect(servicesStat).toHaveText('0/1');
   });
 });

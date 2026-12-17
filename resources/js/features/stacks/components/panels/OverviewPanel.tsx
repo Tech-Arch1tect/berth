@@ -19,7 +19,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
-import { getServiceHealthStatus } from '../../utils/statusHelpers';
+import { countReadyServices, getServiceStateInfo } from '../../utils/statusHelpers';
 
 interface OverviewPanelProps {
   stackPath: string;
@@ -59,17 +59,10 @@ const getOldestUptime = (containers: Container[]) => {
   return formatUptime(oldestStart);
 };
 
-const getUnhealthyServices = (services: ComposeService[]) => {
-  return services
-    .map((s) => ({ service: s, status: getServiceHealthStatus(s) }))
-    .filter(
-      ({ status }) =>
-        status.status === 'error' || status.status === 'stopped' || status.status === 'partial'
-    );
-};
-
 const HealthIssuesSection: React.FC<{ services: ComposeService[] }> = ({ services }) => {
-  const unhealthyServices = getUnhealthyServices(services);
+  const unhealthyServices = services
+    .map((service) => ({ service, status: getServiceStateInfo(service) }))
+    .filter(({ status }) => status.problem);
 
   if (unhealthyServices.length === 0) {
     return null;
@@ -108,25 +101,6 @@ const HealthIssuesSection: React.FC<{ services: ComposeService[] }> = ({ service
               <div className="flex-1 min-w-0">
                 <div className="text-sm font-medium">{service.name}</div>
                 <div className={cn('text-xs', theme.text.subtle)}>{status.reason}</div>
-                {status.containerBreakdown && (
-                  <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-                    {status.containerBreakdown.unhealthy > 0 && (
-                      <span className="text-red-500">
-                        {status.containerBreakdown.unhealthy} unhealthy
-                      </span>
-                    )}
-                    {status.containerBreakdown.unhealthy > 0 &&
-                      status.containerBreakdown.healthy > 0 &&
-                      ' • '}
-                    {status.containerBreakdown.healthy > 0 && (
-                      <span className="text-emerald-500">
-                        {status.containerBreakdown.healthy} healthy
-                      </span>
-                    )}
-                    {' • '}
-                    {status.containerBreakdown.running} running
-                  </div>
-                )}
               </div>
             </div>
           );
@@ -158,10 +132,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
   const activeNetworks = networks.filter((n) => n.exists).length;
   const activeVolumes = volumes.filter((v) => v.exists).length;
 
-  const healthyServices = services.filter((s) => {
-    const status = getServiceHealthStatus(s);
-    return status.status === 'running';
-  }).length;
+  const { ready: readyServices, required: requiredServices } = countReadyServices(services);
 
   return (
     <div className="h-full overflow-auto p-6">
@@ -182,14 +153,14 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
         >
           {[
             {
-              value: `${healthyServices}/${services.length}`,
-              label: 'services healthy',
-              alert: healthyServices !== services.length,
+              value: `${readyServices}/${requiredServices}`,
+              label: 'services ready',
+              alert: readyServices !== requiredServices,
             },
             {
               value: `${runningContainers}/${totalContainers}`,
               label: 'containers running',
-              alert: runningContainers !== totalContainers,
+              alert: false,
             },
             {
               value: `${activeNetworks}/${networks.length}`,
@@ -243,7 +214,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
           </div>
           <div className="divide-y divide-zinc-100 dark:divide-zinc-800">
             {services.map((service) => {
-              const status = getServiceHealthStatus(service);
+              const status = getServiceStateInfo(service);
               const StatusIcon = status.icon;
               const uptime = getOldestUptime(service.containers || []);
               const running =
@@ -300,11 +271,7 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
                     )}
                     <div className={cn('text-sm tabular-nums', theme.text.muted)}>
                       <span
-                        className={
-                          running === total && total > 0
-                            ? 'text-emerald-600 dark:text-emerald-400'
-                            : ''
-                        }
+                        className={status.ready ? 'text-emerald-600 dark:text-emerald-400' : ''}
                       >
                         {running}
                       </span>

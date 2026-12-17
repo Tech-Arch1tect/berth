@@ -172,8 +172,9 @@ function StepFields({
             />
           </div>
           <p className={cn('text-xs sm:col-span-2', theme.text.subtle)}>
-            Containers with a healthcheck must be healthy; others must run for the settle period
-            without restarting, within the timeout.
+            Services must be running, and one-shot services must have completed. Containers with a
+            healthcheck must be healthy; others must run for the settle period without restarting,
+            within the timeout.
           </p>
           {checkableServices.length > 0 && (
             <fieldset className="sm:col-span-2">

@@ -24,17 +24,37 @@ test.describe('server stacks list', () => {
         name: 'web-frontend',
         path: '/stacks/web-frontend',
         compose_file: 'docker-compose.yml',
+        status: 'healthy',
         is_healthy: true,
-        total_containers: 3,
+        total_containers: 4,
         running_containers: 3,
+        health_details: {
+          percentage: 100,
+          ready_services: 3,
+          required_services: 3,
+          healthy_count: 3,
+          unhealthy_count: 0,
+          stopped_count: 1,
+          reasons: [],
+        },
       },
       {
         name: 'data-pipeline',
         path: '/stacks/data-pipeline',
         compose_file: 'docker-compose.yml',
+        status: 'unhealthy',
         is_healthy: false,
         total_containers: 2,
         running_containers: 1,
+        health_details: {
+          percentage: 50,
+          ready_services: 1,
+          required_services: 2,
+          healthy_count: 1,
+          unhealthy_count: 0,
+          stopped_count: 1,
+          reasons: ['worker is stopped'],
+        },
       },
     ]);
 
@@ -45,6 +65,7 @@ test.describe('server stacks list', () => {
     await expect(page.getByText('data-pipeline')).toBeVisible();
     await expect(page.getByText('3/3').first()).toBeVisible();
     await expect(page.getByText('1/2').first()).toBeVisible();
+    await expect(page.getByText('worker is stopped').first()).toBeVisible();
   });
 
   test('search filter narrows the visible stacks', async ({ page, api, auth }) => {

@@ -138,131 +138,6 @@ export const getContainerStatus = (container: Container): ContainerStatusInfo =>
   }
 };
 
-export type ServiceDisplayStatus =
-  'running' | 'stopped' | 'error' | 'partial' | 'not-created' | 'no-containers';
-
-export interface ServiceStatusInfo {
-  status: ServiceDisplayStatus;
-  icon: ComponentType<SVGProps<SVGSVGElement>>;
-  color: string;
-  bg: string;
-  label: string;
-}
-
-export interface ContainerCounts {
-  total: number;
-  running: number;
-  stopped: number;
-  error: number;
-  notCreated: number;
-  other: number;
-}
-
-export const getContainerCounts = (containers: Container[]): ContainerCounts => {
-  const counts: ContainerCounts = {
-    total: containers.length,
-    running: 0,
-    stopped: 0,
-    error: 0,
-    notCreated: 0,
-    other: 0,
-  };
-
-  for (const container of containers) {
-    const state = container.state?.toLowerCase() || 'unknown';
-
-    switch (state) {
-      case 'running':
-        counts.running++;
-        break;
-      case 'stopped':
-      case 'exited': {
-        const exitStatus = getExitCodeStatus(container.exit_code);
-        if (exitStatus === 'stopped') {
-          counts.stopped++;
-        } else if (exitStatus === 'error') {
-          counts.error++;
-        } else {
-          counts.other++;
-        }
-        break;
-      }
-      case 'not created':
-        counts.notCreated++;
-        break;
-      default:
-        counts.other++;
-        break;
-    }
-  }
-
-  return counts;
-};
-
-export const getServiceStatus = (service: ComposeService): ServiceStatusInfo => {
-  const containers = service.containers || [];
-
-  if (containers.length === 0) {
-    return {
-      status: 'no-containers',
-      icon: XCircleIcon,
-      color: 'text-zinc-400',
-      bg: 'bg-zinc-100 dark:bg-zinc-800',
-      label: 'No Containers',
-    };
-  }
-
-  const counts = getContainerCounts(containers);
-
-  if (counts.running === counts.total) {
-    return {
-      status: 'running',
-      icon: CheckCircleIcon,
-      color: 'text-emerald-500',
-      bg: 'bg-emerald-100 dark:bg-emerald-900/30',
-      label: 'Running',
-    };
-  }
-
-  if (counts.notCreated === counts.total) {
-    return {
-      status: 'not-created',
-      icon: XCircleIcon,
-      color: 'text-zinc-400',
-      bg: 'bg-zinc-100 dark:bg-zinc-800',
-      label: 'Not Created',
-    };
-  }
-
-  if (counts.error > 0) {
-    return {
-      status: 'error',
-      icon: ExclamationTriangleIcon,
-      color: 'text-red-500',
-      bg: 'bg-red-100 dark:bg-red-900/30',
-      label: 'Error',
-    };
-  }
-
-  if (counts.running === 0 && counts.stopped > 0 && counts.notCreated === 0) {
-    return {
-      status: 'stopped',
-      icon: StopIcon,
-      color: 'text-zinc-500',
-      bg: 'bg-zinc-100 dark:bg-zinc-800',
-      label: 'Stopped',
-    };
-  }
-
-  return {
-    status: 'partial',
-    icon: PauseCircleIcon,
-    color: 'text-amber-500',
-    bg: 'bg-amber-100 dark:bg-amber-900/30',
-    label: 'Partial',
-  };
-};
-
 export type ActionState =
   | 'no-containers'
   | 'all-running'
@@ -272,9 +147,7 @@ export type ActionState =
   | 'mixed-not-created'
   | 'other';
 
-export const getServiceActionState = (service: ComposeService): ActionState => {
-  const containers = service.containers ?? [];
-
+const containerActionState = (containers: Container[]): ActionState => {
   if (containers.length === 0) {
     return 'no-containers';
   }
@@ -294,31 +167,11 @@ export const getServiceActionState = (service: ComposeService): ActionState => {
   return 'other';
 };
 
-export const getStackActionState = (services: ComposeService[]): ActionState => {
-  if (!services || services.length === 0) {
-    return 'no-containers';
-  }
+export const getServiceActionState = (service: ComposeService): ActionState =>
+  containerActionState(service.containers ?? []);
 
-  const allContainers = services.flatMap((service) => service.containers ?? []);
-
-  if (allContainers.length === 0) {
-    return 'no-containers';
-  }
-
-  const total = allContainers.length;
-  const running = allContainers.filter((c) => c.state?.toLowerCase() === 'running').length;
-  const stopped = allContainers.filter((c) =>
-    ['stopped', 'exited'].includes(c.state?.toLowerCase() ?? '')
-  ).length;
-  const notCreated = allContainers.filter((c) => c.state?.toLowerCase() === 'not created').length;
-
-  if (running === total) return 'all-running';
-  if (stopped === total) return 'all-stopped';
-  if (notCreated === total) return 'all-not-created';
-  if (running > 0) return 'mixed-running';
-  if (notCreated > 0) return 'mixed-not-created';
-  return 'other';
-};
+export const getStackActionState = (services: ComposeService[]): ActionState =>
+  containerActionState(services.flatMap((service) => service.containers ?? []));
 
 export const hasStoppedContainers = (service: ComposeService): boolean => {
   return (
@@ -414,20 +267,14 @@ export interface ContainerHealthInfo {
   reason: string;
 }
 
-export interface ServiceHealthInfo {
-  status: ServiceDisplayStatus;
+export interface ServiceStateInfo {
   icon: ComponentType<SVGProps<SVGSVGElement>>;
   color: string;
   bg: string;
   label: string;
   reason: string;
-  containerBreakdown?: {
-    total: number;
-    running: number;
-    stopped: number;
-    unhealthy: number;
-    healthy: number;
-  };
+  ready: boolean;
+  problem: boolean;
 }
 
 export const getContainerHealthStatus = (container: Container): ContainerHealthInfo => {
@@ -490,131 +337,101 @@ export const getContainerHealthStatus = (container: Container): ContainerHealthI
   }
 };
 
-export const getServiceHealthStatus = (service: ComposeService): ServiceHealthInfo => {
-  const containers = service.containers || [];
+type ServiceSeverity = 'ok' | 'waiting' | 'bad' | 'idle';
 
-  if (containers.length === 0) {
-    return {
-      status: 'no-containers',
-      icon: XCircleIcon,
-      color: 'text-zinc-400',
-      bg: 'bg-zinc-100 dark:bg-zinc-800',
-      label: 'No Containers',
-      reason: 'Service has no containers created',
-    };
+const serviceSeverityStyles: Record<ServiceSeverity, { color: string; bg: string }> = {
+  ok: { color: 'text-emerald-500', bg: 'bg-emerald-100 dark:bg-emerald-900/30' },
+  waiting: { color: 'text-amber-500', bg: 'bg-amber-100 dark:bg-amber-900/30' },
+  bad: { color: 'text-red-500', bg: 'bg-red-100 dark:bg-red-900/30' },
+  idle: { color: 'text-zinc-500', bg: 'bg-zinc-100 dark:bg-zinc-800' },
+};
+
+interface ServiceStateDisplay {
+  icon: ComponentType<SVGProps<SVGSVGElement>>;
+  severity: ServiceSeverity;
+  label: string;
+}
+
+const serviceStateDisplays = new Map<string, ServiceStateDisplay>([
+  ['running', { icon: CheckCircleIcon, severity: 'ok', label: 'Running' }],
+  ['completed', { icon: CheckCircleIcon, severity: 'ok', label: 'Completed' }],
+  ['starting', { icon: ClockIcon, severity: 'waiting', label: 'Starting' }],
+  ['unhealthy', { icon: XCircleIcon, severity: 'bad', label: 'Unhealthy' }],
+  ['partial', { icon: ExclamationTriangleIcon, severity: 'bad', label: 'Partial' }],
+  ['failed', { icon: XCircleIcon, severity: 'bad', label: 'Failed' }],
+  ['stopped', { icon: StopIcon, severity: 'idle', label: 'Stopped' }],
+  ['missing', { icon: XCircleIcon, severity: 'idle', label: 'Not Created' }],
+]);
+
+const unknownServiceState: ServiceStateDisplay = {
+  icon: ExclamationTriangleIcon,
+  severity: 'bad',
+  label: 'Unknown',
+};
+
+const serviceStateReason = (service: ComposeService): string => {
+  const containers = service.containers ?? [];
+  switch (service.state) {
+    case 'running':
+      return 'Every container is running';
+    case 'completed':
+      return 'Finished successfully';
+    case 'starting':
+      return service.one_shot
+        ? 'Still running'
+        : 'Waiting for containers to start or pass their health check';
+    case 'unhealthy':
+      return 'Failing its health check';
+    case 'partial': {
+      const running = containers.filter((c) => c.state?.toLowerCase() === 'running').length;
+      return `${running} of ${containers.length} containers running`;
+    }
+    case 'failed': {
+      const exitCode = containers.find((c) => c.exit_code != null && c.exit_code !== 0)?.exit_code;
+      return exitCode != null ? `Exited with code ${exitCode}` : 'Did not complete';
+    }
+    case 'stopped':
+      return 'No container is running';
+    case 'missing':
+      return 'Service has no containers';
+    default:
+      return service.state ? `Unknown state ${service.state}` : 'State not reported';
   }
+};
 
-  const counts = getContainerCounts(containers);
-  const breakdown = {
-    total: counts.total,
-    running: counts.running,
-    stopped: counts.stopped,
-    error: counts.error,
-    notCreated: counts.notCreated,
-    other: counts.other,
-  };
-
-  const unhealthyContainers = containers.filter(
-    (c) => c.health && c.health.status.toLowerCase() === 'unhealthy'
-  );
-
-  if (unhealthyContainers.length > 0) {
-    return {
-      status: 'error',
-      icon: XCircleIcon,
-      color: 'text-red-500',
-      bg: 'bg-red-100 dark:bg-red-900/30',
-      label: 'Unhealthy',
-      reason: `${unhealthyContainers.length} container(s) failing health check`,
-      containerBreakdown: {
-        ...breakdown,
-        unhealthy: unhealthyContainers.length,
-        healthy: counts.running - unhealthyContainers.length,
-      },
-    };
-  }
-
-  const startingContainers = containers.filter(
-    (c) => c.health && c.health.status.toLowerCase() === 'starting'
-  );
-
-  if (startingContainers.length > 0 && counts.running === counts.total) {
-    return {
-      status: 'running',
-      icon: ClockIcon,
-      color: 'text-amber-500',
-      bg: 'bg-amber-100 dark:bg-amber-900/30',
-      label: 'Starting',
-      reason: `${startingContainers.length} container(s) health check initializing`,
-      containerBreakdown: {
-        ...breakdown,
-        unhealthy: 0,
-        healthy: 0,
-      },
-    };
-  }
-
-  if (counts.running === 0) {
-    return {
-      status: 'stopped',
-      icon: StopIcon,
-      color: 'text-zinc-500',
-      bg: 'bg-zinc-100 dark:bg-zinc-800',
-      label: 'Stopped',
-      reason: 'All containers are stopped',
-      containerBreakdown: {
-        ...breakdown,
-        unhealthy: 0,
-        healthy: 0,
-      },
-    };
-  }
-
-  if (counts.error > 0) {
-    return {
-      status: 'error',
-      icon: XCircleIcon,
-      color: 'text-red-500',
-      bg: 'bg-red-100 dark:bg-red-900/30',
-      label: 'Error',
-      reason: `${counts.error} container(s) have crashed`,
-      containerBreakdown: {
-        ...breakdown,
-        unhealthy: 0,
-        healthy: counts.running,
-      },
-    };
-  }
-
-  if (counts.running > 0 && counts.running < counts.total) {
-    return {
-      status: 'partial',
-      icon: PauseCircleIcon,
-      color: 'text-amber-500',
-      bg: 'bg-amber-100 dark:bg-amber-900/30',
-      label: 'Partial',
-      reason: `${counts.running} of ${counts.total} containers running`,
-      containerBreakdown: {
-        ...breakdown,
-        unhealthy: 0,
-        healthy: counts.running,
-      },
-    };
-  }
-
+export const getServiceStateInfo = (service: ComposeService): ServiceStateInfo => {
+  const display = serviceStateDisplays.get(service.state) ?? unknownServiceState;
   return {
-    status: 'running',
-    icon: CheckCircleIcon,
-    color: 'text-emerald-500',
-    bg: 'bg-emerald-100 dark:bg-emerald-900/30',
-    label: 'Running',
-    reason: `All ${counts.total} container(s) running`,
-    containerBreakdown: {
-      ...breakdown,
-      unhealthy: 0,
-      healthy: counts.running,
-    },
+    icon: display.icon,
+    ...serviceSeverityStyles[display.severity],
+    label: display.label,
+    reason: serviceStateReason(service),
+    ready: display.severity === 'ok',
+    problem: display.severity === 'bad' || (display.severity === 'idle' && !service.optional),
   };
+};
+
+export const countReadyServices = (services: ComposeService[]) => {
+  const required = services.filter((s) => !s.optional);
+  return {
+    ready: required.filter((s) => getServiceStateInfo(s).ready).length,
+    required: required.length,
+  };
+};
+
+export type StackTone = 'success' | 'warning' | 'danger';
+
+export const getStackStatusInfo = (status: string): { tone: StackTone; label: string } => {
+  switch (status) {
+    case 'healthy':
+      return { tone: 'success', label: 'Healthy' };
+    case 'starting':
+      return { tone: 'warning', label: 'Starting' };
+    case 'down':
+      return { tone: 'danger', label: 'Down' };
+    default:
+      return { tone: 'danger', label: 'Unhealthy' };
+  }
 };
 
 export const formatHealthLog = (log: HealthLog): string => {
