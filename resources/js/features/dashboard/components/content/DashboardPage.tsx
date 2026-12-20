@@ -19,11 +19,12 @@ import { ActivitySummary } from '../../hooks/useDashboardActivity';
 import type { OperationLogInfo } from '../../../../api/generated/models';
 import { ServerStatus, SERVER_STATUS_LABEL } from '../../../../shared/utils/serverStatus';
 import { ServerStatusDot } from '../../../../shared/components/ServerStatusBadge';
+import type { ServerStat } from '../../hooks/useDashboardStatistics';
 
 interface DashboardPageProps {
   servers: Server[];
   activitySummary: ActivitySummary;
-  serverStats: Map<number, { total: number; healthy: number; unhealthy: number }>;
+  serverStats: Map<number, ServerStat>;
   serverStatus: Map<number, ServerStatus>;
   onSectionChange?: (sectionId: string) => void;
 }
@@ -298,7 +299,11 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                                 ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
                                 : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
                             )}
-                            title={`${stats.healthy} healthy of ${stats.total} stacks`}
+                            title={
+                              stats.starting > 0
+                                ? `${stats.healthy} healthy and ${stats.starting} starting of ${stats.total} stacks`
+                                : `${stats.healthy} healthy of ${stats.total} stacks`
+                            }
                           >
                             {stats.healthy}/{stats.total}
                           </span>

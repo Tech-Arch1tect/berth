@@ -10,6 +10,7 @@ import { NegativeFilters } from '../../../../shared/components/NegativeFilters';
 import { Server } from '../../../../shared/types/server';
 import { ServerStatus } from '../../../../shared/utils/serverStatus';
 import { SortOption } from '../../types';
+import type { StackHealthFilter } from '../../utils/statusHelpers';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 
@@ -19,8 +20,8 @@ interface StacksSidebarProps {
   onSearchChange: (value: string) => void;
   serverFilter?: number | 'all';
   onServerFilterChange?: (value: number | 'all') => void;
-  healthFilter: 'all' | 'healthy' | 'unhealthy';
-  onHealthFilterChange: (value: 'all' | 'healthy' | 'unhealthy') => void;
+  healthFilter: StackHealthFilter;
+  onHealthFilterChange: (value: StackHealthFilter) => void;
   sortBy: SortOption;
   onSortChange: (value: SortOption) => void;
   negativeFilters: string[];
@@ -146,13 +147,12 @@ export const StacksSidebar: React.FC<StacksSidebarProps> = ({
             </label>
             <select
               value={healthFilter}
-              onChange={(e) =>
-                onHealthFilterChange(e.target.value as 'all' | 'healthy' | 'unhealthy')
-              }
+              onChange={(e) => onHealthFilterChange(e.target.value as StackHealthFilter)}
               className={cn('w-full px-3 py-2 rounded-lg text-sm', theme.forms.select)}
             >
               <option value="all">All</option>
               <option value="healthy">Healthy Only</option>
+              <option value="starting">Starting Only</option>
               <option value="unhealthy">Unhealthy Only</option>
             </select>
           </div>

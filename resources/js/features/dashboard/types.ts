@@ -6,6 +6,7 @@ export interface DashboardServer {
 export interface HealthSummary {
   totalStacks: number;
   healthyStacks: number;
+  startingStacks: number;
   unhealthyStacks: number;
   serversWithErrors: number;
   serversLoading: number;

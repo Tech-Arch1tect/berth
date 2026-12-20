@@ -9,6 +9,7 @@ import {
 export interface ServerStat {
   total: number;
   healthy: number;
+  starting: number;
   unhealthy: number;
 }
 
@@ -36,6 +37,7 @@ export const useDashboardStatistics = (servers: DashboardServer[]): DashboardSta
   const serverStatus = new Map<number, ServerStatus>();
   let totalStacks = 0;
   let healthyStacks = 0;
+  let startingStacks = 0;
   let unhealthyStacks = 0;
   let serversWithErrors = 0;
   let serversLoading = 0;
@@ -53,10 +55,12 @@ export const useDashboardStatistics = (servers: DashboardServer[]): DashboardSta
       serversOnline++;
       totalStacks += stats.total_stacks;
       healthyStacks += stats.healthy_stacks;
+      startingStacks += stats.starting_stacks;
       unhealthyStacks += stats.unhealthy_stacks;
       serverStats.set(server.id, {
         total: stats.total_stacks,
         healthy: stats.healthy_stacks,
+        starting: stats.starting_stacks,
         unhealthy: stats.unhealthy_stacks,
       });
     }
@@ -75,6 +79,7 @@ export const useDashboardStatistics = (servers: DashboardServer[]): DashboardSta
   const healthSummary: HealthSummary = {
     totalStacks,
     healthyStacks,
+    startingStacks,
     unhealthyStacks,
     serversWithErrors,
     serversLoading,

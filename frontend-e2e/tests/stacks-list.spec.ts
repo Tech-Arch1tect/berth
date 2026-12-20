@@ -99,6 +99,49 @@ test.describe('server stacks list', () => {
     await expect(page.getByText('web-frontend')).toBeVisible();
     await expect(page.getByText('data-pipeline')).not.toBeVisible();
   });
+
+  test('health filter separates starting stacks from unhealthy ones', async ({
+    page,
+    api,
+    auth,
+  }) => {
+    const admin = await api.seedAdmin();
+    const server = await api.seedServerWithAgent('atlas-prod');
+    const stack = (name: string, status: string) => ({
+      name,
+      path: `/s/${name}`,
+      compose_file: 'c.yml',
+      status,
+      is_healthy: status === 'healthy',
+      total_containers: 1,
+      running_containers: 1,
+    });
+    await api.registerAgentHandler(server.agentId, '/stacks', 200, [
+      stack('web-frontend', 'healthy'),
+      stack('migrating-app', 'starting'),
+      stack('broken-worker', 'down'),
+    ]);
+
+    await auth.loginDirectly(admin);
+    await page.goto(`/servers/${server.serverId}/stacks`);
+    await expect(page.getByText('broken-worker')).toBeVisible();
+
+    const statistic = (label: string) =>
+      page.getByText(label, { exact: true }).first().locator('xpath=following-sibling::div');
+    await expect(statistic('Healthy')).toHaveText('1');
+    await expect(statistic('Starting')).toHaveText('1');
+    await expect(statistic('Unhealthy')).toHaveText('1');
+
+    const healthFilter = page.locator('select', { has: page.locator('option[value="starting"]') });
+    await healthFilter.selectOption('starting');
+    await expect(page.getByText('migrating-app')).toBeVisible();
+    await expect(page.getByText('broken-worker')).not.toBeVisible();
+    await expect(page.getByText('web-frontend')).not.toBeVisible();
+
+    await healthFilter.selectOption('unhealthy');
+    await expect(page.getByText('broken-worker')).toBeVisible();
+    await expect(page.getByText('migrating-app')).not.toBeVisible();
+  });
 });
 
 test.describe('global stacks page', () => {

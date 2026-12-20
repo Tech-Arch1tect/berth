@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { ComposeService } from '../../../api/generated/models';
-import { countReadyServices, getServiceStateInfo, getStackStatusInfo } from './statusHelpers';
+import {
+  compareStackHealth,
+  countReadyServices,
+  countStackHealth,
+  getServiceStateInfo,
+  getStackHealth,
+  getStackStatusInfo,
+} from './statusHelpers';
 
 const service = (overrides: Partial<ComposeService>): ComposeService => ({
   name: 'web',
@@ -58,6 +65,36 @@ describe('countReadyServices', () => {
         service({ name: 'debug', state: 'running', optional: true }),
       ])
     ).toEqual({ ready: 2, required: 3 });
+  });
+});
+
+describe('stack health buckets', () => {
+  it.each([
+    ['healthy', 'healthy'],
+    ['starting', 'starting'],
+    ['unhealthy', 'unhealthy'],
+    ['down', 'unhealthy'],
+    ['', 'unhealthy'],
+    ['degraded', 'unhealthy'],
+  ])('puts a %s stack in the %s bucket', (status, bucket) => {
+    expect(getStackHealth(status)).toBe(bucket);
+  });
+
+  it('counts each stack in exactly one bucket', () => {
+    expect(
+      countStackHealth([
+        { status: 'healthy' },
+        { status: 'starting' },
+        { status: 'down' },
+        { status: 'unhealthy' },
+        { status: 'mystery' },
+      ])
+    ).toEqual({ healthy: 1, starting: 1, unhealthy: 3 });
+  });
+
+  it('orders healthy before starting before unhealthy', () => {
+    const sorted = ['down', 'starting', 'healthy'].sort(compareStackHealth);
+    expect(sorted).toEqual(['healthy', 'starting', 'down']);
   });
 });
 

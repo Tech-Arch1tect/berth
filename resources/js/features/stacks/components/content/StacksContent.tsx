@@ -17,6 +17,7 @@ interface StacksContentProps {
   statistics: {
     total: number;
     healthy: number;
+    starting: number;
     unhealthy: number;
     running: number;
     totalContainers: number;

@@ -434,6 +434,31 @@ export const getStackStatusInfo = (status: string): { tone: StackTone; label: st
   }
 };
 
+export type StackHealth = 'healthy' | 'starting' | 'unhealthy';
+export type StackHealthFilter = 'all' | StackHealth;
+
+const stackHealthByTone: Record<StackTone, StackHealth> = {
+  success: 'healthy',
+  warning: 'starting',
+  danger: 'unhealthy',
+};
+
+const stackHealthRank: Record<StackHealth, number> = { healthy: 0, starting: 1, unhealthy: 2 };
+
+export const getStackHealth = (status: string): StackHealth =>
+  stackHealthByTone[getStackStatusInfo(status).tone];
+
+export const compareStackHealth = (a: string, b: string): number =>
+  stackHealthRank[getStackHealth(a)] - stackHealthRank[getStackHealth(b)];
+
+export const countStackHealth = (stacks: { status: string }[]): Record<StackHealth, number> => {
+  const counts: Record<StackHealth, number> = { healthy: 0, starting: 0, unhealthy: 0 };
+  for (const stack of stacks) {
+    counts[getStackHealth(stack.status)]++;
+  }
+  return counts;
+};
+
 export const formatHealthLog = (log: HealthLog): string => {
   const start = new Date(log.start);
   const end = log.end ? new Date(log.end) : null;

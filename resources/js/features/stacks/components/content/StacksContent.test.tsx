@@ -22,7 +22,7 @@ type Props = React.ComponentProps<typeof StacksContent>;
 function renderContent(overrides: Partial<Props> = {}) {
   const props: Props = {
     stacks: [],
-    statistics: { total: 0, healthy: 0, unhealthy: 0, running: 0, totalContainers: 0 },
+    statistics: { total: 0, healthy: 0, starting: 0, unhealthy: 0, running: 0, totalContainers: 0 },
     layoutMode: 'normal',
     isLoading: false,
     loadingCount: 0,
@@ -46,7 +46,14 @@ describe('StacksContent loading gating', () => {
     renderContent({
       isLoading: true,
       loadingCount: 2,
-      statistics: { total: 1, healthy: 1, unhealthy: 0, running: 1, totalContainers: 1 },
+      statistics: {
+        total: 1,
+        healthy: 1,
+        starting: 0,
+        unhealthy: 0,
+        running: 1,
+        totalContainers: 1,
+      },
       stacks: [stackFixture('web')],
     });
 
@@ -59,7 +66,14 @@ describe('StacksContent loading gating', () => {
     renderContent({
       isLoading: false,
       loadingCount: 0,
-      statistics: { total: 2, healthy: 2, unhealthy: 0, running: 2, totalContainers: 2 },
+      statistics: {
+        total: 2,
+        healthy: 2,
+        starting: 0,
+        unhealthy: 0,
+        running: 2,
+        totalContainers: 2,
+      },
       stacks: [stackFixture('web'), stackFixture('db')],
     });
 
@@ -72,7 +86,14 @@ describe('StacksContent loading gating', () => {
     renderContent({
       isLoading: true,
       loadingCount: 1,
-      statistics: { total: 5, healthy: 5, unhealthy: 0, running: 5, totalContainers: 5 },
+      statistics: {
+        total: 5,
+        healthy: 5,
+        starting: 0,
+        unhealthy: 0,
+        running: 5,
+        totalContainers: 5,
+      },
       stacks: [],
       hasActiveFilters: true,
     });

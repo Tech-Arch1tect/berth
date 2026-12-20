@@ -88,6 +88,14 @@ export const DashboardStatusBar: React.FC<DashboardStatusBarProps> = ({
 
       {/* Right side */}
       <div className="flex items-center gap-4">
+        {healthSummary.startingStacks > 0 && (
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            <span className="text-amber-600 dark:text-amber-400">
+              {healthSummary.startingStacks} starting
+            </span>
+          </div>
+        )}
         {/* Alerts */}
         {healthSummary.unhealthyStacks > 0 && (
           <div className="flex items-center gap-1.5">

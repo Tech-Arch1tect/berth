@@ -3,6 +3,7 @@ import {
   ServerIcon,
   ExclamationTriangleIcon,
   CheckCircleIcon,
+  ClockIcon,
 } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
@@ -11,6 +12,7 @@ interface CompactStatisticsProps {
   statistics: {
     total: number;
     healthy: number;
+    starting: number;
     unhealthy: number;
     running: number;
     totalContainers: number;
@@ -32,6 +34,13 @@ export const CompactStatistics: React.FC<CompactStatisticsProps> = ({ statistics
       icon: CheckCircleIcon,
       iconColor: theme.text.success,
       iconBg: theme.intent.success.surface,
+    },
+    {
+      label: 'Starting',
+      value: statistics.starting,
+      icon: ClockIcon,
+      iconColor: theme.text.warning,
+      iconBg: theme.intent.warning.surface,
     },
     {
       label: 'Unhealthy',

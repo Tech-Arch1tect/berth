@@ -1,5 +1,11 @@
 import { useState, useMemo, useCallback } from 'react';
 import { SortOption } from '../types';
+import {
+  compareStackHealth,
+  countStackHealth,
+  getStackHealth,
+  type StackHealthFilter,
+} from '../utils/statusHelpers';
 import { useAllStacks } from '../hooks/useAllStacks';
 import { StorageManager } from '../../../shared/utils/storage';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
@@ -16,7 +22,7 @@ export default function Stacks() {
   const servers = useMemo(() => serversResponse?.data?.servers ?? [], [serversResponse]);
 
   const [searchTerm, setSearchTerm] = useState('');
-  const [healthFilter, setHealthFilter] = useState<'all' | 'healthy' | 'unhealthy'>('all');
+  const [healthFilter, setHealthFilter] = useState<StackHealthFilter>('all');
   const [serverFilter, setServerFilter] = useState<number | 'all'>('all');
   const [layoutMode, setLayoutMode] = useState<'compact' | 'normal'>(() =>
     StorageManager.stacksLayout.get()
@@ -63,10 +69,7 @@ export default function Stacks() {
         stack.compose_file.toLowerCase().includes(searchTerm.toLowerCase()) ||
         stack.path.toLowerCase().includes(searchTerm.toLowerCase());
 
-      const matchesHealth =
-        healthFilter === 'all' ||
-        (healthFilter === 'healthy' && stack.is_healthy) ||
-        (healthFilter === 'unhealthy' && !stack.is_healthy);
+      const matchesHealth = healthFilter === 'all' || getStackHealth(stack.status) === healthFilter;
 
       const matchesServer = serverFilter === 'all' || stack.server_id === serverFilter;
 
@@ -90,9 +93,9 @@ export default function Stacks() {
         case 'name-desc':
           return b.name.localeCompare(a.name);
         case 'health-asc':
-          return (a.is_healthy ? 0 : 1) - (b.is_healthy ? 0 : 1);
+          return compareStackHealth(a.status, b.status);
         case 'health-desc':
-          return (b.is_healthy ? 0 : 1) - (a.is_healthy ? 0 : 1);
+          return compareStackHealth(b.status, a.status);
         case 'containers-asc':
           return a.running_containers - b.running_containers;
         case 'containers-desc':
@@ -108,8 +111,7 @@ export default function Stacks() {
   const statistics = useMemo(() => {
     return {
       total: stacks.length,
-      healthy: stacks.filter((s) => s.is_healthy).length,
-      unhealthy: stacks.filter((s) => !s.is_healthy).length,
+      ...countStackHealth(stacks),
       running: stacks.reduce((acc, s) => acc + s.running_containers, 0),
       totalContainers: stacks.reduce((acc, s) => acc + s.total_containers, 0),
     };
