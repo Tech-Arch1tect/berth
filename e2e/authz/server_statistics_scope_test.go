@@ -20,10 +20,11 @@ func TestServerStatisticsCountOnlyStacksTheCallerMaySee(t *testing.T) {
 	app := e2e.SetupTestApp(t)
 	f := NewAuthzFixture(t, app)
 	f.Agent.RegisterJSONHandler("/api/stacks", []map[string]any{
-		{"name": "app-web", "is_healthy": true},
-		{"name": "app-db", "is_healthy": false},
-		{"name": "billing", "is_healthy": true},
-		{"name": "berth-agent", "is_healthy": true},
+		{"name": "app-web", "status": "healthy", "is_healthy": true},
+		{"name": "app-db", "status": "unhealthy", "is_healthy": false},
+		{"name": "app-worker", "status": "starting", "is_healthy": false},
+		{"name": "billing", "status": "healthy", "is_healthy": true},
+		{"name": "berth-agent", "status": "healthy", "is_healthy": true},
 	})
 	sid := f.Server.ID
 	reader, jwt, _ := f.UserWithRole("stats-reader", f.Server, permnames.StacksRead, "*")
@@ -45,6 +46,6 @@ func TestServerStatisticsCountOnlyStacksTheCallerMaySee(t *testing.T) {
 		return body.Data.Statistics
 	}
 
-	assert.Equal(t, server.StackStatistics{TotalStacks: 3, HealthyStacks: 2, UnhealthyStacks: 1}, statistics(jwt), "role covers every stack except the reserved agent stack")
-	assert.Equal(t, server.StackStatistics{TotalStacks: 2, HealthyStacks: 1, UnhealthyStacks: 1}, statistics(key), "the key is limited to app-*")
+	assert.Equal(t, server.StackStatistics{TotalStacks: 4, HealthyStacks: 2, StartingStacks: 1, UnhealthyStacks: 1}, statistics(jwt), "role covers every stack except the reserved agent stack")
+	assert.Equal(t, server.StackStatistics{TotalStacks: 3, HealthyStacks: 1, StartingStacks: 1, UnhealthyStacks: 1}, statistics(key), "the key is limited to app-*")
 }

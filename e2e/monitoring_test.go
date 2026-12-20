@@ -180,8 +180,8 @@ func TestMonitoringReportsNamesAndStatesOnly(t *testing.T) {
 
 	healthyAgent, healthy := f.app.CreateTestServerWithAgent(t, "mon-report-alpha")
 	healthyAgent.RegisterJSONHandler("/api/stacks", []map[string]any{
-		{"name": "proxy", "path": "/opt/stacks/proxy-secret-path", "is_healthy": true},
-		{"name": "tunnel", "path": "/opt/stacks/tunnel-secret-path", "is_healthy": false},
+		{"name": "proxy", "path": "/opt/stacks/proxy-secret-path", "status": "healthy", "is_healthy": true},
+		{"name": "tunnel", "path": "/opt/stacks/tunnel-secret-path", "status": "starting", "is_healthy": false},
 	})
 	brokenAgent, broken := f.app.CreateTestServerWithAgent(t, "mon-report-bravo")
 	brokenAgent.SetError(http.StatusInternalServerError, "agent-error-text-must-not-leak")
@@ -235,7 +235,7 @@ func TestMonitoringReportsNamesAndStatesOnly(t *testing.T) {
 
 	assert.WithinDuration(t, time.Now(), report.Servers.CollectedAt, time.Minute)
 	assert.Equal(t, []monitoring.ServerStatus{
-		{Name: "mon-report-alpha", State: monitoring.ServerReachable, Stacks: []monitoring.StackStatus{{Name: "proxy", Healthy: true}, {Name: "tunnel", Healthy: false}}},
+		{Name: "mon-report-alpha", State: monitoring.ServerReachable, Stacks: []monitoring.StackStatus{{Name: "proxy", Status: "healthy", Healthy: true}, {Name: "tunnel", Status: "starting", Healthy: false}}},
 		{Name: "mon-report-bravo", State: monitoring.ServerUnreachable},
 		{Name: "mon-report-charlie", State: monitoring.ServerInactive},
 	}, report.Servers.Servers)

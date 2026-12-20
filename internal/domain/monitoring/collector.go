@@ -70,7 +70,7 @@ func (c *collector) collectServer(srv server.ServerInfo) ServerStatus {
 	}
 	status := ServerStatus{Name: srv.Name, State: ServerReachable, Stacks: make([]StackStatus, 0, len(stacks))}
 	for _, st := range stacks {
-		status.Stacks = append(status.Stacks, StackStatus{Name: st.Name, Healthy: st.IsHealthy})
+		status.Stacks = append(status.Stacks, StackStatus{Name: st.Name, Status: st.Status, Healthy: st.IsHealthy})
 	}
 	sort.SliceStable(status.Stacks, func(i, j int) bool { return status.Stacks[i].Name < status.Stacks[j].Name })
 	return status

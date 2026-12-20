@@ -620,8 +620,8 @@ func (s *Service) GetServerStatistics(ctx context.Context, serverID uint, scope 
 	}
 
 	var stacks []struct {
-		Name      string `json:"name"`
-		IsHealthy bool   `json:"is_healthy"`
+		Name   string `json:"name"`
+		Status string `json:"status"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&stacks); err != nil {
 		return nil, fmt.Errorf("failed to decode agent response: %w", err)
@@ -633,9 +633,12 @@ func (s *Service) GetServerStatistics(ctx context.Context, serverID uint, scope 
 			continue
 		}
 		statistics.TotalStacks++
-		if stack.IsHealthy {
+		switch stack.Status {
+		case "healthy":
 			statistics.HealthyStacks++
-		} else {
+		case "starting":
+			statistics.StartingStacks++
+		default:
 			statistics.UnhealthyStacks++
 		}
 	}

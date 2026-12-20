@@ -9,6 +9,7 @@
     "data": {
       "statistics": {
         "healthy_stacks": 1,
+        "starting_stacks": 0,
         "total_stacks": 1,
         "unhealthy_stacks": 0
       }

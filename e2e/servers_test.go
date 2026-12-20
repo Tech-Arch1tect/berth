@@ -38,8 +38,11 @@ func TestServerEndpointsJWT(t *testing.T) {
 	mockAgent, testServer := app.CreateTestServerWithAgent(t, "test-server-jwt")
 	mockAgent.RegisterJSONHandler("/api/health", map[string]string{"status": "ok"})
 	mockAgent.RegisterJSONHandler("/api/stacks", []map[string]any{
-		{"name": "stack1", "is_healthy": true},
-		{"name": "stack2", "is_healthy": false},
+		{"name": "stack1", "status": "healthy", "is_healthy": true},
+		{"name": "stack2", "status": "starting", "is_healthy": false},
+		{"name": "stack3", "status": "unhealthy", "is_healthy": false},
+		{"name": "stack4", "status": "down", "is_healthy": false},
+		{"name": "stack5", "status": "degraded", "is_healthy": true},
 	})
 
 	t.Run("GET /api/v1/servers returns servers list", func(t *testing.T) {
@@ -143,7 +146,7 @@ func TestServerEndpointsJWT(t *testing.T) {
 		var statsResp response.Response[server.ServerStatisticsData]
 		require.NoError(t, resp.GetJSON(&statsResp))
 		assert.True(t, statsResp.Success)
-		assert.Equal(t, server.StackStatistics{TotalStacks: 2, HealthyStacks: 1, UnhealthyStacks: 1}, statsResp.Data.Statistics)
+		assert.Equal(t, server.StackStatistics{TotalStacks: 5, HealthyStacks: 1, StartingStacks: 1, UnhealthyStacks: 3}, statsResp.Data.Statistics, "an unknown status counts as unhealthy even when is_healthy says otherwise")
 	})
 
 	t.Run("GET /api/v1/admin/servers returns all servers", func(t *testing.T) {

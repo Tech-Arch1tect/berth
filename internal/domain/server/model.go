@@ -27,6 +27,7 @@ var (
 type StackStatistics struct {
 	TotalStacks     int `json:"total_stacks"`
 	HealthyStacks   int `json:"healthy_stacks"`
+	StartingStacks  int `json:"starting_stacks"`
 	UnhealthyStacks int `json:"unhealthy_stacks"`
 }
 
