@@ -9,6 +9,7 @@ interface FormModalProps extends Pick<ModalProps, 'isOpen' | 'title' | 'size'> {
   onClose: () => void;
   onSubmit: () => void;
   pending: boolean;
+  invalid?: boolean;
   error: string | null;
   submitLabel: string;
   pendingLabel?: string;
@@ -20,6 +21,7 @@ export function FormModal({
   onClose,
   onSubmit,
   pending,
+  invalid = false,
   error,
   submitLabel,
   pendingLabel,
@@ -43,6 +45,7 @@ export function FormModal({
             type="submit"
             form={formId}
             tone="primary"
+            disabled={invalid}
             pending={pending}
             pendingLabel={pendingLabel}
           >
@@ -55,7 +58,7 @@ export function FormModal({
         id={formId}
         onSubmit={(event) => {
           event.preventDefault();
-          if (!pending) onSubmit();
+          if (!pending && !invalid) onSubmit();
         }}
         className="space-y-4"
       >

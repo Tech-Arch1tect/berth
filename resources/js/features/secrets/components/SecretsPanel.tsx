@@ -1,9 +1,5 @@
-import React, { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowPathIcon,
-  CheckIcon,
-  ClipboardDocumentIcon,
   KeyIcon,
   PencilSquareIcon,
   PlusIcon,
@@ -11,37 +7,44 @@ import {
 } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { Table } from '../../../shared/components/Table';
-import { Modal } from '../../../shared/components/Modal';
+import { Banner } from '../../../shared/components/Banner';
+import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
+import { CopyButton } from '../../../shared/components/CopyButton';
 import { EmptyState } from '../../../shared/components/EmptyState';
+import { FormModal } from '../../../shared/components/FormModal';
+import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
+import { Table } from '../../../shared/components/Table';
+import { TextField } from '../../../shared/components/TextField';
+import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
+import { useFormModal } from '../../../shared/hooks/useFormModal';
 import { formatRelativeTime } from '../../../shared/utils/formatters';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import {
+  deleteApiV1ServersServeridStacksStacknameSecretsName,
   getGetApiV1ServersServeridStacksStacknameSecretsQueryKey,
-  useDeleteApiV1ServersServeridStacksStacknameSecretsName,
+  postApiV1ServersServeridStacksStacknameSecretsNameGenerate,
+  putApiV1ServersServeridStacksStacknameSecretsName,
   useGetApiV1ServersServeridStacksStacknameSecrets,
-  usePostApiV1ServersServeridStacksStacknameSecretsNameGenerate,
-  usePutApiV1ServersServeridStacksStacknameSecretsName,
 } from '../../../api/generated/secrets/secrets';
 import type { Secret } from '../../../api/generated/models';
 import { secretNameError } from '../secretName';
-import {
-  DEFAULT_GENERATE_SETTINGS,
-  generateSettingsError,
-  type GenerateSettings,
-} from '../generateSettings';
+import { DEFAULT_GENERATE_SETTINGS, generateSettingsError } from '../generateSettings';
 import { GenerateSettingsFields } from './GenerateSettingsFields';
 
 type ValueMode = 'generate' | 'enter';
 
-interface SecretForm {
-  name: string;
-  mode: ValueMode;
-  value: string;
-  settings: GenerateSettings;
-}
+const EMPTY_FORM = {
+  name: '',
+  mode: 'generate' as ValueMode,
+  value: '',
+  settings: DEFAULT_GENERATE_SETTINGS,
+};
+
+const VALUE_MODES: [ValueMode, string][] = [
+  ['generate', 'Generate a random value'],
+  ['enter', 'Enter a value'],
+];
 
 interface SecretsPanelProps {
   serverid: number;
@@ -49,178 +52,109 @@ interface SecretsPanelProps {
 }
 
 export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
-  const queryClient = useQueryClient();
   const query = useGetApiV1ServersServeridStacksStacknameSecrets(serverid, stackname);
-  const secrets = query.data?.data?.secrets ?? [];
+  const secrets = query.data?.data.secrets ?? [];
+  const invalidate = [
+    getGetApiV1ServersServeridStacksStacknameSecretsQueryKey(serverid, stackname),
+  ];
 
-  const setMutation = usePutApiV1ServersServeridStacksStacknameSecretsName();
-  const generateMutation = usePostApiV1ServersServeridStacksStacknameSecretsNameGenerate();
-  const deleteMutation = useDeleteApiV1ServersServeridStacksStacknameSecretsName();
+  const editor = useFormModal<typeof EMPTY_FORM, { name: string; mode: ValueMode }>({
+    empty: EMPTY_FORM,
+    toForm: (replacing) => ({ ...EMPTY_FORM, ...replacing }),
+    save: ({ name, mode, value, settings }) =>
+      mode === 'generate'
+        ? postApiV1ServersServeridStacksStacknameSecretsNameGenerate(
+            serverid,
+            stackname,
+            name,
+            settings
+          )
+        : putApiV1ServersServeridStacksStacknameSecretsName(serverid, stackname, name, { value }),
+    invalidate,
+    failure: 'The secret could not be saved',
+  });
+  const deletion = useDeleteConfirm<Secret>({
+    title: 'Delete Secret',
+    message: (secret) =>
+      `Delete the secret "${secret.name}" from this server? Running containers keep their copy until they are recreated; after that, services that reference it fail to start until it is set again.`,
+    remove: (secret) =>
+      deleteApiV1ServersServeridStacksStacknameSecretsName(serverid, stackname, secret.name),
+    invalidate,
+    failure: 'The secret could not be deleted',
+  });
 
-  const [form, setForm] = useState<SecretForm | null>(null);
-  const [editing, setEditing] = useState<Secret | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [toDelete, setToDelete] = useState<Secret | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-  const [copied, setCopied] = useState<string | null>(null);
+  const { form, editing } = editor;
+  const generating = form.mode === 'generate';
+  const mode = editor.field('mode');
+  const settings = editor.field('settings');
+  const settingsError = generating ? generateSettingsError(form.settings) : null;
+  const nameTaken = !editing && secrets.some((secret) => secret.name === form.name);
+  const nameError =
+    form.name === ''
+      ? null
+      : nameTaken
+        ? 'A secret with this name already exists. Use Set value or Generate on it to replace it.'
+        : secretNameError(form.name);
 
-  const refresh = () =>
-    queryClient.invalidateQueries({
-      queryKey: getGetApiV1ServersServeridStacksStacknameSecretsQueryKey(serverid, stackname),
-    });
-
-  const openAdd = () => {
-    setEditing(null);
-    setForm({ name: '', mode: 'generate', value: '', settings: DEFAULT_GENERATE_SETTINGS });
-    setFormError(null);
-  };
-
-  const openSet = (secret: Secret) => {
-    setEditing(secret);
-    setForm({ name: secret.name, mode: 'enter', value: '', settings: DEFAULT_GENERATE_SETTINGS });
-    setFormError(null);
-  };
-
-  const openGenerate = (secret: Secret) => {
-    setEditing(secret);
-    setForm({
-      name: secret.name,
-      mode: 'generate',
-      value: '',
-      settings: DEFAULT_GENERATE_SETTINGS,
-    });
-    setFormError(null);
-  };
-
-  const closeForm = () => {
-    setForm(null);
-    setEditing(null);
-    setFormError(null);
-  };
-
-  const pending = setMutation.isPending || generateMutation.isPending;
-  const regenerating = editing !== null && form?.mode === 'generate';
-  const settingsError = form ? generateSettingsError(form.settings) : null;
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form) return;
-    const nameError = secretNameError(form.name);
-    if (nameError) {
-      setFormError(nameError);
-      return;
+  const dialogText = () => {
+    if (!editing) {
+      return {
+        title: 'Add Secret',
+        intro: 'The value is written on the server and can never be shown again.',
+      };
     }
-    if (form.mode === 'enter' && form.value.length === 0) {
-      setFormError('Value is required');
-      return;
-    }
-    try {
-      if (form.mode === 'generate') {
-        await generateMutation.mutateAsync({
-          serverid,
-          stackname,
-          name: form.name,
-          data: form.settings,
-        });
-      } else {
-        await setMutation.mutateAsync({
-          serverid,
-          stackname,
-          name: form.name,
-          data: { value: form.value },
-        });
-      }
-      closeForm();
-      refresh();
-    } catch (error) {
-      setFormError(messageFromApiError(error, 'The secret could not be saved'));
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!toDelete) return;
-    try {
-      await deleteMutation.mutateAsync({ serverid, stackname, name: toDelete.name });
-      setActionError(null);
-      refresh();
-    } catch (error) {
-      setActionError(messageFromApiError(error, `${toDelete.name} could not be deleted`));
-    } finally {
-      setToDelete(null);
-    }
-  };
-
-  const copyPath = async (path: string) => {
-    await navigator.clipboard.writeText(path);
-    setCopied(path);
-    setTimeout(() => setCopied((current) => (current === path ? null : current)), 2000);
+    if (editing.mode === 'generate') return { title: `Generate a new value for ${editing.name}` };
+    return {
+      title: `Set value of ${editing.name}`,
+      intro:
+        'The new value replaces the current one. Containers pick it up when they are recreated.',
+    };
   };
 
   const actions = (secret: Secret) => (
-    <div className="flex flex-wrap justify-end gap-2">
-      <button
-        type="button"
-        onClick={() => openSet(secret)}
+    <div className="flex flex-wrap justify-end gap-2 lg:min-w-[16rem]">
+      <Button
+        icon={PencilSquareIcon}
+        onClick={() => editor.openEdit({ name: secret.name, mode: 'enter' })}
         aria-label={`Set value of ${secret.name}`}
-        className={cn('inline-flex min-h-[44px] items-center text-sm', theme.buttons.secondary)}
       >
-        <PencilSquareIcon className="h-4 w-4 mr-1.5" />
         Set value
-      </button>
-      <button
-        type="button"
-        onClick={() => openGenerate(secret)}
+      </Button>
+      <Button
+        icon={ArrowPathIcon}
+        onClick={() => editor.openEdit({ name: secret.name, mode: 'generate' })}
         aria-label={`Generate a new value for ${secret.name}`}
-        className={cn('inline-flex min-h-[44px] items-center text-sm', theme.buttons.secondary)}
       >
-        <ArrowPathIcon className="h-4 w-4 mr-1.5" />
         Generate
-      </button>
-      <button
-        type="button"
-        onClick={() => setToDelete(secret)}
+      </Button>
+      <Button
+        tone="danger"
+        icon={TrashIcon}
+        onClick={() => deletion.ask(secret)}
         aria-label={`Delete ${secret.name}`}
-        className={cn('inline-flex min-h-[44px] items-center text-sm', theme.buttons.danger)}
       >
-        <TrashIcon className="h-4 w-4 mr-1.5" />
         Delete
-      </button>
+      </Button>
     </div>
   );
 
   const pathCell = (secret: Secret) => (
-    <span className="inline-flex items-center gap-1">
+    <span className="inline-flex items-center gap-1 whitespace-normal">
       <span className={cn('font-mono text-xs break-all', theme.text.muted)}>{secret.path}</span>
-      <button
-        type="button"
-        onClick={() => void copyPath(secret.path)}
-        aria-label={`Copy the path of ${secret.name}`}
-        className={cn(
-          'inline-flex h-11 w-11 shrink-0 items-center justify-center',
-          theme.buttons.ghost
-        )}
-      >
-        {copied === secret.path ? (
-          <CheckIcon className={cn('h-4 w-4', theme.text.success)} />
-        ) : (
-          <ClipboardDocumentIcon className={cn('h-4 w-4', theme.text.muted)} />
-        )}
-      </button>
+      <CopyButton text={secret.path} label={`Copy the path of ${secret.name}`} />
     </span>
   );
 
   if (query.isLoading) {
     return <LoadingSpinner size="lg" text="Loading secrets..." />;
   }
-  if (query.isError) {
+  if (!query.data) {
     return (
       <EmptyState
         title="Secrets could not be loaded"
-        description={messageFromApiError(
-          query.error,
-          'The server could not list this stack’s secrets.'
-        )}
+        description={messageFromApiError(query.error, 'The server did not answer.')}
         variant="error"
+        action={{ label: 'Try Again', onClick: () => void query.refetch() }}
       />
     );
   }
@@ -238,27 +172,12 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
               never read back.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={openAdd}
-            className={cn('inline-flex items-center', theme.buttons.primary)}
-          >
-            <PlusIcon className="h-5 w-5 mr-2" />
+          <Button tone="primary" icon={PlusIcon} onClick={editor.openCreate}>
             Add Secret
-          </button>
+          </Button>
         </div>
 
-        {actionError && (
-          <div
-            className={cn(
-              'p-4 rounded-md border',
-              theme.intent.danger.surface,
-              theme.intent.danger.border
-            )}
-          >
-            <p className={cn('text-sm', theme.intent.danger.textStrong)}>{actionError}</p>
-          </div>
-        )}
+        {deletion.error && <Banner tone="danger">{deletion.error}</Banner>}
 
         <div className={theme.table.panel}>
           <Table<Secret>
@@ -308,17 +227,9 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
           />
         </div>
 
-        <div
-          className={cn(
-            'rounded-lg p-4 border',
-            theme.intent.info.surface,
-            theme.intent.info.border
-          )}
-        >
-          <h3 className={cn('text-sm font-medium mb-2', theme.intent.info.textStrong)}>
-            Using a secret in the compose file
-          </h3>
-          <p className={cn('text-xs mb-2', theme.intent.info.textMuted)}>
+        <Banner tone="info">
+          <h3 className="mb-2 font-medium">Using a secret in the compose file</h3>
+          <p className="mb-2 text-xs">
             Declare the secret with its path, attach it to the service, and point the image at the
             mounted file (most official images read <code>*_FILE</code> variables).
           </p>
@@ -339,147 +250,70 @@ secrets:
   ${example}:
     file: ${secrets[0]?.path ?? `<path shown above>`}`}
           </pre>
-        </div>
+        </Banner>
       </div>
 
-      <Modal
-        isOpen={form !== null}
-        onClose={closeForm}
-        title={
-          regenerating
-            ? `Generate a new value for ${editing?.name}`
-            : editing
-              ? `Set value of ${editing.name}`
-              : 'Add Secret'
-        }
-        size="md"
-        footer={
-          <div className="flex justify-end gap-3">
-            <button type="button" onClick={closeForm} className={theme.buttons.secondary}>
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="secret-form"
-              disabled={pending || (form?.mode === 'generate' && settingsError !== null)}
-              className={cn(theme.buttons.primary, 'disabled:opacity-50')}
-            >
-              {pending ? 'Saving...' : regenerating ? 'Generate' : 'Save'}
-            </button>
-          </div>
-        }
+      <FormModal
+        {...editor.modal}
+        {...dialogText()}
+        invalid={nameError !== null || settingsError !== null}
+        submitLabel={editing?.mode === 'generate' ? 'Generate' : 'Save'}
       >
-        {form && (
-          <form id="secret-form" onSubmit={submit} className="space-y-4">
-            {regenerating ? (
-              <div
-                className={cn(
-                  'p-4 rounded-md border',
-                  theme.intent.warning.surface,
-                  theme.intent.warning.border
-                )}
-              >
-                <p className={cn('text-sm', theme.intent.warning.textStrong)}>
-                  The current value is lost. Services using it (for example a database password)
-                  must be updated to match.
-                </p>
-              </div>
-            ) : (
-              <p className={cn('text-sm', theme.text.muted)}>
-                {editing
-                  ? 'The new value replaces the current one. Containers pick it up when they are recreated.'
-                  : 'The value is written on the server and can never be shown again.'}
-              </p>
-            )}
-            {formError && (
-              <div
-                className={cn(
-                  'p-4 rounded-md border',
-                  theme.intent.danger.surface,
-                  theme.intent.danger.border
-                )}
-              >
-                <p className={cn('text-sm', theme.intent.danger.textStrong)}>{formError}</p>
-              </div>
-            )}
-            {!editing && (
-              <div>
-                <label htmlFor="secret-name" className={theme.forms.label}>
-                  Name
-                </label>
-                <input
-                  id="secret-name"
-                  type="text"
-                  value={form.name}
-                  onChange={(e) => setForm({ ...form, name: e.target.value })}
-                  className={cn('mt-1 font-mono text-sm', theme.forms.input)}
-                  placeholder="db_password"
-                  autoComplete="off"
-                />
-              </div>
-            )}
-            {!editing && (
-              <fieldset>
-                <legend className={theme.forms.label}>Value</legend>
-                <div className="mt-2 space-y-2">
-                  {(
-                    [
-                      ['generate', 'Generate a random value'],
-                      ['enter', 'Enter a value'],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <label key={mode} className="flex cursor-pointer items-center gap-3">
-                      <input
-                        type="radio"
-                        name="secret-value-mode"
-                        checked={form.mode === mode}
-                        onChange={() => setForm({ ...form, mode })}
-                        className={theme.forms.checkbox}
-                      />
-                      <span className={cn('text-sm', theme.text.strong)}>{label}</span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-            {form.mode === 'generate' && (
-              <GenerateSettingsFields
-                settings={form.settings}
-                onChange={(settings) => setForm({ ...form, settings })}
-              />
-            )}
-            {form.mode === 'generate' && settingsError && (
-              <p className={cn('text-sm', theme.intent.danger.textMuted)}>{settingsError}</p>
-            )}
-            {form.mode === 'enter' && (
-              <div>
-                <label htmlFor="secret-value" className={theme.forms.label}>
-                  {editing ? 'New value' : 'Secret value'}
-                </label>
-                <input
-                  id="secret-value"
-                  type="password"
-                  value={form.value}
-                  onChange={(e) => setForm({ ...form, value: e.target.value })}
-                  className={cn('mt-1', theme.forms.input)}
-                  autoComplete="new-password"
-                />
-              </div>
-            )}
-          </form>
+        {editing?.mode === 'generate' && (
+          <Banner tone="warning">
+            The current value is lost. Services using it (for example a database password) must be
+            updated to match.
+          </Banner>
         )}
-      </Modal>
+        {!editing && (
+          <>
+            <TextField
+              label="Name"
+              mono
+              required
+              placeholder="db_password"
+              autoComplete="off"
+              {...editor.field('name')}
+              error={nameError ?? undefined}
+            />
+            <fieldset>
+              <legend className={theme.forms.label}>Value</legend>
+              {VALUE_MODES.map(([value, label]) => (
+                <label
+                  key={value}
+                  className={cn(
+                    'flex min-h-[44px] items-center gap-2 text-sm',
+                    theme.text.standard
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="secret-value-mode"
+                    checked={mode.value === value}
+                    onChange={() => mode.onChange(value)}
+                    className={theme.forms.checkbox}
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          </>
+        )}
+        {generating ? (
+          <GenerateSettingsFields value={settings.value} onChange={settings.onChange} />
+        ) : (
+          <TextField
+            label={editing ? 'New value' : 'Secret value'}
+            type="password"
+            autoComplete="new-password"
+            required
+            {...editor.field('value')}
+          />
+        )}
+        {settingsError && <p className={cn('text-sm', theme.text.danger)}>{settingsError}</p>}
+      </FormModal>
 
-      <ConfirmationModal
-        isOpen={toDelete !== null}
-        onClose={() => setToDelete(null)}
-        onConfirm={() => void confirmDelete()}
-        title="Delete Secret"
-        message={`Delete the secret "${toDelete?.name}" from this server? Running containers keep their copy until they are recreated; after that, services that reference it fail to start until it is set again.`}
-        confirmText="Delete"
-        variant="danger"
-        isLoading={deleteMutation.isPending}
-      />
+      <ConfirmationModal {...deletion.dialog} />
     </div>
   );
 }

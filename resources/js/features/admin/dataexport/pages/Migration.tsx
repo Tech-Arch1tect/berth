@@ -1,347 +1,225 @@
-import React, { useState } from 'react';
+import { useId, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { AdminPage } from '../../../../shared/components/AdminPage';
+import { Banner } from '../../../../shared/components/Banner';
+import { Button } from '../../../../shared/components/Button';
+import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
+import { CopyButton } from '../../../../shared/components/CopyButton';
 import { Modal } from '../../../../shared/components/Modal';
 import { Tabs } from '../../../../shared/components/Tabs';
+import { TextField } from '../../../../shared/components/TextField';
+import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
+import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
-import { useDocumentTitle } from '../../../../shared/hooks/useDocumentTitle';
 import { downloadBlob } from '../../../../shared/utils/download';
+import { theme } from '../../../../shared/theme';
 import {
-  usePostApiV1AdminMigrationExport,
-  usePostApiV1AdminMigrationImport,
+  postApiV1AdminMigrationExport,
+  postApiV1AdminMigrationImport,
 } from '../../../../api/generated/admin/admin';
 import type { ImportData } from '../../../../api/generated/models';
 
-export default function Migration() {
-  useDocumentTitle('Data Migration');
-  const [activeTab, setActiveTab] = useState<'export' | 'import'>('export');
-  const [importResult, setImportResult] = useState<ImportData | null>(null);
-  const [showEncryptionSecret, setShowEncryptionSecret] = useState(false);
-  const [errorModal, setErrorModal] = useState<{ isOpen: boolean; title: string; message: string }>(
-    {
-      isOpen: false,
-      title: '',
-      message: '',
-    }
+const EXPORTED = [
+  'All users, roles, and permissions with original IDs preserved',
+  'Server configurations and access tokens with original IDs',
+  'TOTP secrets for 2FA users with original IDs',
+  'Role-based access control settings and relationships',
+  'Encryption secret for reference (not imported)',
+  'Auto-increment sequence information for proper reset',
+];
+
+const REPLACED = [
+  'All users, roles, permissions, servers, and TOTP secrets will be replaced',
+  'Original IDs and relationships will be preserved',
+  'Auto-increment sequences will be properly reset',
+  'Ensure you have a backup of current data',
+  'Server agents must be reconfigured after import',
+  'You will need to update your .env file with the encryption secret',
+];
+
+function Points({ title, points }: { title: string; points: string[] }) {
+  return (
+    <>
+      <h2 className="mb-2 font-medium">{title}</h2>
+      <ul className="list-disc space-y-1 pl-5">
+        {points.map((point) => (
+          <li key={point}>{point}</li>
+        ))}
+      </ul>
+    </>
   );
+}
 
-  const [exportPassword, setExportPassword] = useState('');
-  const [importPassword, setImportPassword] = useState('');
-  const [backupFile, setBackupFile] = useState<File | null>(null);
-
-  const exportMutation = usePostApiV1AdminMigrationExport({
-    mutation: {
-      onSuccess: (response) => {
-        downloadBlob(response, `berth-backup-${Date.now()}.json`);
-        setExportPassword('');
-      },
-      onError: (error) => {
-        console.error('Export failed:', error);
-        setErrorModal({
-          isOpen: true,
-          title: 'Export Failed',
-          message: `Export failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        });
-      },
+function ExportForm() {
+  const [password, setPassword] = useState('');
+  const download = useMutation({
+    mutationFn: () => postApiV1AdminMigrationExport({ password }),
+    onSuccess: (backup) => {
+      downloadBlob(backup, `berth-backup-${Date.now()}.json`);
+      setPassword('');
     },
   });
 
-  const importMutation = usePostApiV1AdminMigrationImport({
-    mutation: {
-      onSuccess: (response) => {
-        setImportResult(response.data);
-        setImportPassword('');
-        setBackupFile(null);
-        setShowEncryptionSecret(true);
-      },
-      onError: (error) => {
-        console.error('Import failed:', error);
-        setErrorModal({
-          isOpen: true,
-          title: 'Import Failed',
-          message: `Import failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        });
-      },
-    },
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        download.mutate();
+      }}
+      className="space-y-4"
+    >
+      <Banner tone="info">
+        <Points title="What the export contains" points={EXPORTED} />
+      </Banner>
+      {download.error && (
+        <Banner tone="danger">{messageFromApiError(download.error, 'Export failed')}</Banner>
+      )}
+      <TextField
+        label="Export Password"
+        type="password"
+        autoComplete="new-password"
+        minLength={12}
+        required
+        hint="At least 12 characters. It encrypts the file and is needed again to import it."
+        value={password}
+        onChange={setPassword}
+      />
+      <Button type="submit" tone="primary" pending={download.isPending} pendingLabel="Exporting...">
+        Export Data
+      </Button>
+    </form>
+  );
+}
+
+function ImportForm({ onImported }: { onImported: (result: ImportData) => void }) {
+  const fileId = useId();
+  const [password, setPassword] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const replacement = useDeleteConfirm<File>({
+    title: 'Replace All Data',
+    message: (backup) =>
+      `Replace every user, role, permission, server and TOTP secret on this Berth server with the contents of "${backup.name}"?`,
+    confirmText: 'Replace all data',
+    remove: async (backup_file) =>
+      onImported((await postApiV1AdminMigrationImport({ backup_file, password })).data),
+    invalidate: [],
+    failure: 'Import failed',
   });
 
-  const handleExport = (e: React.FormEvent) => {
-    e.preventDefault();
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (file) replacement.ask(file);
+      }}
+      className="space-y-4"
+    >
+      <Banner tone="warning">
+        <Points title="Importing replaces all existing data" points={REPLACED} />
+      </Banner>
+      {replacement.error && <Banner tone="danger">{replacement.error}</Banner>}
+      <div>
+        <label htmlFor={fileId} className={theme.forms.label}>
+          Backup File
+        </label>
+        <input
+          id={fileId}
+          type="file"
+          accept=".json"
+          required
+          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          className={theme.forms.input}
+        />
+      </div>
+      <TextField
+        label="Decryption Password"
+        type="password"
+        autoComplete="off"
+        required
+        hint="The password used for the export."
+        value={password}
+        onChange={setPassword}
+      />
+      <Button type="submit" tone="danger">
+        Import Data
+      </Button>
+      <ConfirmationModal {...replacement.dialog} />
+    </form>
+  );
+}
 
-    if (!exportPassword) {
-      setErrorModal({
-        isOpen: true,
-        title: 'Password Required',
-        message: 'Password is required for export',
-      });
-      return;
-    }
-
-    if (exportPassword.length < 12) {
-      setErrorModal({
-        isOpen: true,
-        title: 'Invalid Password',
-        message: 'Password must be at least 12 characters long',
-      });
-      return;
-    }
-
-    exportMutation.mutate({ data: { password: exportPassword } });
-  };
-
-  const handleImport = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!importPassword) {
-      setErrorModal({
-        isOpen: true,
-        title: 'Password Required',
-        message: 'Password is required for import',
-      });
-      return;
-    }
-
-    if (!backupFile) {
-      setErrorModal({
-        isOpen: true,
-        title: 'File Required',
-        message: 'Backup file is required for import',
-      });
-      return;
-    }
-
-    importMutation.mutate({
-      data: {
-        password: importPassword,
-        backup_file: backupFile,
-      },
-    });
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0] || null;
-    setBackupFile(file);
-  };
+export default function Migration() {
+  const [activeTab, setActiveTab] = useState('export');
+  const [result, setResult] = useState<ImportData | null>(null);
+  const secretLine = `ENCRYPTION_SECRET=${result?.encryption_secret}`;
 
   return (
     <>
-      <div className="h-full overflow-auto">
-        <div className="py-6">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="mb-6">
-              <h1 className={cn('text-xl font-semibold', theme.text.strong)}>Data Migration</h1>
-              <p className={cn('mt-2 text-sm', theme.text.muted)}>
-                Export and import your Berth configuration data including users, servers, roles, and
-                permissions.
-              </p>
+      <AdminPage
+        title="Data Migration"
+        description="Export and import your Berth configuration data including users, servers, roles, and permissions."
+      >
+        <Tabs
+          tabs={[
+            { id: 'export', label: 'Export Data' },
+            { id: 'import', label: 'Import Data' },
+          ]}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+        >
+          {activeTab === 'export' ? (
+            <ExportForm />
+          ) : (
+            <ImportForm key={result ? 'imported' : 'ready'} onImported={setResult} />
+          )}
+        </Tabs>
+      </AdminPage>
+
+      {result && (
+        <Modal
+          isOpen
+          onClose={() => setResult(null)}
+          title="Import Completed Successfully"
+          size="lg"
+          closeOnOverlayClick={false}
+          footer={
+            <Button tone="primary" onClick={() => setResult(null)}>
+              Close
+            </Button>
+          }
+        >
+          <div className="space-y-4">
+            <Banner tone="success">
+              <Points
+                title="Import Summary"
+                points={[
+                  `${result.summary.users_imported} users imported`,
+                  `${result.summary.roles_imported} roles imported`,
+                  `${result.summary.servers_imported} servers imported`,
+                  `${result.summary.permissions_imported} permissions imported`,
+                  `${result.summary.totp_secrets_imported} TOTP secrets imported`,
+                ]}
+              />
+            </Banner>
+            <Banner tone="warning">
+              Replace the ENCRYPTION_SECRET line in Berth&apos;s .env file with this one, then
+              restart Berth. This page does not show the secret again.
+            </Banner>
+            <div className="flex items-center gap-2">
+              <code
+                className={cn(
+                  'min-w-0 flex-1 break-all rounded-lg p-3 text-xs',
+                  theme.surface.code,
+                  theme.text.standard
+                )}
+              >
+                {secretLine}
+              </code>
+              <CopyButton text={secretLine} label="Copy the encryption secret line" />
             </div>
-
-            <Tabs
-              tabs={[
-                { id: 'export', label: 'Export Data' },
-                { id: 'import', label: 'Import Data' },
-              ]}
-              activeTab={activeTab}
-              onTabChange={(tab) => setActiveTab(tab as 'export' | 'import')}
-            >
-              {activeTab === 'export' && (
-                <div className="space-y-6">
-                  <div className={cn('p-4 rounded-lg', theme.intent.info.surface)}>
-                    <h3 className={cn('text-sm font-medium mb-2', theme.intent.info.textStrong)}>
-                      Export Information
-                    </h3>
-                    <ul className={cn('text-sm space-y-1', theme.intent.info.textMuted)}>
-                      <li>• All users, roles, and permissions with original IDs preserved</li>
-                      <li>• Server configurations and access tokens with original IDs</li>
-                      <li>• TOTP secrets for 2FA users with original IDs</li>
-                      <li>• Role-based access control settings and relationships</li>
-                      <li>• Encryption secret for reference (not imported)</li>
-                      <li>• Auto-increment sequence information for proper reset</li>
-                    </ul>
-                  </div>
-
-                  <form onSubmit={handleExport} className="space-y-4">
-                    <div>
-                      <label className={cn('block mb-2', theme.forms.label)}>Export Password</label>
-                      <input
-                        type="password"
-                        value={exportPassword}
-                        onChange={(e) => setExportPassword(e.target.value)}
-                        placeholder="Enter a strong password to encrypt the export (min 12 chars)"
-                        className={cn('w-full', theme.forms.input)}
-                        minLength={12}
-                        required
-                      />
-                      <p className={cn('mt-1 text-sm', theme.text.subtle)}>
-                        This password will be required to decrypt the backup during import.
-                      </p>
-                    </div>
-
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={exportMutation.isPending}
-                        className={cn(theme.buttons.primary, 'disabled:opacity-50')}
-                      >
-                        {exportMutation.isPending ? 'Exporting...' : 'Export Data'}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
-
-              {activeTab === 'import' && (
-                <div className="space-y-6">
-                  <div className={cn('p-4 rounded-lg', theme.intent.warning.surface)}>
-                    <h3 className={cn('text-sm font-medium mb-2', theme.intent.warning.textStrong)}>
-                      ⚠️ Import Warning
-                    </h3>
-                    <ul className={cn('text-sm space-y-1', theme.intent.warning.textMuted)}>
-                      <li>• This will COMPLETELY REPLACE ALL existing data</li>
-                      <li>
-                        • All users, roles, permissions, servers, and TOTP secrets will be replaced
-                      </li>
-                      <li>• Original IDs and relationships will be preserved</li>
-                      <li>• Auto-increment sequences will be properly reset</li>
-                      <li>• Ensure you have a backup of current data</li>
-                      <li>• Server agents must be reconfigured after import</li>
-                      <li>• You will need to update your .env file with the encryption secret</li>
-                    </ul>
-                  </div>
-
-                  <form onSubmit={handleImport} className="space-y-4">
-                    <div>
-                      <label className={cn('block mb-2', theme.forms.label)}>Backup File</label>
-                      <input
-                        type="file"
-                        onChange={handleFileChange}
-                        accept=".json"
-                        className={cn(
-                          'block w-full text-sm',
-                          theme.text.subtle,
-                          'file:mr-4 file:py-2 file:px-4',
-                          'file:rounded-full file:border-0',
-                          'file:text-sm file:font-semibold',
-                          theme.intent.info.surface,
-                          theme.intent.info.textStrong,
-                          'hover:file:bg-blue-100 dark:hover:file:bg-blue-900/40'
-                        )}
-                        required
-                      />
-                    </div>
-
-                    <div>
-                      <label className={cn('block mb-2', theme.forms.label)}>
-                        Decryption Password
-                      </label>
-                      <input
-                        type="password"
-                        value={importPassword}
-                        onChange={(e) => setImportPassword(e.target.value)}
-                        placeholder="Enter the password used during export"
-                        className={cn('w-full', theme.forms.input)}
-                        required
-                      />
-                    </div>
-
-                    <div className="flex justify-end">
-                      <button
-                        type="submit"
-                        disabled={importMutation.isPending}
-                        className={cn(theme.buttons.danger, 'disabled:opacity-50')}
-                      >
-                        {importMutation.isPending ? 'Importing...' : 'Import Data'}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              )}
-            </Tabs>
-
-            {/* Error Modal */}
-            <Modal
-              isOpen={errorModal.isOpen}
-              onClose={() => setErrorModal({ isOpen: false, title: '', message: '' })}
-              title={errorModal.title}
-              size="sm"
-              footer={
-                <div className="flex justify-end">
-                  <button
-                    onClick={() => setErrorModal({ isOpen: false, title: '', message: '' })}
-                    className={theme.buttons.primary}
-                  >
-                    OK
-                  </button>
-                </div>
-              }
-            >
-              <p className={cn(theme.text.standard)}>{errorModal.message}</p>
-            </Modal>
-
-            {/* Import Result Modal */}
-            <Modal
-              isOpen={!!(importResult && showEncryptionSecret)}
-              onClose={() => {
-                setShowEncryptionSecret(false);
-                setImportResult(null);
-              }}
-              title="Import Completed Successfully"
-              size="md"
-              footer={
-                <div className="flex justify-end">
-                  <button
-                    onClick={() => {
-                      setShowEncryptionSecret(false);
-                      setImportResult(null);
-                    }}
-                    className={theme.buttons.primary}
-                  >
-                    Close
-                  </button>
-                </div>
-              }
-            >
-              {importResult && (
-                <div className="space-y-4">
-                  <div className={cn('p-4 rounded-lg', theme.intent.success.surface)}>
-                    <h4 className={cn('font-medium mb-2', theme.intent.success.textStrong)}>
-                      Import Summary
-                    </h4>
-                    <ul className={cn('text-sm space-y-1', theme.intent.success.textMuted)}>
-                      <li>• {importResult.summary.users_imported} users imported</li>
-                      <li>• {importResult.summary.roles_imported} roles imported</li>
-                      <li>• {importResult.summary.servers_imported} servers imported</li>
-                      <li>• {importResult.summary.permissions_imported} permissions imported</li>
-                      <li>• {importResult.summary.totp_secrets_imported} TOTP secrets imported</li>
-                    </ul>
-                    <p className={cn('text-sm mt-2', theme.intent.success.textMuted)}>
-                      All data has been completely replaced with imported configuration. Original
-                      IDs and relationships have been preserved, and auto-increment sequences have
-                      been properly reset for future data creation.
-                    </p>
-                  </div>
-
-                  <div className={cn('p-4 rounded-lg', theme.intent.warning.surface)}>
-                    <h4 className={cn('font-medium mb-2', theme.intent.warning.textStrong)}>
-                      Required: Update Encryption Secret
-                    </h4>
-                    <p className={cn('text-sm mb-2', theme.intent.warning.textMuted)}>
-                      Add this to your .env file:
-                    </p>
-                    <div
-                      className={cn('p-2 rounded font-mono text-xs break-all', theme.surface.code)}
-                    >
-                      ENCRYPTION_SECRET={importResult.encryption_secret}
-                    </div>
-                    <p className={cn('text-sm mt-2', theme.intent.warning.textMuted)}>
-                      Restart the application after updating your .env file.
-                    </p>
-                  </div>
-                </div>
-              )}
-            </Modal>
           </div>
-        </div>
-      </div>
+        </Modal>
+      )}
     </>
   );
 }

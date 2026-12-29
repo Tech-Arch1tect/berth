@@ -1,164 +1,162 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { renderWithApi, serverError, type ApiRoutes } from '../../../shared/testing/renderWithApi';
 import { SecretsPanel } from './SecretsPanel';
 
-const setSecret = vi.fn();
-const generateSecret = vi.fn();
-const deleteSecret = vi.fn();
+const BASE = '/api/v1/servers/1/stacks/zabbix/secrets';
+const LIST = `GET ${BASE}`;
+const PATH = '/var/lib/berth/secrets/zabbix/db_password';
 
-vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ invalidateQueries: vi.fn() }),
-}));
-vi.mock('../../../api/generated/secrets/secrets', () => ({
-  getGetApiV1ServersServeridStacksStacknameSecretsQueryKey: () => ['secrets'],
-  useGetApiV1ServersServeridStacksStacknameSecrets: () => ({
-    isLoading: false,
-    isError: false,
-    data: {
-      data: {
-        secrets: [
-          {
-            name: 'db_password',
-            updated_at: '2026-11-30T20:00:00Z',
-            path: '/var/lib/berth/secrets/zabbix/db_password',
-          },
-        ],
-      },
-    },
-  }),
-  usePutApiV1ServersServeridStacksStacknameSecretsName: () => ({
-    mutateAsync: setSecret,
-    isPending: false,
-  }),
-  usePostApiV1ServersServeridStacksStacknameSecretsNameGenerate: () => ({
-    mutateAsync: generateSecret,
-    isPending: false,
-  }),
-  useDeleteApiV1ServersServeridStacksStacknameSecretsName: () => ({
-    mutateAsync: deleteSecret,
-    isPending: false,
-  }),
-}));
+const listing = {
+  body: {
+    success: true,
+    data: { secrets: [{ name: 'db_password', updated_at: '2026-11-30T20:00:00Z', path: PATH }] },
+  },
+};
+const defaults = {
+  length: 32,
+  lowercase: true,
+  uppercase: true,
+  digits: true,
+  symbols: false,
+  exclude_ambiguous: false,
+};
 
-beforeEach(() => {
-  setSecret.mockReset().mockResolvedValue(undefined);
-  generateSecret.mockReset().mockResolvedValue(undefined);
-  deleteSecret.mockReset().mockResolvedValue(undefined);
-  window.matchMedia = vi.fn().mockReturnValue({
-    matches: false,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
+const open = async (routes: ApiRoutes = {}) => {
+  const page = renderWithApi(<SecretsPanel serverid={1} stackname="zabbix" />, {
+    [LIST]: listing,
+    ...routes,
   });
-});
+  await screen.findByRole('button', { name: 'Delete db_password' });
+  return page;
+};
+
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const field = (label: string) => screen.getByLabelText<HTMLInputElement>(label);
+const type = (label: string, value: string) =>
+  fireEvent.change(field(label), { target: { value } });
+
 afterEach(cleanup);
 
-const renderPanel = () => render(<SecretsPanel serverid={1} stackname="zabbix" />);
-
 describe('SecretsPanel', () => {
-  it('lists names and paths but never a value', () => {
-    renderPanel();
+  it('lists names and paths but never a value', async () => {
+    await open();
     expect(screen.getAllByText('db_password').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('/var/lib/berth/secrets/zabbix/db_password').length).toBeGreaterThan(
-      0
-    );
+    expect(screen.getAllByText(PATH).length).toBeGreaterThan(0);
+    click('Set value of db_password');
+    expect(field('New value').value).toBe('');
+    expect(field('New value').type).toBe('password');
   });
 
-  it('adds a secret with a generated value by default', async () => {
-    renderPanel();
-    fireEvent.click(screen.getByText('Add Secret'));
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'api_token' } });
-    fireEvent.click(screen.getByText('Save'));
-    await waitFor(() =>
-      expect(generateSecret).toHaveBeenCalledWith({
-        serverid: 1,
-        stackname: 'zabbix',
-        name: 'api_token',
-        data: {
-          length: 32,
-          lowercase: true,
-          uppercase: true,
-          digits: true,
-          symbols: false,
-          exclude_ambiguous: false,
-        },
-      })
-    );
-    expect(setSecret).not.toHaveBeenCalled();
+  it('adds a secret with a generated value by default and refreshes the list', async () => {
+    const page = await open({ [`POST ${BASE}/api_token/generate`]: {} });
+
+    click('Add Secret');
+    type('Name', 'api_token');
+    click('Save');
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(page.sent('POST')[0].body).toEqual(defaults);
+    expect(page.sent('PUT')).toHaveLength(0);
+    await waitFor(() => expect(page.sent('GET')).toHaveLength(2));
   });
 
-  it('regenerates with the chosen settings and blocks settings with no character set', async () => {
-    renderPanel();
-    fireEvent.click(
-      screen.getAllByRole('button', { name: 'Generate a new value for db_password' })[0]
-    );
+  it('regenerates with the chosen settings and blocks settings that cannot work', async () => {
+    const page = await open({ [`POST ${BASE}/db_password/generate`]: {} });
+
+    click('Generate a new value for db_password');
     expect(screen.getByText(/The current value is lost/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Length'), { target: { value: '12' } });
-    fireEvent.click(screen.getByLabelText('Symbols (!#%&*+-=?@^_~)'));
     for (const label of ['Lowercase letters (a-z)', 'Uppercase letters (A-Z)', 'Digits (0-9)']) {
-      fireEvent.click(screen.getByLabelText(label));
+      fireEvent.click(field(label));
     }
-    const generate = screen.getByRole('button', { name: 'Generate' }) as HTMLButtonElement;
-    expect(generate.disabled).toBe(false);
-    fireEvent.click(screen.getByLabelText('Symbols (!#%&*+-=?@^_~)'));
+    const generate = screen.getByRole<HTMLButtonElement>('button', { name: 'Generate' });
     expect(generate.disabled).toBe(true);
     expect(screen.getByText(/Choose at least one of/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Length'), { target: { value: '3' } });
-    fireEvent.click(screen.getByLabelText('Digits (0-9)'));
+    fireEvent.click(field('Digits (0-9)'));
+    expect(generate.disabled).toBe(false);
+    type('Length', '3');
     expect(generate.disabled).toBe(true);
     expect(screen.getByText('Length must be between 4 and 256')).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Length'), { target: { value: '12' } });
+    type('Length', '');
+    expect(generate.disabled).toBe(true);
+    type('Length', '12');
     fireEvent.click(generate);
-    await waitFor(() =>
-      expect(generateSecret).toHaveBeenCalledWith({
-        serverid: 1,
-        stackname: 'zabbix',
-        name: 'db_password',
-        data: {
-          length: 12,
-          lowercase: false,
-          uppercase: false,
-          digits: true,
-          symbols: false,
-          exclude_ambiguous: false,
-        },
-      })
-    );
+
+    await waitFor(() => expect(page.sent('POST')).toHaveLength(1));
+    expect(page.sent('POST')[0].body).toEqual({
+      ...defaults,
+      length: 12,
+      lowercase: false,
+      uppercase: false,
+    });
   });
 
-  it('sets an entered value and refuses an invalid name without calling the server', async () => {
-    renderPanel();
-    fireEvent.click(screen.getByText('Add Secret'));
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: '.hidden' } });
-    fireEvent.click(screen.getByText('Save'));
+  it('refuses an invalid name without calling the server', async () => {
+    const page = await open();
+
+    click('Add Secret');
+    type('Name', '.hidden');
+    click('Save');
+
     expect(await screen.findByText(/not starting with a dot/)).toBeTruthy();
-    expect(generateSecret).not.toHaveBeenCalled();
-
-    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'smtp_password' } });
-    fireEvent.click(screen.getByLabelText('Enter a value'));
-    fireEvent.change(screen.getByLabelText('Secret value'), { target: { value: 'hunter2' } });
-    fireEvent.click(screen.getByText('Save'));
-    await waitFor(() =>
-      expect(setSecret).toHaveBeenCalledWith({
-        serverid: 1,
-        stackname: 'zabbix',
-        name: 'smtp_password',
-        data: { value: 'hunter2' },
-      })
-    );
+    expect(page.sent('POST')).toHaveLength(0);
   });
 
-  it('deletes only after a named confirmation', async () => {
-    renderPanel();
-    fireEvent.click(screen.getAllByRole('button', { name: 'Delete db_password' })[0]);
+  it('does not replace a stored secret through Add Secret', async () => {
+    const page = await open({ [`POST ${BASE}/db_password/generate`]: {} });
+
+    click('Add Secret');
+    type('Name', 'db_password');
+    click('Save');
+
+    expect(await screen.findByText(/already exists/)).toBeTruthy();
+    expect(page.sent('POST')).toHaveLength(0);
+  });
+
+  it('stores an entered value', async () => {
+    const page = await open({ [`PUT ${BASE}/smtp_password`]: {} });
+
+    click('Add Secret');
+    type('Name', 'smtp_password');
+    fireEvent.click(field('Enter a value'));
+    type('Secret value', 'hunter2');
+    click('Save');
+
+    await waitFor(() => expect(page.sent('PUT')).toHaveLength(1));
+    expect(page.sent('PUT')[0].body).toEqual({ value: 'hunter2' });
+  });
+
+  it('shows why a value was refused and keeps the dialog open', async () => {
+    await open({ [`PUT ${BASE}/db_password`]: serverError(400, 'value is too large') });
+
+    click('Set value of db_password');
+    type('New value', 'x');
+    click('Save');
+
+    expect(await screen.findByText('value is too large')).toBeTruthy();
+    expect(field('New value').value).toBe('x');
+  });
+
+  it('deletes only after a named confirmation, and says why it could not', async () => {
+    const page = await open({
+      [`DELETE ${BASE}/db_password`]: serverError(500, 'permission denied'),
+    });
+
+    click('Delete db_password');
     expect(screen.getByText(/Delete the secret "db_password"/)).toBeTruthy();
-    expect(deleteSecret).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await waitFor(() =>
-      expect(deleteSecret).toHaveBeenCalledWith({
-        serverid: 1,
-        stackname: 'zabbix',
-        name: 'db_password',
-      })
-    );
+    expect(page.sent('DELETE')).toHaveLength(0);
+    click('Delete');
+
+    expect(await screen.findByText('permission denied')).toBeTruthy();
+    expect(page.sent('DELETE')).toHaveLength(1);
+  });
+
+  it('gives the reason when the list cannot be loaded', async () => {
+    renderWithApi(<SecretsPanel serverid={1} stackname="zabbix" />, {
+      [LIST]: serverError(503, 'agent is unreachable'),
+    });
+
+    expect(await screen.findByText('agent is unreachable')).toBeTruthy();
+    expect(screen.queryByText('No secrets for this stack')).toBeNull();
   });
 });

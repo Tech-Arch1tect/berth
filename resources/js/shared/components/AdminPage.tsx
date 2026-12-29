@@ -16,7 +16,7 @@ interface AdminPageProps {
   breadcrumb?: BreadcrumbItem[];
   action?: { label: string; onClick: () => void };
   extraActions?: ReactNode;
-  query: { isLoading: boolean; error: unknown; data: unknown; refetch: () => unknown };
+  query?: { isLoading: boolean; error: unknown; data: unknown; refetch: () => unknown };
   error?: string | null;
   children: ReactNode;
 }
@@ -58,9 +58,9 @@ export function AdminPage({
             {error}
           </Banner>
         )}
-        {query.isLoading ? (
+        {query?.isLoading ? (
           <LoadingSpinner size="lg" text="Loading..." />
-        ) : query.data === undefined ? (
+        ) : query && query.data === undefined ? (
           <EmptyState
             variant="error"
             title={`${title} could not be loaded`}

@@ -1,5 +1,4 @@
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
+import { CheckboxField, TextField } from '../../../shared/components/TextField';
 import {
   GENERATED_LENGTH_MAX,
   GENERATED_LENGTH_MIN,
@@ -15,40 +14,29 @@ const CHARACTER_SETS: { key: keyof Omit<GenerateSettings, 'length'>; label: stri
 ];
 
 interface GenerateSettingsFieldsProps {
-  settings: GenerateSettings;
+  value: GenerateSettings;
   onChange: (settings: GenerateSettings) => void;
 }
 
-export function GenerateSettingsFields({ settings, onChange }: GenerateSettingsFieldsProps) {
+export function GenerateSettingsFields({ value, onChange }: GenerateSettingsFieldsProps) {
   return (
-    <div className="space-y-3">
-      <div>
-        <label htmlFor="secret-length" className={theme.forms.label}>
-          Length
-        </label>
-        <input
-          id="secret-length"
-          type="number"
-          min={GENERATED_LENGTH_MIN}
-          max={GENERATED_LENGTH_MAX}
-          value={Number.isNaN(settings.length) ? '' : settings.length}
-          onChange={(e) => onChange({ ...settings, length: e.target.valueAsNumber })}
-          className={cn('w-32', theme.forms.input)}
+    <div>
+      <TextField
+        label="Length"
+        type="number"
+        min={GENERATED_LENGTH_MIN}
+        max={GENERATED_LENGTH_MAX}
+        value={Number.isNaN(value.length) ? '' : String(value.length)}
+        onChange={(length) => onChange({ ...value, length: length === '' ? NaN : Number(length) })}
+      />
+      {CHARACTER_SETS.map(({ key, label }) => (
+        <CheckboxField
+          key={key}
+          label={label}
+          value={value[key]}
+          onChange={(checked) => onChange({ ...value, [key]: checked })}
         />
-      </div>
-      <div className="space-y-2">
-        {CHARACTER_SETS.map(({ key, label }) => (
-          <label key={key} className="flex cursor-pointer items-center gap-3">
-            <input
-              type="checkbox"
-              checked={settings[key]}
-              onChange={(e) => onChange({ ...settings, [key]: e.target.checked })}
-              className={theme.forms.checkbox}
-            />
-            <span className={cn('text-sm', theme.text.strong)}>{label}</span>
-          </label>
-        ))}
-      </div>
+      ))}
     </div>
   );
 }

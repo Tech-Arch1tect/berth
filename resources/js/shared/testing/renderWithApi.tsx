@@ -15,6 +15,11 @@ export interface ApiRequest {
   body: unknown;
 }
 
+const readBody = (body: RequestInit['body']) => {
+  if (!body) return undefined;
+  return body instanceof FormData ? Object.fromEntries(body) : JSON.parse(String(body));
+};
+
 export type ApiRoutes = Record<string, ApiReply | (() => ApiReply | Promise<ApiReply>)>;
 
 export const serverError = (status: number, message: string, details?: Record<string, string>) => ({
@@ -32,7 +37,7 @@ export function renderWithApi(page: ReactElement, routes: ApiRoutes) {
   configureApiClient({
     fetch: async (url, init) => {
       const method = init?.method ?? 'GET';
-      requests.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      requests.push({ method, url, body: readBody(init?.body) });
       const route = routes[`${method} ${url}`];
       if (!route) throw new Error(`Unexpected request: ${method} ${url}`);
       const { status = 200, body = { success: true } } =
