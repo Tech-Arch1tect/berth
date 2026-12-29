@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { Modal } from '../../../shared/components/Modal';
+import { FormModal } from '../../../shared/components/FormModal';
+import { TextField } from '../../../shared/components/TextField';
 import {
-  usePostApiV1ApiKeys,
-  usePutApiV1ApiKeysIdScopes,
+  postApiV1ApiKeys,
+  putApiV1ApiKeysIdScopes,
   useGetApiV1ApiKeysGrantablePermissions,
   getGetApiV1ApiKeysIdScopesQueryKey,
+  getGetApiV1ApiKeysQueryKey,
 } from '../../../api/generated/api-keys/api-keys';
 import { fieldErrorsFromApiError, messageFromApiError } from '../../../shared/utils/api-errors';
 import { stackPatternError } from '../../../shared/utils/permissionScopes';
@@ -18,44 +20,23 @@ import {
   apiKeyDenialReason,
   presetScopeEntries,
 } from '../scopeGrants';
-import type { PresetState } from '../scopeGrants';
 import { ApiKeyPresetSection } from './ApiKeyPresetSection';
 import { NewKeyResultModal } from './NewKeyResultModal';
 import type { CreatedApiKey, ScopeResult } from './NewKeyResultModal';
 
-interface NewAPIKeyForm {
-  name: string;
-  expires_at: string;
-}
-
-const EMPTY_FORM: NewAPIKeyForm = { name: '', expires_at: '' };
-
 interface CreateApiKeyModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onCreated?: (key: CreatedApiKey) => void;
-  onError?: (message: string) => void;
 }
 
-export function CreateApiKeyModal({ isOpen, onClose, onCreated, onError }: CreateApiKeyModalProps) {
+export function CreateApiKeyModal({ isOpen, onClose }: CreateApiKeyModalProps) {
   const queryClient = useQueryClient();
-  const [formData, setFormData] = useState<NewAPIKeyForm>(EMPTY_FORM);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [presetState, setPresetState] = useState<PresetState>(EMPTY_PRESET_STATE);
+  const [name, setName] = useState('');
+  const [expiresAt, setExpiresAt] = useState('');
+  const [presetState, setPresetState] = useState(EMPTY_PRESET_STATE);
   const [presetError, setPresetError] = useState<string | null>(null);
-  const [newKeyData, setNewKeyData] = useState<CreatedApiKey | null>(null);
+  const [newKey, setNewKey] = useState<CreatedApiKey | null>(null);
   const [scopeResult, setScopeResult] = useState<ScopeResult | null>(null);
-
-  const setData = <K extends keyof NewAPIKeyForm>(field: K, value: NewAPIKeyForm[K]) => {
-    setFormData((prev) => ({ ...prev, [field]: value }));
-  };
-
-  const reset = () => {
-    setFormData(EMPTY_FORM);
-    setErrors({});
-    setPresetState(EMPTY_PRESET_STATE);
-    setPresetError(null);
-  };
 
   const { data: grantableResponse } = useGetApiV1ApiKeysGrantablePermissions({
     query: { enabled: isOpen && presetState.presetId !== '' },
@@ -65,14 +46,14 @@ export function CreateApiKeyModal({ isOpen, onClose, onCreated, onError }: Creat
     ? presetScopeEntries(presetState, apiKeyDenialReason(grantable))
     : { entries: [], skipped: [] };
 
-  const replaceScopes = usePutApiV1ApiKeysIdScopes();
+  const refreshList = () =>
+    queryClient.invalidateQueries({ queryKey: getGetApiV1ApiKeysQueryKey(), exact: true });
 
   const applyScopes = async (keyId: number, desired: ScopeEntry[]) => {
     setScopeResult({ status: 'applying' });
     try {
-      const response = await replaceScopes.mutateAsync({
-        id: keyId,
-        data: { scopes: desired.map(addScopeRequestFromEntry) },
+      const response = await putApiV1ApiKeysIdScopes(keyId, {
+        scopes: desired.map(addScopeRequestFromEntry),
       });
       setScopeResult({ status: 'applied', count: response.data.length });
     } catch (error) {
@@ -81,11 +62,34 @@ export function CreateApiKeyModal({ isOpen, onClose, onCreated, onError }: Creat
         message: messageFromApiError(error, 'The permissions could not be applied'),
       });
     } finally {
-      queryClient.invalidateQueries({ queryKey: getGetApiV1ApiKeysIdScopesQueryKey(keyId) });
+      void queryClient.invalidateQueries({ queryKey: getGetApiV1ApiKeysIdScopesQueryKey(keyId) });
+      void refreshList();
     }
   };
 
-  const createMutation = usePostApiV1ApiKeys();
+  const creation = useMutation({
+    mutationFn: (_desired: ScopeEntry[]) =>
+      postApiV1ApiKeys({
+        name,
+        ...(expiresAt && { expires_at: new Date(expiresAt).toISOString() }),
+      }),
+    onSuccess: (response, desired) => {
+      const { api_key, plain_key } = response.data;
+      close();
+      setNewKey({ id: api_key.id, key: plain_key, name: api_key.name });
+      if (desired.length > 0) void applyScopes(api_key.id, desired);
+      else void refreshList();
+    },
+  });
+
+  const close = () => {
+    onClose();
+    creation.reset();
+    setName('');
+    setExpiresAt('');
+    setPresetState(EMPTY_PRESET_STATE);
+    setPresetError(null);
+  };
 
   const validatePreset = (): string | null => {
     if (presetState.presetId === '') return null;
@@ -107,128 +111,54 @@ export function CreateApiKeyModal({ isOpen, onClose, onCreated, onError }: Creat
     return null;
   };
 
-  const createAPIKey = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const presetErrorValue = validatePreset();
-    setPresetError(presetErrorValue);
-    if (presetErrorValue) return;
-
-    const payload: { name: string; expires_at?: string } = { name: formData.name };
-    if (formData.expires_at) {
-      payload.expires_at = new Date(formData.expires_at).toISOString();
-    }
-    const desired = entries;
-
-    createMutation.mutate(
-      { data: payload },
-      {
-        onSuccess: (response) => {
-          const created: CreatedApiKey = {
-            id: response.data.api_key.id,
-            key: response.data.plain_key,
-            name: response.data.api_key.name,
-          };
-          setNewKeyData(created);
-          onClose();
-          reset();
-          onCreated?.(created);
-          if (desired.length > 0) {
-            void applyScopes(created.id, desired);
-          }
-        },
-        onError: (error: unknown) => {
-          setErrors(fieldErrorsFromApiError(error));
-          onError?.(messageFromApiError(error, 'Failed to create API key'));
-        },
-      }
-    );
+  const submit = () => {
+    const invalid = validatePreset();
+    setPresetError(invalid);
+    if (!invalid) creation.mutate(entries);
   };
 
-  const closeResult = () => {
-    setNewKeyData(null);
-    setScopeResult(null);
-  };
+  const errors = fieldErrorsFromApiError(creation.error);
 
   return (
     <>
       <NewKeyResultModal
-        isOpen={!!newKeyData}
-        onClose={closeResult}
-        newKeyData={newKeyData}
+        onClose={() => {
+          setNewKey(null);
+          setScopeResult(null);
+        }}
+        newKey={newKey}
         scopeResult={scopeResult}
       />
-      <Modal
+      <FormModal
         isOpen={isOpen}
-        onClose={() => {
-          onClose();
-          reset();
-        }}
-        title="Create New API Key"
-        size="md"
-        footer={
-          <div className="flex justify-end space-x-3 w-full">
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                reset();
-              }}
-              className={theme.buttons.secondary}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              form="create-api-key-form"
-              disabled={createMutation.isPending}
-              className={cn(theme.buttons.primary, 'disabled:opacity-50')}
-            >
-              {createMutation.isPending ? 'Creating...' : 'Create'}
-            </button>
-          </div>
+        onClose={close}
+        onSubmit={submit}
+        pending={creation.isPending}
+        error={
+          creation.error
+            ? messageFromApiError(creation.error, 'Failed to create the API key')
+            : null
         }
+        title="Create API Key"
+        submitLabel="Create"
+        pendingLabel="Creating..."
       >
-        <form id="create-api-key-form" onSubmit={createAPIKey}>
-          <div className="mb-4">
-            <label htmlFor="api-key-name" className={cn(theme.forms.label, 'mb-2')}>
-              Name
-            </label>
-            <input
-              id="api-key-name"
-              type="text"
-              value={formData.name}
-              onChange={(e) => setData('name', e.target.value)}
-              className={cn('w-full', theme.forms.input)}
-              placeholder="My API Key"
-              required
-            />
-            {errors.name && <p className={cn('mt-1 text-sm', theme.text.danger)}>{errors.name}</p>}
-          </div>
-          <div className="mb-4">
-            <label htmlFor="api-key-expires-at" className={cn(theme.forms.label, 'mb-2')}>
-              Expires At (Optional)
-            </label>
-            <input
-              id="api-key-expires-at"
-              type="datetime-local"
-              value={formData.expires_at}
-              onChange={(e) => setData('expires_at', e.target.value)}
-              className={cn('w-full', theme.forms.input)}
-            />
-            {errors.expires_at && (
-              <p className={cn('mt-1 text-sm', theme.text.danger)}>{errors.expires_at}</p>
-            )}
-          </div>
-          <ApiKeyPresetSection
-            state={presetState}
-            servers={grantable?.servers ?? []}
-            skipped={skipped}
-            onChange={setPresetState}
-          />
-          {presetError && <p className={cn('mb-4 text-sm', theme.text.danger)}>{presetError}</p>}
-        </form>
-      </Modal>
+        <TextField label="Name" required value={name} onChange={setName} error={errors.name} />
+        <TextField
+          label="Expires At (Optional)"
+          type="datetime-local"
+          value={expiresAt}
+          onChange={setExpiresAt}
+          error={errors.expires_at}
+        />
+        <ApiKeyPresetSection
+          state={presetState}
+          servers={grantable?.servers ?? []}
+          skipped={skipped}
+          onChange={setPresetState}
+        />
+        {presetError && <p className={cn('text-sm', theme.text.danger)}>{presetError}</p>}
+      </FormModal>
     </>
   );
 }

@@ -35,6 +35,7 @@ export function useDeleteConfirm<Item>({
       setTarget(item);
     },
     error: mutation.error ? messageFromApiError(mutation.error, failure) : null,
+    clearError: mutation.reset,
     dialog: {
       isOpen: target !== null,
       onClose: () => setTarget(null),

@@ -1,248 +1,229 @@
-import { useState } from 'react';
 import { useParams } from '@tanstack/react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { ArrowPathIcon, KeyIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { ServerNavigation } from '../../../shared/layout/ServerNavigation';
+import { AdminPage } from '../../../shared/components/AdminPage';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
-import { Modal } from '../../../shared/components/Modal';
+import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
+import { FormModal } from '../../../shared/components/FormModal';
+import { Table } from '../../../shared/components/Table';
+import { TextField } from '../../../shared/components/TextField';
+import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
+import { useFormModal } from '../../../shared/hooks/useFormModal';
+import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
-import { RegistriesToolbar, RegistriesContent } from '../components';
 import { useGetApiV1ServersServerid } from '../../../api/generated/servers/servers';
 import {
   useGetApiV1ServersServeridRegistries,
-  usePostApiV1ServersServeridRegistries,
-  usePutApiV1ServersServeridRegistriesId,
-  useDeleteApiV1ServersServeridRegistriesId,
+  postApiV1ServersServeridRegistries,
+  putApiV1ServersServeridRegistriesId,
+  deleteApiV1ServersServeridRegistriesId,
   getGetApiV1ServersServeridRegistriesQueryKey,
 } from '../../../api/generated/registries/registries';
 import type { RegistryCredentialInfo } from '../../../api/generated/models';
 
+const EMPTY_FORM = {
+  stack_pattern: '*',
+  registry_url: '',
+  image_pattern: '',
+  username: '',
+  password: '',
+};
+
 export default function Registries() {
   const params = useParams({ strict: false }) as { serverid?: string };
   const serverid = Number(params.serverid);
-  const queryClient = useQueryClient();
+  const enabled = Number.isFinite(serverid) && serverid > 0;
 
-  const { data: serverResponse, isLoading: serverLoading } = useGetApiV1ServersServerid(serverid, {
-    query: { enabled: Number.isFinite(serverid) && serverid > 0 },
-  });
-  const server = serverResponse?.data?.server;
-  useDocumentTitle(server ? `Registry Credentials - ${server.name}` : 'Registry Credentials');
+  const { data: serverResponse } = useGetApiV1ServersServerid(serverid, { query: { enabled } });
+  const serverName = serverResponse?.data?.server?.name;
+  const credentialsQuery = useGetApiV1ServersServeridRegistries(serverid, { query: { enabled } });
+  const invalidate = [getGetApiV1ServersServeridRegistriesQueryKey(serverid)];
 
-  const { data: credentialsResponse, isLoading: credentialsLoading } =
-    useGetApiV1ServersServeridRegistries(serverid, {
-      query: { enabled: Number.isFinite(serverid) && serverid > 0 },
-    });
-  const credentials = credentialsResponse?.data?.credentials ?? [];
-
-  const invalidateCredentials = () =>
-    queryClient.invalidateQueries({
-      queryKey: getGetApiV1ServersServeridRegistriesQueryKey(serverid),
-    });
-
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [editingCredential, setEditingCredential] = useState<RegistryCredentialInfo | null>(null);
-  const [processing, setProcessing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{ id: number; url: string } | null>(null);
-
-  const [data, setFormData] = useState({
-    stack_pattern: '*',
-    registry_url: '',
-    image_pattern: '',
-    username: '',
-    password: '',
-  });
-
-  const createMutation = usePostApiV1ServersServeridRegistries();
-  const updateMutation = usePutApiV1ServersServeridRegistriesId();
-  const deleteMutation = useDeleteApiV1ServersServeridRegistriesId();
-
-  const setData = (key: string, value: string) => {
-    setFormData((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const reset = () => {
-    setFormData({
-      stack_pattern: '*',
-      registry_url: '',
-      image_pattern: '',
-      username: '',
+  const editor = useFormModal<typeof EMPTY_FORM, RegistryCredentialInfo>({
+    empty: EMPTY_FORM,
+    toForm: ({ stack_pattern, registry_url, image_pattern, username }) => ({
+      stack_pattern,
+      registry_url,
+      image_pattern: image_pattern ?? '',
+      username,
       password: '',
-    });
-  };
+    }),
+    save: (form, editing) =>
+      editing
+        ? putApiV1ServersServeridRegistriesId(serverid, editing.id, form)
+        : postApiV1ServersServeridRegistries(serverid, form),
+    invalidate,
+    failure: 'Failed to save the credential',
+  });
+  const deletion = useDeleteConfirm<RegistryCredentialInfo>({
+    title: 'Delete Registry Credential',
+    message: (credential) =>
+      `Are you sure you want to delete the credential for ${credential.registry_url}? Stacks matching "${credential.stack_pattern}" stop using it to pull images.`,
+    remove: (credential) => deleteApiV1ServersServeridRegistriesId(serverid, credential.id),
+    invalidate,
+    failure: 'Failed to delete the credential',
+  });
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setProcessing(true);
+  const actions = (credential: RegistryCredentialInfo) => (
+    <div className="flex items-center justify-end gap-2">
+      <Button
+        icon={PencilSquareIcon}
+        onClick={() => editor.openEdit(credential)}
+        aria-label={`Edit credential for ${credential.registry_url}`}
+      >
+        Edit
+      </Button>
+      <Button
+        tone="danger"
+        icon={TrashIcon}
+        onClick={() => deletion.ask(credential)}
+        aria-label={`Delete credential for ${credential.registry_url}`}
+      >
+        Delete
+      </Button>
+    </div>
+  );
 
-    try {
-      if (editingCredential) {
-        await updateMutation.mutateAsync({
-          serverid,
-          id: editingCredential.id,
-          data: {
-            stack_pattern: data.stack_pattern,
-            registry_url: data.registry_url,
-            image_pattern: data.image_pattern,
-            username: data.username,
-            password: data.password,
-          },
-        });
-
-        setEditingCredential(null);
-        reset();
-        invalidateCredentials();
-      } else {
-        await createMutation.mutateAsync({
-          serverid,
-          data: {
-            stack_pattern: data.stack_pattern,
-            registry_url: data.registry_url,
-            image_pattern: data.image_pattern,
-            username: data.username,
-            password: data.password,
-          },
-        });
-
-        setShowAddForm(false);
-        reset();
-        invalidateCredentials();
-      }
-    } catch (error) {
-      console.error('Submit failed:', error);
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to save credential');
-    } finally {
-      setProcessing(false);
-    }
-  };
-
-  const handleEdit = (credential: RegistryCredentialInfo) => {
-    setEditingCredential(credential);
-    setShowAddForm(true);
-    setFormData({
-      stack_pattern: credential.stack_pattern,
-      registry_url: credential.registry_url,
-      image_pattern: credential.image_pattern || '',
-      username: credential.username,
-      password: '',
-    });
-  };
-
-  const handleDeleteClick = (credentialId: number, registryUrl: string) => {
-    setDeleteConfirm({ id: credentialId, url: registryUrl });
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteConfirm) return;
-
-    try {
-      await deleteMutation.mutateAsync({
-        serverid,
-        id: deleteConfirm.id,
-      });
-
-      setDeleteConfirm(null);
-      invalidateCredentials();
-    } catch (error) {
-      console.error('Delete failed:', error);
-      setErrorMessage(error instanceof Error ? error.message : 'Failed to delete credential');
-      setDeleteConfirm(null);
-    }
-  };
-
-  const handleCancel = () => {
-    setShowAddForm(false);
-    setEditingCredential(null);
-    reset();
-  };
-
-  const handleRefresh = () => {
-    invalidateCredentials();
-  };
-
-  if (serverLoading || credentialsLoading || !server) {
-    return <LoadingSpinner size="lg" text="Loading registries..." fullScreen />;
-  }
+  const mono = cn('font-mono text-xs', theme.text.muted);
 
   return (
-    <>
+    <div className="flex h-full flex-col">
       <div className="px-4 pt-4 sm:px-6 lg:px-8">
         <Breadcrumb
           items={[
-            { label: server.name, href: `/servers/${serverid}/stacks` },
+            { label: serverName ?? 'Server', href: `/servers/${serverid}/stacks` },
             { label: 'Registry Credentials' },
           ]}
         />
       </div>
-
       <ServerNavigation serverId={serverid} />
-
-      <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="flex-shrink-0 border-b border-zinc-200 dark:border-zinc-800">
-          <RegistriesToolbar
-            serverName={server.name}
-            onAddCredential={() => {
-              setEditingCredential(null);
-              reset();
-              setShowAddForm(true);
-            }}
-            onRefresh={handleRefresh}
-            disableAdd={showAddForm}
-          />
-        </div>
-
-        <div className="min-h-0 flex-1 overflow-auto bg-white p-4 dark:bg-zinc-900 lg:p-6">
-          <div className="mx-auto max-w-4xl">
-            <RegistriesContent
-              credentials={credentials}
-              showForm={showAddForm || editingCredential !== null}
-              isEditing={editingCredential !== null}
-              processing={processing}
-              formData={data}
-              onFormDataChange={setData}
-              onSubmit={handleSubmit}
-              onCancel={handleCancel}
-              onEdit={handleEdit}
-              onDelete={handleDeleteClick}
-              onShowAddForm={() => {
-                setEditingCredential(null);
-                reset();
-                setShowAddForm(true);
-              }}
+      <div className="min-h-0 flex-1">
+        <AdminPage
+          title={serverName ? `Registry Credentials - ${serverName}` : 'Registry Credentials'}
+          description="Credentials this server uses to pull images from private registries."
+          action={{ label: 'Add Credential', onClick: editor.openCreate }}
+          extraActions={
+            <Button
+              icon={ArrowPathIcon}
+              pending={credentialsQuery.isFetching}
+              pendingLabel="Refreshing..."
+              onClick={() => void credentialsQuery.refetch()}
+            >
+              Refresh
+            </Button>
+          }
+          query={credentialsQuery}
+          error={deletion.error}
+        >
+          <div className={theme.table.panel}>
+            <Table<RegistryCredentialInfo>
+              data={credentialsQuery.data?.data?.credentials ?? []}
+              keyExtractor={(credential) => credential.id.toString()}
+              emptyMessage="No credentials configured"
+              emptyIcon={<KeyIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
+              defaultSortKey="registry"
+              searchValue={(credential) =>
+                `${credential.registry_url} ${credential.username} ${credential.stack_pattern} ${credential.image_pattern ?? ''}`
+              }
+              searchPlaceholder="Search by registry, username or pattern"
+              columns={[
+                {
+                  key: 'registry',
+                  header: 'Registry',
+                  sortValue: (credential) => credential.registry_url,
+                  render: (credential) => (
+                    <span className={cn('text-sm font-medium', theme.text.strong)}>
+                      {credential.registry_url}
+                    </span>
+                  ),
+                },
+                {
+                  key: 'username',
+                  header: 'Username',
+                  sortValue: (credential) => credential.username,
+                  render: (credential) => (
+                    <span className={cn('text-sm', theme.text.muted)}>{credential.username}</span>
+                  ),
+                },
+                {
+                  key: 'stacks',
+                  header: 'Stacks',
+                  sortValue: (credential) => credential.stack_pattern,
+                  render: (credential) => <span className={mono}>{credential.stack_pattern}</span>,
+                },
+                {
+                  key: 'images',
+                  header: 'Images',
+                  sortValue: (credential) => credential.image_pattern ?? '',
+                  render: (credential) =>
+                    credential.image_pattern ? (
+                      <span className={mono}>{credential.image_pattern}</span>
+                    ) : (
+                      <span className={cn('text-sm', theme.text.subtle)}>Any</span>
+                    ),
+                },
+                { key: 'actions', header: '', className: 'text-right', render: actions },
+              ]}
+              renderCard={(credential) => (
+                <div className="space-y-2">
+                  <p className={cn('break-all text-sm font-medium', theme.text.strong)}>
+                    {credential.registry_url}
+                  </p>
+                  <p className={cn('break-all text-xs', theme.text.muted)}>
+                    {credential.username} · Stacks {credential.stack_pattern} · Images{' '}
+                    {credential.image_pattern || 'any'}
+                  </p>
+                  {actions(credential)}
+                </div>
+              )}
             />
           </div>
-        </div>
+        </AdminPage>
       </div>
 
-      {/* Error Modal */}
-      <Modal
-        isOpen={!!errorMessage}
-        onClose={() => setErrorMessage(null)}
-        title="Error"
-        size="sm"
-        footer={
-          <div className="flex justify-end">
-            <button onClick={() => setErrorMessage(null)} className={theme.buttons.primary}>
-              Close
-            </button>
-          </div>
-        }
+      <FormModal
+        {...editor.modal}
+        title={editor.editing ? `Edit ${editor.editing.registry_url}` : 'Add Credential'}
+        size="lg"
+        submitLabel={editor.editing ? 'Save Changes' : 'Add Credential'}
       >
-        <p className={theme.text.standard}>{errorMessage}</p>
-      </Modal>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <TextField
+            label="Registry URL"
+            mono
+            required
+            placeholder="ghcr.io or registry.company.com"
+            hint="The registry's hostname, such as ghcr.io or docker.io."
+            {...editor.field('registry_url')}
+          />
+          <TextField
+            label="Stack Pattern"
+            mono
+            required
+            hint={'Stacks that may use it: "*" for all, or a pattern such as "*dev*".'}
+            {...editor.field('stack_pattern')}
+          />
+          <TextField label="Username" required {...editor.field('username')} />
+          <TextField
+            label="Password or Token"
+            type="password"
+            autoComplete="new-password"
+            required={!editor.editing}
+            hint={editor.editing ? 'Leave blank to keep the stored password.' : undefined}
+            {...editor.field('password')}
+          />
+        </div>
+        <TextField
+          label="Image Pattern (optional)"
+          mono
+          placeholder="ghcr.io/myorg/*"
+          hint="Images this credential is used for; * matches anything, including /. Leave empty for every image on the registry that no other credential covers."
+          {...editor.field('image_pattern')}
+        />
+      </FormModal>
 
-      {/* Delete Confirmation Modal */}
-      <ConfirmationModal
-        isOpen={!!deleteConfirm}
-        onClose={() => setDeleteConfirm(null)}
-        onConfirm={confirmDelete}
-        title="Delete Registry Credential"
-        message={`Are you sure you want to delete the credential for ${deleteConfirm?.url}? This action cannot be undone.`}
-        confirmText="Delete"
-        variant="danger"
-      />
-    </>
+      <ConfirmationModal {...deletion.dialog} />
+    </div>
   );
 }

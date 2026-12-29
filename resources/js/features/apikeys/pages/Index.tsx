@@ -1,232 +1,167 @@
+import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { formatDistanceToNow } from 'date-fns';
-import { useState } from 'react';
-import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
-import {
-  KeyIcon,
-  PlusIcon,
-  TrashIcon,
-  InformationCircleIcon,
-  EyeIcon,
-} from '@heroicons/react/24/outline';
+import { KeyIcon, ShieldCheckIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { EmptyState } from '../../../shared/components/EmptyState';
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
-import { Modal } from '../../../shared/components/Modal';
+import { timeValue } from '../../../shared/utils/tableRows';
+import { AdminPage } from '../../../shared/components/AdminPage';
+import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
+import { Table } from '../../../shared/components/Table';
+import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
 import {
   useGetApiV1ApiKeys,
-  useDeleteApiV1ApiKeysId,
+  deleteApiV1ApiKeysId,
   getGetApiV1ApiKeysQueryKey,
 } from '../../../api/generated/api-keys/api-keys';
-import { useQueryClient } from '@tanstack/react-query';
 import type { APIKeyInfo } from '../../../api/generated/models';
 import { CreateApiKeyModal } from '../components/CreateApiKeyModal';
 
+const relative = (date: string | null) =>
+  date ? formatDistanceToNow(new Date(date), { addSuffix: true }) : 'Never';
+
 export default function APIKeysIndex() {
-  useDocumentTitle('API Keys');
-  const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [keyToRevoke, setKeyToRevoke] = useState<{ id: number; name: string } | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const keysQuery = useGetApiV1ApiKeys();
+  const [showCreate, setShowCreate] = useState(false);
 
-  const { data: apiKeysResponse, isLoading: loading } = useGetApiV1ApiKeys();
-  const apiKeys = apiKeysResponse?.data ?? [];
-
-  const revokeMutation = useDeleteApiV1ApiKeysId({
-    mutation: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: getGetApiV1ApiKeysQueryKey() });
-        setKeyToRevoke(null);
-      },
-      onError: (error) => {
-        console.error('Failed to revoke API key:', error);
-        setErrorMessage('Failed to revoke API key');
-      },
-    },
+  const revocation = useDeleteConfirm<APIKeyInfo>({
+    title: 'Revoke API Key',
+    message: (apiKey) =>
+      `Are you sure you want to revoke the API key "${apiKey.name}"? Anything using it is refused from now on.`,
+    confirmText: 'Revoke',
+    remove: (apiKey) => deleteApiV1ApiKeysId(apiKey.id),
+    invalidate: [getGetApiV1ApiKeysQueryKey()],
+    failure: 'Failed to revoke the API key',
   });
 
-  const handleRevokeClick = (id: number, name: string) => {
-    setKeyToRevoke({ id, name });
-  };
+  const stateBadge = (apiKey: APIKeyInfo) => (
+    <span
+      className={cn(
+        theme.badges.tag.base,
+        apiKey.is_active ? theme.badges.tag.success : theme.badges.tag.danger
+      )}
+    >
+      {apiKey.is_active ? 'Active' : 'Inactive'}
+    </span>
+  );
 
-  const confirmRevoke = async () => {
-    if (!keyToRevoke) return;
-    revokeMutation.mutate({ id: keyToRevoke.id });
-  };
+  const actions = (apiKey: APIKeyInfo) => (
+    <div className="flex items-center justify-end gap-2">
+      <Button
+        icon={ShieldCheckIcon}
+        onClick={() =>
+          navigate({ to: '/api-keys/$keyid/scopes', params: { keyid: String(apiKey.id) } })
+        }
+        aria-label={`Manage Scopes of ${apiKey.name}`}
+      >
+        Scopes
+      </Button>
+      <Button
+        tone="danger"
+        icon={TrashIcon}
+        onClick={() => revocation.ask(apiKey)}
+        aria-label={`Revoke ${apiKey.name}`}
+      >
+        Revoke
+      </Button>
+    </div>
+  );
 
-  const formatDate = (dateString: string | null | undefined) => {
-    if (!dateString) return 'Never';
-    return formatDistanceToNow(new Date(dateString), { addSuffix: true });
-  };
+  const muted = cn('text-sm', theme.text.muted);
 
   return (
     <>
-      <div className="h-full overflow-auto">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="py-8">
-            <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-              <h1 className={cn('text-3xl font-bold', theme.text.strong)}>API Keys</h1>
-              <button
-                onClick={() => setShowCreateModal(true)}
-                className={cn('inline-flex items-center', theme.buttons.primary)}
-              >
-                <PlusIcon className="h-5 w-5 mr-2" />
-                Create API Key
-              </button>
-            </div>
-
-            <CreateApiKeyModal
-              isOpen={showCreateModal}
-              onClose={() => setShowCreateModal(false)}
-              onCreated={() => {
-                queryClient.invalidateQueries({ queryKey: getGetApiV1ApiKeysQueryKey() });
-              }}
-              onError={setErrorMessage}
-            />
-
-            {loading ? (
-              <LoadingSpinner size="lg" text="Loading API keys..." />
-            ) : apiKeys.length === 0 ? (
-              <EmptyState
-                icon={KeyIcon}
-                title="No API keys"
-                description="Get started by creating a new API key."
-                variant="info"
-                action={{
-                  label: 'Create API Key',
-                  onClick: () => setShowCreateModal(true),
-                }}
-              />
-            ) : (
-              <div className={cn(theme.surface.panel, 'shadow overflow-hidden sm:rounded-md')}>
-                <ul className="divide-y divide-slate-200 dark:divide-slate-800">
-                  {apiKeys.map((apiKey: APIKeyInfo) => (
-                    <li key={apiKey.id} className="px-4 py-4 sm:px-6">
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="flex min-w-0 items-start gap-4">
-                          <div className="flex-shrink-0">
-                            <KeyIcon className={cn('h-8 w-8', theme.text.muted)} />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                              <p className={cn('text-sm font-medium', theme.text.strong)}>
-                                {apiKey.name}
-                              </p>
-                              <span
-                                className={cn(
-                                  theme.badges.tag.base,
-                                  theme.badges.tag.neutral,
-                                  'font-mono'
-                                )}
-                              >
-                                {apiKey.key_prefix}...
-                              </span>
-                              {apiKey.is_active ? (
-                                <span
-                                  className={cn(theme.badges.tag.base, theme.badges.tag.success)}
-                                >
-                                  Active
-                                </span>
-                              ) : (
-                                <span
-                                  className={cn(theme.badges.tag.base, theme.badges.tag.danger)}
-                                >
-                                  Inactive
-                                </span>
-                              )}
-                            </div>
-                            <p className={cn('text-sm', theme.text.muted)}>
-                              Last used {formatDate(apiKey.last_used_at)} · {apiKey.scope_count}{' '}
-                              scope{apiKey.scope_count !== 1 ? 's' : ''}
-                            </p>
-                            <p className={cn('mt-0.5 text-xs', theme.text.subtle)}>
-                              Created {formatDate(apiKey.created_at)}
-                              {apiKey.expires_at && <> · Expires {formatDate(apiKey.expires_at)}</>}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex flex-shrink-0 gap-2 self-end sm:self-auto">
-                          <button
-                            onClick={() =>
-                              navigate({
-                                to: '/api-keys/$keyid/scopes',
-                                params: { keyid: String(apiKey.id) },
-                              })
-                            }
-                            className={cn(
-                              'inline-flex min-h-[44px] items-center text-sm leading-4',
-                              theme.buttons.secondary
-                            )}
-                          >
-                            <EyeIcon className="h-4 w-4 mr-1" />
-                            Manage Scopes
-                          </button>
-                          <button
-                            onClick={() => handleRevokeClick(apiKey.id, apiKey.name)}
-                            className={cn(
-                              'inline-flex min-h-[44px] items-center text-sm leading-4',
-                              theme.buttons.danger
-                            )}
-                          >
-                            <TrashIcon className="h-4 w-4 mr-1" />
-                            Revoke
-                          </button>
-                        </div>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
+      <AdminPage
+        title="API Keys"
+        description="API keys provide access to your account. Keep them secure and never share them publicly. Each key is limited by the scopes you assign and cannot exceed your own permissions."
+        action={{ label: 'Create API Key', onClick: () => setShowCreate(true) }}
+        query={keysQuery}
+        error={revocation.error}
+      >
+        <div className={theme.table.panel}>
+          <Table<APIKeyInfo>
+            data={keysQuery.data?.data ?? []}
+            keyExtractor={(apiKey) => apiKey.id.toString()}
+            emptyMessage="No API keys"
+            emptyIcon={<KeyIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
+            defaultSortKey="name"
+            searchValue={(apiKey) => `${apiKey.name} ${apiKey.key_prefix}`}
+            searchPlaceholder="Search keys by name or prefix"
+            columns={[
+              {
+                key: 'name',
+                header: 'Name',
+                sortValue: (apiKey) => apiKey.name,
+                render: (apiKey) => (
+                  <div>
+                    <div
+                      className={cn(
+                        'flex items-center gap-2 text-sm font-medium',
+                        theme.text.strong
+                      )}
+                    >
+                      {apiKey.name}
+                      {stateBadge(apiKey)}
+                    </div>
+                    <div className={cn('font-mono text-xs', theme.text.muted)}>
+                      {`${apiKey.key_prefix}...`}
+                    </div>
+                  </div>
+                ),
+              },
+              {
+                key: 'scopes',
+                header: 'Scopes',
+                sortValue: (apiKey) => apiKey.scope_count,
+                render: (apiKey) => <span className={muted}>{apiKey.scope_count}</span>,
+              },
+              {
+                key: 'last_used',
+                header: 'Last used',
+                sortValue: (apiKey) => timeValue(apiKey.last_used_at),
+                render: (apiKey) => <span className={muted}>{relative(apiKey.last_used_at)}</span>,
+              },
+              {
+                key: 'created',
+                header: 'Created',
+                sortValue: (apiKey) => timeValue(apiKey.created_at),
+                render: (apiKey) => (
+                  <div>
+                    <div className={muted}>{relative(apiKey.created_at)}</div>
+                    <div className={cn('text-xs', theme.text.subtle)}>
+                      {apiKey.expires_at
+                        ? `Expires ${relative(apiKey.expires_at)}`
+                        : 'Never expires'}
+                    </div>
+                  </div>
+                ),
+              },
+              { key: 'actions', header: '', className: 'text-right', render: actions },
+            ]}
+            renderCard={(apiKey) => (
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className={cn('text-sm font-medium', theme.text.strong)}>{apiKey.name}</p>
+                  <span className={cn('font-mono text-xs', theme.text.muted)}>
+                    {`${apiKey.key_prefix}...`}
+                  </span>
+                  {stateBadge(apiKey)}
+                </div>
+                <p className={cn('text-xs', theme.text.subtle)}>
+                  Scopes {apiKey.scope_count} · Last used {relative(apiKey.last_used_at)} · Expires{' '}
+                  {relative(apiKey.expires_at)} · Created {relative(apiKey.created_at)}
+                </p>
+                {actions(apiKey)}
               </div>
             )}
-
-            <div className={cn(theme.intent.info.surface, 'mt-8 rounded-lg p-4')}>
-              <div className="flex">
-                <div className="flex-shrink-0">
-                  <InformationCircleIcon className={cn('h-5 w-5', theme.intent.info.icon)} />
-                </div>
-                <div className="ml-3">
-                  <p className={cn('text-sm', theme.intent.info.textStrong)}>
-                    <strong>Security Note:</strong> API keys provide access to your account. Keep
-                    them secure and never share them publicly. Each key's permissions are limited by
-                    scopes you assign and cannot exceed your own user permissions.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+          />
         </div>
-      </div>
+      </AdminPage>
 
-      <ConfirmationModal
-        isOpen={!!keyToRevoke}
-        onClose={() => setKeyToRevoke(null)}
-        onConfirm={confirmRevoke}
-        title="Revoke API Key"
-        message={`Are you sure you want to revoke the API key "${keyToRevoke?.name}"?`}
-        confirmText="Revoke"
-        variant="danger"
-        isLoading={revokeMutation.isPending}
-      />
-
-      <Modal
-        isOpen={!!errorMessage}
-        onClose={() => setErrorMessage(null)}
-        title="Error"
-        size="sm"
-        footer={
-          <div className="flex justify-end">
-            <button onClick={() => setErrorMessage(null)} className={theme.buttons.primary}>
-              OK
-            </button>
-          </div>
-        }
-      >
-        <p className={cn(theme.text.standard)}>{errorMessage}</p>
-      </Modal>
+      <CreateApiKeyModal isOpen={showCreate} onClose={() => setShowCreate(false)} />
+      <ConfirmationModal {...revocation.dialog} />
     </>
   );
 }

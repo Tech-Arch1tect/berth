@@ -1,11 +1,6 @@
 import { useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
-import { Breadcrumb } from '../../../shared/components/Breadcrumb';
-import { EmptyState } from '../../../shared/components/EmptyState';
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
+import { AdminPage } from '../../../shared/components/AdminPage';
 import { PermissionScopeEditor } from '../../../shared/components/PermissionScopeEditor';
 import type { ServerOption } from '../../../shared/components/PermissionScopeEditor';
 import type { ScopeEntry } from '../../../shared/utils/permissionScopes';
@@ -14,6 +9,7 @@ import {
   useGetApiV1ApiKeysGrantablePermissions,
   usePutApiV1ApiKeysIdScopes,
   getGetApiV1ApiKeysIdScopesQueryKey,
+  getGetApiV1ApiKeysQueryKey,
 } from '../../../api/generated/api-keys/api-keys';
 import {
   API_KEY_PRESETS,
@@ -24,7 +20,6 @@ import {
 } from '../scopeGrants';
 
 export default function APIKeyScopesPage() {
-  useDocumentTitle('API Key Scopes');
   const queryClient = useQueryClient();
   const params = useParams({ strict: false }) as { keyid?: string };
   const apiKeyId = Number(params.keyid);
@@ -35,23 +30,11 @@ export default function APIKeyScopesPage() {
   const grantableQuery = useGetApiV1ApiKeysGrantablePermissions();
   const replaceScopes = usePutApiV1ApiKeysIdScopes();
 
-  if (scopesQuery.isLoading || grantableQuery.isLoading) {
-    return <LoadingSpinner size="lg" text="Loading scopes..." fullScreen />;
-  }
-
   const scopes = scopesQuery.data?.data;
   const grantable = grantableQuery.data?.data;
 
   const renderEditor = () => {
-    if (!scopes || !grantable) {
-      return (
-        <EmptyState
-          title="Scopes could not be loaded"
-          description="The API key may have been revoked, or the server could not be reached."
-          variant="error"
-        />
-      );
-    }
+    if (!scopes || !grantable) return null;
 
     const savedEntries = scopes.map(scopeEntryFromInfo);
     const servers: ServerOption[] = grantable.servers.map((server) => ({
@@ -79,6 +62,7 @@ export default function APIKeyScopesPage() {
         id: apiKeyId,
         data: { scopes: entries.map(addScopeRequestFromEntry) },
       });
+      void queryClient.invalidateQueries({ queryKey: getGetApiV1ApiKeysQueryKey(), exact: true });
       await queryClient.invalidateQueries({
         queryKey: getGetApiV1ApiKeysIdScopesQueryKey(apiKeyId),
       });
@@ -102,25 +86,18 @@ export default function APIKeyScopesPage() {
   };
 
   return (
-    <div className="h-full overflow-auto">
-      <div className="max-w-5xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
-        <Breadcrumb
-          homeHref="/api-keys"
-          items={[{ label: 'API Keys', href: '/api-keys' }, { label: 'Scopes' }]}
-        />
-
-        <div className="mb-6">
-          <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>
-            API Key Scopes
-          </h1>
-          <p className={cn('mt-1 text-sm', theme.text.subtle)}>
-            Each card grants permissions on one server, or all servers, for stacks matching its
-            pattern. A key never exceeds your own account's permissions.
-          </p>
-        </div>
-
-        {renderEditor()}
-      </div>
-    </div>
+    <AdminPage
+      title="API Key Scopes"
+      breadcrumb={[{ label: 'API Keys', href: '/api-keys' }, { label: 'Scopes' }]}
+      description="Each card grants permissions on one server, or all servers, for stacks matching its pattern. A key never exceeds your own account's permissions."
+      query={{
+        isLoading: scopesQuery.isLoading || grantableQuery.isLoading,
+        error: scopesQuery.error ?? grantableQuery.error,
+        data: scopes && grantable,
+        refetch: () => Promise.all([scopesQuery.refetch(), grantableQuery.refetch()]),
+      }}
+    >
+      <div className="max-w-5xl">{renderEditor()}</div>
+    </AdminPage>
   );
 }

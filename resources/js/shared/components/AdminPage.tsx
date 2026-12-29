@@ -15,6 +15,7 @@ interface AdminPageProps {
   description?: ReactNode;
   breadcrumb?: BreadcrumbItem[];
   action?: { label: string; onClick: () => void };
+  extraActions?: ReactNode;
   query: { isLoading: boolean; error: unknown; data: unknown; refetch: () => unknown };
   error?: string | null;
   children: ReactNode;
@@ -25,6 +26,7 @@ export function AdminPage({
   description,
   breadcrumb,
   action,
+  extraActions,
   query,
   error,
   children,
@@ -41,11 +43,14 @@ export function AdminPage({
           )}
         >
           <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>{title}</h1>
-          {action && (
-            <Button tone="primary" icon={PlusIcon} onClick={action.onClick}>
-              {action.label}
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {extraActions}
+            {action && (
+              <Button tone="primary" icon={PlusIcon} onClick={action.onClick}>
+                {action.label}
+              </Button>
+            )}
+          </div>
         </div>
         {description && <p className={cn('mb-4 text-sm', theme.text.muted)}>{description}</p>}
         {error && (
