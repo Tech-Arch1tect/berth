@@ -2,7 +2,6 @@ type StorageKey =
   | 'darkMode'
   | 'berth_operations_state'
   | 'sidebar_collapsed'
-  | 'preferred_tab'
   | 'stacks_layout'
   | 'stacks_sort'
   | 'stacks_negative_filters_history';
@@ -11,7 +10,6 @@ interface StorageValue {
   darkMode: 'true' | 'false';
   berth_operations_state: string;
   sidebar_collapsed: 'true' | 'false';
-  preferred_tab: string;
   stacks_layout: 'compact' | 'normal';
   stacks_sort:
     'name-asc' | 'name-desc' | 'health-asc' | 'health-desc' | 'containers-asc' | 'containers-desc';
@@ -37,22 +35,7 @@ class StorageManagerClass {
     }
   }
 
-  private removeItem(key: StorageKey): void {
-    try {
-      localStorage.removeItem(key);
-    } catch (error) {
-      console.error(`[StorageManager] Failed to remove ${key} from localStorage:`, error);
-    }
-  }
-
   theme = {
-    get: (): 'dark' | 'light' | null => {
-      const value = this.getItem('darkMode');
-      if (value === 'true') return 'dark';
-      if (value === 'false') return 'light';
-      return null;
-    },
-
     set: (isDark: boolean): void => {
       this.setItem('darkMode', isDark ? 'true' : 'false');
     },
@@ -60,10 +43,6 @@ class StorageManagerClass {
     isDark: (): boolean => {
       const value = this.getItem('darkMode');
       return value === 'true';
-    },
-
-    clear: (): void => {
-      this.removeItem('darkMode');
     },
   };
 
@@ -86,10 +65,6 @@ class StorageManagerClass {
         console.error('[StorageManager] Failed to stringify operations state:', error);
       }
     },
-
-    clear: (): void => {
-      this.removeItem('berth_operations_state');
-    },
   };
 
   sidebar = {
@@ -102,41 +77,6 @@ class StorageManagerClass {
       this.setItem('sidebar_collapsed', isCollapsed ? 'true' : 'false');
       window.dispatchEvent(new CustomEvent('sidebar-collapse-change', { detail: isCollapsed }));
     },
-
-    clear: (): void => {
-      this.removeItem('sidebar_collapsed');
-    },
-  };
-
-  preferredTab = {
-    get: (pageKey: string): string | null => {
-      const allTabs = this.getItem('preferred_tab');
-      if (!allTabs) return null;
-      try {
-        const parsed = JSON.parse(allTabs);
-        return parsed[pageKey] || null;
-      } catch {
-        return null;
-      }
-    },
-
-    set: (pageKey: string, tabName: string): void => {
-      const allTabs = this.getItem('preferred_tab');
-      let parsed: Record<string, string> = {};
-      if (allTabs) {
-        try {
-          parsed = JSON.parse(allTabs);
-        } catch {
-          // Ignore parse errors
-        }
-      }
-      parsed[pageKey] = tabName;
-      this.setItem('preferred_tab', JSON.stringify(parsed));
-    },
-
-    clear: (): void => {
-      this.removeItem('preferred_tab');
-    },
   };
 
   stacksLayout = {
@@ -147,10 +87,6 @@ class StorageManagerClass {
 
     set: (layout: 'compact' | 'normal'): void => {
       this.setItem('stacks_layout', layout);
-    },
-
-    clear: (): void => {
-      this.removeItem('stacks_layout');
     },
   };
 
@@ -185,10 +121,6 @@ class StorageManagerClass {
     ): void => {
       this.setItem('stacks_sort', sort);
     },
-
-    clear: (): void => {
-      this.removeItem('stacks_sort');
-    },
   };
 
   negativeFilters = {
@@ -216,27 +148,7 @@ class StorageManagerClass {
 
       this.setItem('stacks_negative_filters_history', JSON.stringify(limited));
     },
-
-    removeFromHistory: (filter: string): void => {
-      const history = this.negativeFilters.getHistory();
-      const filtered = history.filter((f: string) => f !== filter);
-      this.setItem('stacks_negative_filters_history', JSON.stringify(filtered));
-    },
-
-    clear: (): void => {
-      this.removeItem('stacks_negative_filters_history');
-    },
   };
-
-  clearAll(): void {
-    this.theme.clear();
-    this.operations.clear();
-    this.sidebar.clear();
-    this.preferredTab.clear();
-    this.stacksLayout.clear();
-    this.stacksSort.clear();
-    this.negativeFilters.clear();
-  }
 }
 
 export const StorageManager = new StorageManagerClass();

@@ -11,11 +11,7 @@ interface UseStackImageUpdatesOptions {
 interface UseStackImageUpdatesResult {
   updates: ImageUpdate[];
   updateCount: number;
-  hasUpdates: boolean;
-  isLoading: boolean;
-  error: unknown;
   lastChecked: string | null;
-  refetch: () => void;
 }
 
 export function useStackImageUpdates({
@@ -23,12 +19,7 @@ export function useStackImageUpdates({
   stackname,
   enabled = true,
 }: UseStackImageUpdatesOptions): UseStackImageUpdatesResult {
-  const {
-    data: serverUpdates = [],
-    isLoading,
-    error,
-    refetch,
-  } = useServerImageUpdates({
+  const { data: serverUpdates = [] } = useServerImageUpdates({
     serverid,
     enabled: enabled && !!serverid && !!stackname,
   });
@@ -54,10 +45,6 @@ export function useStackImageUpdates({
   return {
     updates: stackUpdates,
     updateCount: successfulUpdates.length,
-    hasUpdates: stackUpdates.length > 0,
-    isLoading,
-    error,
     lastChecked,
-    refetch,
   };
 }

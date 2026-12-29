@@ -22,18 +22,6 @@ const getExitCodeStatus = (exitCode: number | null | undefined): ExitCodeStatus 
   return 'error';
 };
 
-export type ContainerState =
-  | 'running'
-  | 'exited'
-  | 'stopped'
-  | 'created'
-  | 'paused'
-  | 'restarting'
-  | 'removing'
-  | 'dead'
-  | 'not created'
-  | 'unknown';
-
 export type ContainerDisplayStatus =
   'running' | 'stopped' | 'error' | 'paused' | 'restarting' | 'not-created' | 'unknown';
 
@@ -187,8 +175,6 @@ export const hasCreatedContainers = (service: ComposeService): boolean => {
 export const stackHasStoppedContainers = (services: ComposeService[]): boolean => {
   return services.some((service) => hasStoppedContainers(service));
 };
-
-export type ResourceStatus = 'active' | 'unused' | 'dangling';
 
 export interface StatusBadgeInfo {
   className: string;

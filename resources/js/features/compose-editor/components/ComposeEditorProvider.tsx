@@ -22,11 +22,6 @@ import { normaliseComposeConfig } from '../utils/composeNormaliser';
 
 export type EditorSection = 'services' | 'networks' | 'volumes' | 'secrets' | 'configs' | 'preview';
 
-export interface ValidationError {
-  path: string;
-  message: string;
-}
-
 interface PendingChanges {
   serviceChanges: Record<string, ServiceChanges>;
   networkChanges: Record<string, ComposeNetworkConfig | null>;
@@ -51,9 +46,7 @@ const emptyChanges: PendingChanges = {
 
 interface ComposeEditorState {
   composeData: ComposeConfig | null;
-  originalData: ComposeConfig | null;
   pendingChanges: PendingChanges;
-  validationErrors: ValidationError[];
   selectedService: string | null;
   selectedSection: EditorSection;
   isLoading: boolean;
@@ -71,27 +64,16 @@ type Action =
   | { type: 'ADD_SERVICE'; payload: { serviceName: string; config: NewServiceConfig } }
   | { type: 'DELETE_SERVICE'; payload: string }
   | { type: 'RENAME_SERVICE'; payload: { oldName: string; newName: string } }
-  | {
-      type: 'UPDATE_NETWORK';
-      payload: { networkName: string; config: ComposeNetworkConfig | null };
-    }
-  | { type: 'UPDATE_VOLUME'; payload: { volumeName: string; config: ComposeVolumeConfig | null } }
-  | { type: 'UPDATE_SECRET'; payload: { secretName: string; config: ComposeSecretConfig | null } }
-  | { type: 'UPDATE_CONFIG'; payload: { configName: string; config: ComposeConfigConfig | null } }
   | { type: 'SET_NETWORKS'; payload: Record<string, ComposeNetworkConfig | null> }
   | { type: 'SET_VOLUMES'; payload: Record<string, ComposeVolumeConfig | null> }
   | { type: 'SET_SECRETS'; payload: Record<string, ComposeSecretConfig | null> }
   | { type: 'SET_CONFIGS'; payload: Record<string, ComposeConfigConfig | null> }
-  | { type: 'ADD_VALIDATION_ERROR'; payload: ValidationError }
-  | { type: 'CLEAR_VALIDATION_ERRORS' }
   | { type: 'RESET_CHANGES' }
   | { type: 'CLEAR_CHANGES_AFTER_SAVE' };
 
 const initialState: ComposeEditorState = {
   composeData: null,
-  originalData: null,
   pendingChanges: { ...emptyChanges },
-  validationErrors: [],
   selectedService: null,
   selectedSection: 'services',
   isLoading: false,
@@ -110,7 +92,6 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
       return {
         ...state,
         composeData: action.payload,
-        originalData: action.payload,
         selectedService: serviceNames.length > 0 ? serviceNames[0] : null,
         isLoading: false,
         error: null,
@@ -214,66 +195,6 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
       };
     }
 
-    case 'UPDATE_NETWORK': {
-      const { networkName, config } = action.payload;
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          networkChanges: {
-            ...state.pendingChanges.networkChanges,
-            [networkName]: config,
-          },
-        },
-      };
-    }
-
-    case 'UPDATE_VOLUME': {
-      const { volumeName, config } = action.payload;
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          volumeChanges: {
-            ...state.pendingChanges.volumeChanges,
-            [volumeName]: config,
-          },
-        },
-      };
-    }
-
-    case 'UPDATE_SECRET': {
-      const { secretName, config } = action.payload;
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          secretChanges: {
-            ...state.pendingChanges.secretChanges,
-            [secretName]: config,
-          },
-        },
-      };
-    }
-
-    case 'UPDATE_CONFIG': {
-      const { configName, config } = action.payload;
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          configChanges: {
-            ...state.pendingChanges.configChanges,
-            [configName]: config,
-          },
-        },
-      };
-    }
-
     case 'SET_NETWORKS': {
       return {
         ...state,
@@ -318,25 +239,16 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
       };
     }
 
-    case 'ADD_VALIDATION_ERROR':
-      return {
-        ...state,
-        validationErrors: [...state.validationErrors, action.payload],
-      };
-    case 'CLEAR_VALIDATION_ERRORS':
-      return { ...state, validationErrors: [] };
     case 'RESET_CHANGES':
       return {
         ...state,
         pendingChanges: { ...emptyChanges },
-        validationErrors: [],
         previewViewed: false,
       };
     case 'CLEAR_CHANGES_AFTER_SAVE':
       return {
         ...state,
         pendingChanges: { ...emptyChanges },
-        validationErrors: [],
         previewViewed: false,
       };
     default:
@@ -401,16 +313,10 @@ interface ComposeEditorContextType {
   addService: (serviceName: string, config: NewServiceConfig) => void;
   deleteService: (serviceName: string) => void;
   renameService: (oldName: string, newName: string) => void;
-  updateNetwork: (networkName: string, config: ComposeNetworkConfig | null) => void;
-  updateVolume: (volumeName: string, config: ComposeVolumeConfig | null) => void;
-  updateSecret: (secretName: string, config: ComposeSecretConfig | null) => void;
-  updateConfig: (configName: string, config: ComposeConfigConfig | null) => void;
   setNetworks: (networks: Record<string, ComposeNetworkConfig | null>) => void;
   setVolumes: (volumes: Record<string, ComposeVolumeConfig | null>) => void;
   setSecrets: (secrets: Record<string, ComposeSecretConfig | null>) => void;
   setConfigs: (configs: Record<string, ComposeConfigConfig | null>) => void;
-  addValidationError: (error: ValidationError) => void;
-  clearValidationErrors: () => void;
   resetChanges: () => void;
   clearChangesAfterSave: () => void;
   getServiceConfig: (serviceName: string) => ComposeServiceConfig | undefined;
@@ -469,22 +375,6 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
     dispatch({ type: 'RENAME_SERVICE', payload: { oldName, newName } });
   }, []);
 
-  const updateNetwork = useCallback((networkName: string, config: ComposeNetworkConfig | null) => {
-    dispatch({ type: 'UPDATE_NETWORK', payload: { networkName, config } });
-  }, []);
-
-  const updateVolume = useCallback((volumeName: string, config: ComposeVolumeConfig | null) => {
-    dispatch({ type: 'UPDATE_VOLUME', payload: { volumeName, config } });
-  }, []);
-
-  const updateSecret = useCallback((secretName: string, config: ComposeSecretConfig | null) => {
-    dispatch({ type: 'UPDATE_SECRET', payload: { secretName, config } });
-  }, []);
-
-  const updateConfig = useCallback((configName: string, config: ComposeConfigConfig | null) => {
-    dispatch({ type: 'UPDATE_CONFIG', payload: { configName, config } });
-  }, []);
-
   const setNetworks = useCallback((networks: Record<string, ComposeNetworkConfig | null>) => {
     dispatch({ type: 'SET_NETWORKS', payload: networks });
   }, []);
@@ -499,14 +389,6 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
 
   const setConfigs = useCallback((configs: Record<string, ComposeConfigConfig | null>) => {
     dispatch({ type: 'SET_CONFIGS', payload: configs });
-  }, []);
-
-  const addValidationError = useCallback((error: ValidationError) => {
-    dispatch({ type: 'ADD_VALIDATION_ERROR', payload: error });
-  }, []);
-
-  const clearValidationErrors = useCallback(() => {
-    dispatch({ type: 'CLEAR_VALIDATION_ERRORS' });
   }, []);
 
   const resetChanges = useCallback(() => {
@@ -643,16 +525,10 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
     addService,
     deleteService,
     renameService,
-    updateNetwork,
-    updateVolume,
-    updateSecret,
-    updateConfig,
     setNetworks,
     setVolumes,
     setSecrets,
     setConfigs,
-    addValidationError,
-    clearValidationErrors,
     resetChanges,
     clearChangesAfterSave,
     getServiceConfig,

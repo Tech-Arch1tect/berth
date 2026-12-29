@@ -157,7 +157,7 @@ export default function ServerStacks() {
         />
       </div>
 
-      <ServerNavigation serverId={serverid} serverName={server.name} />
+      <ServerNavigation serverId={serverid} />
 
       <div className="h-full flex flex-col">
         <FilterLayout

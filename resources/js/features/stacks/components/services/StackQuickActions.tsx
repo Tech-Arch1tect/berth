@@ -61,14 +61,12 @@ export const StackQuickActions = ({
     label: string;
     title: string;
     visible: boolean;
-    className: string;
   }> = [
     {
       command: 'up' as const,
       label: 'Up',
       title: 'docker compose up',
       visible: true,
-      className: cn(theme.toolbar.button, theme.toolbar.buttonInfo),
     },
     {
       command: 'start' as const,
@@ -77,35 +75,30 @@ export const StackQuickActions = ({
       visible:
         stackState === 'all-stopped' ||
         (stackState === 'mixed-running' && stackHasStoppedContainers(services)),
-      className: cn(theme.toolbar.button, theme.toolbar.buttonSuccess),
     },
     {
       command: 'stop' as const,
       label: 'Stop',
       title: 'docker compose stop',
       visible: stackState === 'all-running' || stackState === 'mixed-running',
-      className: cn(theme.toolbar.button, theme.toolbar.buttonDanger),
     },
     {
       command: 'restart' as const,
       label: 'Restart',
       title: 'docker compose restart',
       visible: stackState === 'all-running',
-      className: cn(theme.toolbar.button, theme.toolbar.buttonInfo),
     },
     {
       command: 'pull' as const,
       label: 'Pull',
       title: 'docker compose pull',
       visible: stackState !== 'all-not-created',
-      className: cn(theme.toolbar.button, theme.toolbar.buttonSecondary),
     },
     {
       command: 'down' as const,
       label: 'Down',
       title: 'docker compose down',
       visible: stackState === 'all-running' || stackState === 'mixed-running',
-      className: cn(theme.toolbar.button, theme.toolbar.buttonWarning),
     },
   ];
 
@@ -157,5 +150,3 @@ export const StackQuickActions = ({
     </div>
   );
 };
-
-export default StackQuickActions;

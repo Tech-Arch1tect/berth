@@ -1,7 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
-  useGetApiV1ServersServeridStacksStacknameFiles,
-  useGetApiV1ServersServeridStacksStacknameFilesRead,
   getGetApiV1ServersServeridStacksStacknameFilesQueryKey,
   getGetApiV1ServersServeridStacksStacknameFilesReadQueryKey,
   postApiV1ServersServeridStacksStacknameFilesWrite,
@@ -29,7 +27,6 @@ interface UseFileQueriesOptions {
 }
 
 const fileQueryKeys = {
-  all: (serverid: number, stackname: string) => ['files', serverid, stackname] as const,
   directory: (serverid: number, stackname: string, path: string) =>
     getGetApiV1ServersServeridStacksStacknameFilesQueryKey(
       serverid,
@@ -42,60 +39,8 @@ const fileQueryKeys = {
     }),
 };
 
-export function useDirectoryQuery(
-  serverid: number,
-  stackname: string,
-  path: string,
-  enabled = true
-) {
-  return useGetApiV1ServersServeridStacksStacknameFiles(
-    serverid,
-    stackname,
-    path ? { filePath: path } : undefined,
-    {
-      query: {
-        enabled,
-        staleTime: 0,
-        gcTime: 5 * 60 * 1000,
-        refetchOnWindowFocus: true,
-        refetchOnMount: true,
-        retry: 1,
-      },
-    }
-  );
-}
-
-export function useFileContentQuery(
-  serverid: number,
-  stackname: string,
-  path: string,
-  enabled = true
-) {
-  return useGetApiV1ServersServeridStacksStacknameFilesRead(
-    serverid,
-    stackname,
-    { filePath: path },
-    {
-      query: {
-        enabled: enabled && !!path,
-        staleTime: 0,
-        gcTime: 5 * 60 * 1000,
-        refetchOnWindowFocus: true,
-        refetchOnMount: true,
-        retry: 1,
-      },
-    }
-  );
-}
-
 export function useFileMutations({ serverid, stackname }: UseFileQueriesOptions) {
   const queryClient = useQueryClient();
-
-  const invalidateAll = () => {
-    queryClient.invalidateQueries({
-      queryKey: fileQueryKeys.all(serverid, stackname),
-    });
-  };
 
   const invalidateDirectory = (path: string) => {
     queryClient.invalidateQueries({
@@ -214,9 +159,7 @@ export function useFileMutations({ serverid, stackname }: UseFileQueriesOptions)
     chmodFile,
     chownFile,
     uploadFile,
-    invalidateAll,
     invalidateDirectory,
-    queryKeys: fileQueryKeys,
   };
 }
 

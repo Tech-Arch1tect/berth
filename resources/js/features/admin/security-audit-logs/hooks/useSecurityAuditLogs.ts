@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback } from 'react';
 import {
   useGetApiV1AdminSecurityAuditLogs,
   useGetApiV1AdminSecurityAuditLogsStats,
@@ -24,12 +24,9 @@ interface UseSecurityAuditLogsParams {
 interface UseSecurityAuditLogsReturn {
   logs: SecurityAuditLogInfo[];
   stats: StatsResponseData | null;
-  selectedLog: SecurityAuditLogInfo | null;
   loading: boolean;
-  statsLoading: boolean;
   meta: Meta | null;
   fetchLogDetails: (id: number) => Promise<SecurityAuditLogInfo | null>;
-  clearSelectedLog: () => void;
   refetch: () => void;
   refetchStats: () => void;
 }
@@ -44,8 +41,6 @@ export function useSecurityAuditLogs({
   startDate,
   endDate,
 }: UseSecurityAuditLogsParams): UseSecurityAuditLogsReturn {
-  const [selectedLog, setSelectedLog] = useState<SecurityAuditLogInfo | null>(null);
-
   const {
     data: logsResponse,
     isLoading: loading,
@@ -68,11 +63,7 @@ export function useSecurityAuditLogs({
     }
   );
 
-  const {
-    data: statsResponse,
-    isLoading: statsLoading,
-    refetch: refetchStats,
-  } = useGetApiV1AdminSecurityAuditLogsStats({
+  const { data: statsResponse, refetch: refetchStats } = useGetApiV1AdminSecurityAuditLogsStats({
     query: {
       staleTime: 60 * 1000,
     },
@@ -87,7 +78,6 @@ export function useSecurityAuditLogs({
       const response = await getApiV1AdminSecurityAuditLogsId(id);
       const logData = response.data;
       if (logData) {
-        setSelectedLog(logData as SecurityAuditLogInfo);
         return logData as SecurityAuditLogInfo;
       }
       return null;
@@ -97,19 +87,12 @@ export function useSecurityAuditLogs({
     }
   }, []);
 
-  const clearSelectedLog = useCallback(() => {
-    setSelectedLog(null);
-  }, []);
-
   return {
     logs,
     stats,
-    selectedLog,
     loading,
-    statsLoading,
     meta,
     fetchLogDetails,
-    clearSelectedLog,
     refetch,
     refetchStats,
   };

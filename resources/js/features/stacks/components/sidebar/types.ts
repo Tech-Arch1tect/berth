@@ -13,22 +13,3 @@ export type SidebarSelection =
   | { type: 'security' }
   | { type: 'images' }
   | { type: 'backups' };
-
-export const isSameSelection = (
-  a: SidebarSelection | null,
-  b: SidebarSelection | null
-): boolean => {
-  if (a === null || b === null) return a === b;
-  if (a.type !== b.type) return false;
-
-  switch (a.type) {
-    case 'service':
-      return b.type === 'service' && a.serviceName === b.serviceName;
-    case 'network':
-      return b.type === 'network' && a.networkName === b.networkName;
-    case 'volume':
-      return b.type === 'volume' && a.volumeName === b.volumeName;
-    default:
-      return true;
-  }
-};

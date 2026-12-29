@@ -7,7 +7,6 @@ interface RegistriesToolbarProps {
   serverName: string;
   onAddCredential: () => void;
   onRefresh: () => void;
-  isRefreshing?: boolean;
   disableAdd?: boolean;
 }
 
@@ -15,7 +14,6 @@ export const RegistriesToolbar: FC<RegistriesToolbarProps> = ({
   serverName,
   onAddCredential,
   onRefresh,
-  isRefreshing = false,
   disableAdd = false,
 }) => {
   return (
@@ -54,17 +52,15 @@ export const RegistriesToolbar: FC<RegistriesToolbarProps> = ({
 
         <button
           onClick={onRefresh}
-          disabled={isRefreshing}
           aria-label="Refresh credentials"
           className={cn(
             'flex h-11 w-11 items-center justify-center rounded-md transition-colors',
             'hover:bg-zinc-100 dark:hover:bg-zinc-800',
-            theme.text.muted,
-            isRefreshing && 'opacity-50'
+            theme.text.muted
           )}
           title="Refresh credentials"
         >
-          <ArrowPathIcon className={cn('w-4 h-4', isRefreshing && 'animate-spin')} />
+          <ArrowPathIcon className="w-4 h-4" />
         </button>
       </div>
     </div>

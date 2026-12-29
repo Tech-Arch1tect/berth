@@ -8,7 +8,6 @@ import { useStackWebSocket } from './useStackWebSocket';
 import { useOperations } from '../../operations/hooks/useOperations';
 import { useStackPermissions } from './useStackPermissions';
 import { showToast } from '../../../shared/utils/toast';
-import { PERM_LOGS_READ, PERM_FILES_READ } from '../../../shared/constants/permissions';
 import { OperationRequest } from '../../operations/types';
 import {
   generateStackDocumentation,
@@ -16,8 +15,7 @@ import {
   copyToClipboard,
 } from '../../compose-editor/utils/generateStackDocumentation';
 
-export type StackTab =
-  'services' | 'networks' | 'volumes' | 'environment' | 'images' | 'stats' | 'logs' | 'files';
+export type StackTab = 'services' | 'stats';
 
 export interface UseStackDetailsPageOptions {
   serverid: number;
@@ -32,7 +30,6 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
     operation?: string;
   }>({ isRunning: false });
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [expandedServices, setExpandedServices] = useState<Set<string>>(new Set());
 
   const stackDetailsQuery = useStackDetails({ serverid, stackname });
   const networksQuery = useStackNetworks({ serverid, stackname });
@@ -41,8 +38,6 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
   const stackStatsQuery = useStackStats(serverid, stackname, activeTab === 'stats');
   const { connectionStatus } = useStackWebSocket({ serverid, stackname });
   const stackPermissionsQuery = useStackPermissions({ serverid, stackname });
-
-  const [prevPermissions, setPrevPermissions] = useState(stackPermissionsQuery.data);
 
   const operations = useOperations({
     serverid: String(serverid),
@@ -69,30 +64,6 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
       showToast.error(error || 'Operation failed to start');
     },
   });
-
-  if (stackPermissionsQuery.data !== prevPermissions) {
-    setPrevPermissions(stackPermissionsQuery.data);
-    if (stackPermissionsQuery.data) {
-      const tabPermissionMap: Record<string, string | null> = {
-        services: null,
-        networks: null,
-        volumes: null,
-        environment: null,
-        images: null,
-        stats: null,
-        logs: PERM_LOGS_READ,
-        files: PERM_FILES_READ,
-      };
-
-      const currentTabPermission = tabPermissionMap[activeTab];
-      if (
-        currentTabPermission &&
-        !stackPermissionsQuery.data.permissions.includes(currentTabPermission)
-      ) {
-        setActiveTab('services');
-      }
-    }
-  }
 
   const allFetchesComplete =
     isRefreshing &&
@@ -158,28 +129,6 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
     stackStatsQuery.refetch();
   }, [stackDetailsQuery, networksQuery, volumesQuery, environmentVariablesQuery, stackStatsQuery]);
 
-  const handleExpandAll = useCallback(() => {
-    if (stackDetailsQuery.data?.services) {
-      setExpandedServices(new Set(stackDetailsQuery.data.services.map((service) => service.name)));
-    }
-  }, [stackDetailsQuery.data]);
-
-  const handleCollapseAll = useCallback(() => {
-    setExpandedServices(new Set());
-  }, []);
-
-  const toggleServiceExpanded = useCallback((serviceName: string) => {
-    setExpandedServices((prev) => {
-      const newSet = new Set(prev);
-      if (newSet.has(serviceName)) {
-        newSet.delete(serviceName);
-      } else {
-        newSet.add(serviceName);
-      }
-      return newSet;
-    });
-  }, []);
-
   const handleCopyDocumentation = useCallback(async () => {
     if (!stackDetailsQuery.data) return;
 
@@ -207,13 +156,10 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
   }, [stackDetailsQuery.data]);
 
   return {
-    activeTab,
     setActiveTab,
     advancedOperationsOpen,
     setAdvancedOperationsOpen,
     quickOperationState,
-    isRefreshing,
-    expandedServices,
 
     stackDetails: stackDetailsQuery.data,
     networks: networksQuery.data,
@@ -224,11 +170,7 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
     connectionStatus,
 
     loading: stackDetailsQuery.isLoading,
-    networksLoading: networksQuery.isLoading,
-    volumesLoading: volumesQuery.isLoading,
-    environmentLoading: environmentVariablesQuery.isLoading,
     statsLoading: stackStatsQuery.isLoading,
-    permissionsLoading: stackPermissionsQuery.isLoading,
 
     isFetching:
       stackDetailsQuery.isFetching ||
@@ -238,16 +180,10 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
       stackStatsQuery.isFetching,
 
     error: stackDetailsQuery.error,
-    networksError: networksQuery.error,
-    volumesError: volumesQuery.error,
-    environmentError: environmentVariablesQuery.error,
     statsError: stackStatsQuery.error,
 
     handleQuickOperation,
     handleRefreshAll,
-    handleExpandAll,
-    handleCollapseAll,
-    toggleServiceExpanded,
     handleCopyDocumentation,
     handleDownloadDocumentation,
     refetch: stackDetailsQuery.refetch,

@@ -13,9 +13,6 @@ interface UseTabsReturn {
   setActiveTab: (tabId: string) => void;
   updateTabContent: (tabId: string, content: string) => void;
   markTabClean: (tabId: string) => void;
-  getActiveTab: () => OpenTab | null;
-  hasUnsavedChanges: () => boolean;
-  getDirtyTabs: () => OpenTab[];
 }
 
 export function useTabs(): UseTabsReturn {
@@ -136,19 +133,6 @@ export function useTabs(): UseTabsReturn {
     );
   }, []);
 
-  const getActiveTab = useCallback(() => {
-    if (!activeTabId) return null;
-    return tabs.find((t) => t.id === activeTabId) || null;
-  }, [tabs, activeTabId]);
-
-  const hasUnsavedChanges = useCallback(() => {
-    return tabs.some((t) => t.isDirty);
-  }, [tabs]);
-
-  const getDirtyTabs = useCallback(() => {
-    return tabs.filter((t) => t.isDirty);
-  }, [tabs]);
-
   return {
     tabs,
     activeTabId,
@@ -160,8 +144,5 @@ export function useTabs(): UseTabsReturn {
     setActiveTab,
     updateTabContent,
     markTabClean,
-    getActiveTab,
-    hasUnsavedChanges,
-    getDirtyTabs,
   };
 }

@@ -228,33 +228,7 @@ export default function Layout({ children }: LayoutProps) {
     void logout();
   };
 
-  if (!user || pathname === '/auth/totp/verify') {
-    return (
-      <div className={theme.layout.authShell}>
-        <div className="flex min-h-screen flex-col justify-center py-12 sm:px-6 lg:px-8">
-          <div className="sm:mx-auto sm:w-full sm:max-w-md">
-            <div className="text-center">
-              <div
-                className={cn(
-                  'mx-auto mb-8 flex h-16 w-16 items-center justify-center rounded-2xl',
-                  theme.brand.accent
-                )}
-              >
-                <ServerIcon className="h-8 w-8" />
-              </div>
-              <h1 className={cn('text-3xl font-bold', theme.brand.titleColor)}>Berth</h1>
-              <p className={cn('mt-2 text-sm', theme.text.muted)}>
-                Docker Stack Management Platform
-              </p>
-            </div>
-          </div>
-          <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
-            <div className={theme.cards.auth}>{children}</div>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (!user) return null;
 
   const sidebarLink = (item: NavItem, badge?: { count: number; live: boolean }) => {
     const Icon = item.icon;

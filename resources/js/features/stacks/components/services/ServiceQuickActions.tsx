@@ -215,5 +215,3 @@ export const ServiceQuickActions = ({
     </div>
   );
 };
-
-export default ServiceQuickActions;

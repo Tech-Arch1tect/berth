@@ -12,5 +12,5 @@ export { StackCard } from './StackCard';
 export { useDashboardActivity } from '../hooks/useDashboardActivity';
 
 // Types
-export type { HealthSummary, DashboardStat } from '../types';
+export type { HealthSummary } from '../types';
 export type { ActivitySummary } from '../hooks/useDashboardActivity';

@@ -7,7 +7,6 @@ import { cn } from '../utils/cn';
 
 interface ServerNavigationProps {
   serverId: number;
-  serverName: string;
   className?: string;
 }
 

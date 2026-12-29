@@ -26,7 +26,6 @@ export const OperationTracker: React.FC<OperationTrackerProps> = ({
   const [expanded, setExpanded] = useState(false);
   const [prevIsComplete, setPrevIsComplete] = useState<boolean | null>(null);
   const operationRef = useRef<HTMLDivElement>(null);
-  const logsEndRef = useRef<HTMLDivElement>(null);
   const logsContainerRef = useRef<HTMLDivElement>(null);
   const { getOperationLogs } = useOperationsContext();
 
@@ -175,7 +174,6 @@ export const OperationTracker: React.FC<OperationTrackerProps> = ({
                   </div>
                 ))
               )}
-              <div ref={logsEndRef} />
             </div>
           </div>
         )}

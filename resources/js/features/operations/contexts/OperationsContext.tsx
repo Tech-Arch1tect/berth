@@ -29,7 +29,6 @@ interface OperationsContextType {
   addOperation: (operation: NewOperationInput) => void;
   removeOperation: (operationId: string) => void;
   clearCompleted: () => void;
-  updateOperation: (operationId: string, updates: Partial<RunningOperation>) => void;
   refresh: () => void;
   dockState: OperationsDockState;
   setDockState: (state: OperationsDockState) => void;
@@ -274,24 +273,6 @@ export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
 
   const [dockState, setDockState] = useState<OperationsDockState>('collapsed');
 
-  const updateOperation = useCallback((operationId: string, updates: Partial<RunningOperation>) => {
-    setOperationStates((prev) => {
-      const state = prev.get(operationId);
-      if (!state) return prev;
-
-      const newMap = new Map(prev);
-      newMap.set(operationId, {
-        ...state,
-        operation: {
-          ...state.operation,
-          ...updates,
-        },
-      });
-
-      return newMap;
-    });
-  }, []);
-
   const getOperationLogs = useCallback(
     (operationId: string): StreamMessage[] => {
       return operationStates.get(operationId)?.logs || [];
@@ -311,7 +292,6 @@ export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         addOperation,
         removeOperation,
         clearCompleted,
-        updateOperation,
         refresh: fetchRunningOperations,
         dockState,
         setDockState,

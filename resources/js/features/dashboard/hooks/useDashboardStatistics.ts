@@ -72,8 +72,6 @@ export const useDashboardStatistics = (servers: DashboardServer[]): DashboardSta
     }
   });
 
-  const configuredInactiveServers = servers.filter((s) => !s.is_active).length;
-  const totalOfflineServers = serversWithErrors + configuredInactiveServers;
   const totalActiveServers = activeServers.length;
 
   const healthSummary: HealthSummary = {
@@ -85,8 +83,6 @@ export const useDashboardStatistics = (servers: DashboardServer[]): DashboardSta
     serversLoading,
     serversOnline,
     totalActiveServers,
-    totalOfflineServers,
-    actuallyReachableServers: serversOnline,
   };
 
   const refetch = () => {

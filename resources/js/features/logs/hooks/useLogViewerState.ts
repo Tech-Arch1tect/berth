@@ -17,7 +17,6 @@ export function useLogViewerState({
   const [since, setSince] = useState('');
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [showTimestamps, setShowTimestamps] = useState(true);
-  const [isFilterPanelOpen, setIsFilterPanelOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [followMode, setFollowMode] = useState(true);
   const [silentLoading, setSilentLoading] = useState(false);
@@ -134,7 +133,6 @@ export function useLogViewerState({
   }, [logs]);
 
   const title = containerName || stackname;
-  const subtitle = containerName ? 'Container Logs' : 'Stack Logs';
 
   return {
     selectedContainer,
@@ -147,10 +145,7 @@ export function useLogViewerState({
     setAutoRefresh,
     showTimestamps,
     setShowTimestamps,
-    isFilterPanelOpen,
-    setIsFilterPanelOpen,
     copied,
-    followMode,
     setFollowMode,
     silentLoading,
 
@@ -167,7 +162,6 @@ export function useLogViewerState({
     logStats,
 
     title,
-    subtitle,
 
     handleRefresh,
     scrollToBottom,

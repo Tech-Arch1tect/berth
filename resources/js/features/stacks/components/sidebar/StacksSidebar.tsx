@@ -205,7 +205,6 @@ export const StacksSidebar: React.FC<StacksSidebarProps> = ({
                 filters={negativeFilters}
                 onFiltersChange={onNegativeFiltersChange}
                 isExpanded={showExclusionFilter}
-                onToggle={onToggleExclusionFilter}
               />
             </div>
           )}

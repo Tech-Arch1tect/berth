@@ -9,7 +9,6 @@ interface NegativeFiltersProps {
   onFiltersChange: (filters: string[]) => void;
   placeholder?: string;
   isExpanded: boolean;
-  onToggle: () => void;
 }
 
 export const NegativeFilters: React.FC<NegativeFiltersProps> = ({
@@ -17,7 +16,6 @@ export const NegativeFilters: React.FC<NegativeFiltersProps> = ({
   onFiltersChange,
   placeholder = 'Exclude stacks containing...',
   isExpanded,
-  onToggle: _onToggle,
 }) => {
   const [inputValue, setInputValue] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);

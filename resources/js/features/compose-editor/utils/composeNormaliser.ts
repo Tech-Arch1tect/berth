@@ -289,24 +289,8 @@ export function normaliseEnvFile(envFile: unknown): string[] {
   return [];
 }
 
-export function isRawPortString(port: unknown): port is string {
-  return typeof port === 'string';
-}
-
-export function isRawVolumeString(volume: unknown): volume is string {
-  return typeof volume === 'string';
-}
-
-export function isEnvironmentArray(env: unknown): env is string[] {
-  return Array.isArray(env) && (env.length === 0 || typeof env[0] === 'string');
-}
-
 export function hasEnvVars(value: string | undefined): boolean {
   return value?.includes('${') ?? false;
-}
-
-export function isDependsOnArray(deps: unknown): deps is string[] {
-  return Array.isArray(deps) && (deps.length === 0 || typeof deps[0] === 'string');
 }
 
 export function normaliseServiceConfig(service: unknown): ComposeServiceConfig {

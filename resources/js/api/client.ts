@@ -36,10 +36,6 @@ export function configureApiClient(
   };
 }
 
-export function resetApiClient(): void {
-  config = { ...defaultConfig };
-}
-
 export type AuthHooks = {
   getAccessToken: () => string | null;
   onUnauthorized: () => Promise<string | null>;

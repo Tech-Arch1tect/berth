@@ -230,7 +230,7 @@ export default function Maintenance() {
         />
       </div>
 
-      <ServerNavigation serverId={serverid} serverName={server.name} />
+      <ServerNavigation serverId={serverid} />
 
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <div className="flex-shrink-0 border-b border-zinc-200 dark:border-zinc-800">

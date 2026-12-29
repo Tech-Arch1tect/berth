@@ -3,25 +3,7 @@ export type {
   ComposeChanges,
   ServiceChanges,
   NewServiceConfig,
-  UpdateComposeRequest,
-  UpdateComposeResponse,
-  PortMapping,
-  CommandConfig,
-  DependsOnConfig,
-  HealthcheckConfig,
-  DeployConfig,
-  BuildConfig,
-  ResourcesConfig,
-  RestartPolicyConfig,
-  PlacementConfig,
-  PlacementPreference,
   UpdateRollbackConfig,
-  NetworkConfig,
-  VolumeConfig,
-  SecretConfig,
-  ConfigConfig,
-  IpamConfig,
-  IpamPool,
   ServiceNetworkConfig,
 } from '../../api/generated/models';
 
@@ -38,8 +20,6 @@ export interface ComposePort {
   rawValue?: string;
 }
 
-export type RawComposePort = string | number | ComposePort;
-
 export interface ComposeVolumeMount {
   type: string;
   source: string;
@@ -50,8 +30,6 @@ export interface ComposeVolumeMount {
   tmpfs?: Record<string, unknown>;
   rawValue?: string;
 }
-
-export type RawComposeVolumeMount = string | ComposeVolumeMount;
 
 export interface ComposeHealthcheck {
   test?: string[];
@@ -68,10 +46,6 @@ export interface ComposeDependsOn {
   required?: boolean;
   restart?: boolean;
 }
-
-export type RawComposeEnvironment = string[] | Record<string, string | null>;
-
-export type RawComposeDependsOn = string[] | Record<string, ComposeDependsOn>;
 
 export interface ComposeDeploy {
   mode?: string;
@@ -125,33 +99,6 @@ export interface ComposeServiceConfig {
   cap_drop?: string[];
   devices?: string[];
   dns?: string[];
-  extra_hosts?: string[];
-  logging?: { driver?: string; options?: Record<string, string> };
-}
-
-export interface RawComposeServiceConfig {
-  image?: string;
-  build?: ComposeBuild | string;
-  command?: string[] | string | null;
-  entrypoint?: string[] | string | null;
-  ports?: RawComposePort[];
-  volumes?: RawComposeVolumeMount[];
-  environment?: RawComposeEnvironment;
-  env_file?: string[] | string;
-  depends_on?: RawComposeDependsOn;
-  healthcheck?: ComposeHealthcheck;
-  init?: boolean;
-  deploy?: ComposeDeploy;
-  networks?: Record<string, { aliases?: string[]; ipv4_address?: string } | null> | string[];
-  labels?: Record<string, string> | string[];
-  restart?: string;
-  working_dir?: string;
-  user?: string;
-  privileged?: boolean;
-  cap_add?: string[];
-  cap_drop?: string[];
-  devices?: string[];
-  dns?: string[] | string;
   extra_hosts?: string[];
   logging?: { driver?: string; options?: Record<string, string> };
 }
