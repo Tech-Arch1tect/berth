@@ -152,6 +152,15 @@ type Graph struct {
 	SPASvc *spa.Service
 
 	Hooks []Hook
+
+	Restart chan struct{}
+}
+
+func (g *Graph) requestRestart() {
+	select {
+	case g.Restart <- struct{}{}:
+	default:
+	}
 }
 
 func Build(
@@ -168,6 +177,8 @@ func Build(
 		DB:     db,
 		Echo:   e,
 		SSL:    ssl,
+
+		Restart: make(chan struct{}, 1),
 	}
 
 	g.Crypto = crypto.NewCrypto(cfg.Custom.EncryptionSecret)
@@ -294,8 +305,8 @@ func Build(
 	g.RetentionWorker = retention.NewWorker(cfg.Retention.Interval, logger, retentionTasks(cfg, g)...)
 	g.addHook("retention worker", g.RetentionWorker.Start, g.RetentionWorker.Stop)
 
-	g.DataExportSvc = dataexport.NewService(db, logger)
-	g.DataExportHandler = dataexport.NewHandler(logger, g.DataExportSvc)
+	g.DataExportSvc = dataexport.NewService(db, g.Crypto, jwtSvc, logger)
+	g.DataExportHandler = dataexport.NewHandler(logger, g.DataExportSvc, g.requestRestart)
 
 	g.ImageUpdatesSvc = imageupdates.NewService(db, g.AgentSvc, g.ServerSvc, g.Crypto, logger, cfg)
 	g.ImageUpdatesAPIHandler = imageupdates.NewAPIHandler(g.ImageUpdatesSvc, logger)

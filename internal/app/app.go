@@ -77,17 +77,33 @@ func (a *App) Start() error {
 	return nil
 }
 
-func (a *App) Run() {
+func (a *App) Run() (restart bool) {
 	if err := a.Start(); err != nil {
 		log.Fatalf("Failed to start application: %v", err)
 	}
 
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigChan)
 
-	<-sigChan
-	a.logger.Info("Received shutdown signal, stopping gracefully...")
+	select {
+	case <-sigChan:
+		a.logger.Info("Received shutdown signal, stopping gracefully...")
+	case <-a.graph.Restart:
+		a.logger.Info("Data was replaced, restarting...")
+		restart = true
+	}
 	a.Stop()
+	if sqlDB, err := a.graph.DB.DB(); err == nil {
+		_ = sqlDB.Close()
+	}
+
+	select {
+	case <-sigChan:
+		return false
+	default:
+		return restart
+	}
 }
 
 func (a *App) Stop() {
@@ -106,7 +122,8 @@ func (a *App) Stop() {
 }
 
 func Run() {
-	NewApp(nil).Run()
+	for NewApp(nil).Run() {
+	}
 }
 
 func resolveConfig(opts *AppOptions) *config.Config {

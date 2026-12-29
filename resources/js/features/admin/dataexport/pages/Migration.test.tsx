@@ -7,6 +7,9 @@ import {
 } from '../../../../shared/testing/renderWithApi';
 import Migration from './Migration';
 
+const { logout } = vi.hoisted(() => ({ logout: vi.fn() }));
+vi.mock('../../../../shared/auth/auth-context', () => ({ useAuth: () => ({ logout }) }));
+
 const EXPORT = 'POST /api/v1/admin/migration/export';
 const IMPORT = 'POST /api/v1/admin/migration/import';
 const PASSWORD = 'a long enough password';
@@ -15,13 +18,18 @@ const imported = {
   body: {
     success: true,
     data: {
-      encryption_secret: 'imported-secret',
       summary: {
         users_imported: 4,
         roles_imported: 3,
         servers_imported: 2,
         permissions_imported: 9,
         totp_secrets_imported: 1,
+        registry_credentials_imported: 5,
+        s3_buckets_imported: 6,
+        api_keys_imported: 7,
+        monitoring_tokens_imported: 8,
+        notification_destinations_imported: 10,
+        scheduled_jobs_imported: 11,
       },
     },
   },
@@ -47,6 +55,7 @@ const openImport = (routes: ApiRoutes) => {
 
 beforeEach(() => {
   downloads.length = 0;
+  logout.mockClear();
   window.URL.createObjectURL = vi.fn().mockReturnValue('blob:backup');
   window.URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
@@ -107,20 +116,18 @@ describe('Migration import', () => {
     expect(body.backup_file.name).toBe('berth-backup.json');
   });
 
-  it('keeps the encryption secret on screen until it is dismissed on purpose', async () => {
+  it('shows what was imported until the user goes to sign in', async () => {
     openImport({ [IMPORT]: imported });
-    const confirm = screen.queryByRole('button', { name: 'Replace all data' });
-    if (confirm) fireEvent.click(confirm);
+    click('Replace all data');
 
-    expect(await screen.findByText(/ENCRYPTION_SECRET=imported-secret/)).toBeTruthy();
-    expect(screen.getByText(/2 servers imported/)).toBeTruthy();
+    expect(await screen.findByText('Servers: 2')).toBeTruthy();
+    expect(screen.getByText('Schedules: 11')).toBeTruthy();
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
-    expect(screen.getByText(/ENCRYPTION_SECRET=imported-secret/)).toBeTruthy();
+    expect(screen.getByText('Servers: 2')).toBeTruthy();
+    expect(logout).not.toHaveBeenCalled();
 
-    click('Close');
-    expect(screen.queryByText(/ENCRYPTION_SECRET=imported-secret/)).toBeNull();
-    expect(input('password').value).toBe('');
-    expect(input('file').files).toHaveLength(0);
+    click('Go to sign in');
+    expect(logout).toHaveBeenCalledOnce();
   });
 
   it('shows why the import failed and keeps the password', async () => {

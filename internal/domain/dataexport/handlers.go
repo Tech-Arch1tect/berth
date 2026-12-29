@@ -4,6 +4,7 @@ import (
 	"berth/internal/domain/authz"
 	"berth/internal/pkg/response"
 	"berth/internal/pkg/validation"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,12 +18,14 @@ import (
 type Handler struct {
 	logger  *zap.Logger
 	service *Service
+	restart func()
 }
 
-func NewHandler(logger *zap.Logger, service *Service) *Handler {
+func NewHandler(logger *zap.Logger, service *Service, restart func()) *Handler {
 	return &Handler{
 		logger:  logger,
 		service: service,
+		restart: restart,
 	}
 }
 
@@ -134,22 +137,29 @@ func (h *Handler) Import(c echo.Context) error {
 		zap.Int("file_size", len(encryptedData)),
 	)
 
-	result, err := h.service.ImportData(encryptedData, password)
+	summary, err := h.service.ImportData(encryptedData, password)
+	for _, refusal := range importRefusals {
+		if errors.Is(err, refusal) {
+			h.logger.Warn("import refused",
+				zap.Error(err),
+				zap.Uint("user_id", userID),
+			)
+			return echo.NewHTTPError(http.StatusBadRequest, refusal.Error())
+		}
+	}
 	if err != nil {
 		h.logger.Error("failed to import data",
 			zap.Error(err),
 			zap.Uint("user_id", userID),
 		)
-		return echo.NewHTTPError(http.StatusInternalServerError, "Import failed: "+err.Error())
+		return echo.NewHTTPError(http.StatusInternalServerError, "Import failed. Nothing was changed")
 	}
+	h.restart()
 
 	h.logger.Info("data import completed successfully",
 		zap.Uint("user_id", userID),
-		zap.Any("summary", result.Summary),
+		zap.Any("summary", summary),
 	)
 
-	return response.OK(c, ImportData{
-		EncryptionSecret: result.EncryptionSecret,
-		Summary:          result.Summary,
-	})
+	return response.OK(c, ImportData{Summary: summary})
 }

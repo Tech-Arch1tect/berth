@@ -58,4 +58,6 @@ func TestRequestBodiesAreLimitedByRoute(t *testing.T) {
 	assert.Equal(t, http.StatusRequestEntityTooLarge, send(uploadPath, contentType, tooLarge, authorised))
 	withinUploadLimit, contentType := upload(3 << 19)
 	assert.Equal(t, http.StatusOK, send(uploadPath, contentType, withinUploadLimit, authorised), "a 1.5 MiB upload is over the default limit but within the upload limit")
+	assert.Equal(t, http.StatusRequestEntityTooLarge, send(migrationImportRoute, contentType, tooLarge, authorised))
+	assert.Equal(t, http.StatusBadRequest, send(migrationImportRoute, contentType, withinUploadLimit, authorised), "a 1.5 MiB import must reach the handler")
 }

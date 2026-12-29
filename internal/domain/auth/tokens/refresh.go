@@ -65,6 +65,9 @@ func (s *Service) ValidateRefresh(tokenString string) (*RefreshToken, error) {
 		s.db.Delete(&row)
 		return nil, ErrRefreshExpired
 	}
+	if s.signInEnded(row.CreatedAt) {
+		return nil, ErrRefreshNotFound
+	}
 	return &row, nil
 }
 

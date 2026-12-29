@@ -32,6 +32,6 @@ func Models() []any {
 		&notifications.Destination{}, &schedules.JobDestination{}, &schedules.RunNotification{},
 		&totp.TOTPSecret{}, &totp.UsedCode{},
 		&auth.PasswordResetToken{}, &auth.EmailVerificationToken{},
-		&tokens.RevokedToken{}, &tokens.RefreshToken{},
+		&tokens.RevokedToken{}, &tokens.RefreshToken{}, &tokens.SignInCutoff{},
 	)
 }

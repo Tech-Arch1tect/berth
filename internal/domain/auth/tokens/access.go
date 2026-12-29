@@ -100,6 +100,10 @@ func (s *Service) parseToken(tokenString string) (*Claims, error) {
 		return nil, ErrInvalid
 	}
 
+	if claims.IssuedAt == nil || s.signInEnded(claims.IssuedAt.Time) {
+		return nil, ErrRevoked
+	}
+
 	if s.revokeEnabled {
 		revoked, err := s.isJTIRevoked(claims.JTI)
 		if err != nil {

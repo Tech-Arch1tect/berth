@@ -49,6 +49,11 @@ type RotationResult struct {
 	ExpiresAt      time.Time
 }
 
+type SignInCutoff struct {
+	ID      uint      `gorm:"primarykey"`
+	EndedAt time.Time `gorm:"not null"`
+}
+
 type RevokedToken struct {
 	ID        uint           `json:"id" gorm:"primarykey"`
 	CreatedAt time.Time      `json:"created_at"`

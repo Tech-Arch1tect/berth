@@ -80,7 +80,7 @@ func NewEcho(cfg *config.Config, logger *zap.Logger) *echo.Echo {
 var uploadRoutes = map[string]bool{
 	"/api/v1/servers/:serverid/stacks/:stackname/files/upload": true,
 	"/api/v1/servers/:serverid/stacks/:stackname/files/write":  true,
-	"/api/v1/migration/import":                                 true,
+	"/api/v1/admin/migration/import":                           true,
 }
 
 func limitRequestBodies(defaultLimit, uploadLimit int64) echo.MiddlewareFunc {

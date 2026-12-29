@@ -4,37 +4,50 @@ import { AdminPage } from '../../../../shared/components/AdminPage';
 import { Banner } from '../../../../shared/components/Banner';
 import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
-import { CopyButton } from '../../../../shared/components/CopyButton';
 import { Modal } from '../../../../shared/components/Modal';
 import { Tabs } from '../../../../shared/components/Tabs';
 import { TextField } from '../../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
-import { cn } from '../../../../shared/utils/cn';
 import { downloadBlob } from '../../../../shared/utils/download';
 import { theme } from '../../../../shared/theme';
+import { useAuth } from '../../../../shared/auth/auth-context';
 import {
   postApiV1AdminMigrationExport,
   postApiV1AdminMigrationImport,
 } from '../../../../api/generated/admin/admin';
-import type { ImportData } from '../../../../api/generated/models';
+import type { ImportData, ImportSummary } from '../../../../api/generated/models';
 
 const EXPORTED = [
-  'All users, roles, and permissions with original IDs preserved',
-  'Server configurations and access tokens with original IDs',
-  'TOTP secrets for 2FA users with original IDs',
-  'Role-based access control settings and relationships',
-  'Encryption secret for reference (not imported)',
-  'Auto-increment sequence information for proper reset',
+  'Users with their passwords and two-factor secrets, roles and permissions',
+  'Servers with their access tokens, backup passwords and agent certificate records',
+  'The agent certificate authority with its private keys',
+  'Registry credentials and S3 buckets',
+  'API keys, monitoring tokens, notification destinations and schedules',
+  'Not included: operation logs, scan results, audit logs and the backups themselves',
 ];
 
 const REPLACED = [
-  'All users, roles, permissions, servers, and TOTP secrets will be replaced',
-  'Original IDs and relationships will be preserved',
-  'Auto-increment sequences will be properly reset',
-  'Ensure you have a backup of current data',
-  'Server agents must be reconfigured after import',
-  'You will need to update your .env file with the encryption secret',
+  'Everything an export contains is replaced by what is in the file',
+  'Operation logs, scan results and schedule history are deleted. The security audit log is kept',
+  'Everyone is signed out, and API keys that are not in the file stop working',
+  'Schedules arrive paused, so two Berth servers do not both run them',
+  'Berth restarts, which closes open terminals and stops following running operations',
+  'Export this Berth server first if you may want its data back',
+];
+
+const SUMMARY: [keyof ImportSummary, string][] = [
+  ['users_imported', 'Users'],
+  ['roles_imported', 'Roles'],
+  ['permissions_imported', 'Permissions'],
+  ['totp_secrets_imported', 'Two-factor secrets'],
+  ['servers_imported', 'Servers'],
+  ['registry_credentials_imported', 'Registry credentials'],
+  ['s3_buckets_imported', 'S3 buckets'],
+  ['api_keys_imported', 'API keys'],
+  ['monitoring_tokens_imported', 'Monitoring tokens'],
+  ['notification_destinations_imported', 'Notification destinations'],
+  ['scheduled_jobs_imported', 'Schedules'],
 ];
 
 function Points({ title, points }: { title: string; points: string[] }) {
@@ -98,7 +111,7 @@ function ImportForm({ onImported }: { onImported: (result: ImportData) => void }
   const replacement = useDeleteConfirm<File>({
     title: 'Replace All Data',
     message: (backup) =>
-      `Replace every user, role, permission, server and TOTP secret on this Berth server with the contents of "${backup.name}"?`,
+      `Replace the whole setup of this Berth server with the contents of "${backup.name}"? Everyone is signed out, including you.`,
     confirmText: 'Replace all data',
     remove: async (backup_file) =>
       onImported((await postApiV1AdminMigrationImport({ backup_file, password })).data),
@@ -151,13 +164,13 @@ function ImportForm({ onImported }: { onImported: (result: ImportData) => void }
 export default function Migration() {
   const [activeTab, setActiveTab] = useState('export');
   const [result, setResult] = useState<ImportData | null>(null);
-  const secretLine = `ENCRYPTION_SECRET=${result?.encryption_secret}`;
+  const { logout } = useAuth();
 
   return (
     <>
       <AdminPage
         title="Data Migration"
-        description="Export and import your Berth configuration data including users, servers, roles, and permissions."
+        description="Move a whole Berth setup, including its credentials, to another Berth server."
       >
         <Tabs
           tabs={[
@@ -167,56 +180,34 @@ export default function Migration() {
           activeTab={activeTab}
           onTabChange={setActiveTab}
         >
-          {activeTab === 'export' ? (
-            <ExportForm />
-          ) : (
-            <ImportForm key={result ? 'imported' : 'ready'} onImported={setResult} />
-          )}
+          {activeTab === 'export' ? <ExportForm /> : <ImportForm onImported={setResult} />}
         </Tabs>
       </AdminPage>
 
       {result && (
         <Modal
           isOpen
-          onClose={() => setResult(null)}
-          title="Import Completed Successfully"
+          onClose={() => void logout()}
+          title="Import Complete"
           size="lg"
           closeOnOverlayClick={false}
           footer={
-            <Button tone="primary" onClick={() => setResult(null)}>
-              Close
+            <Button tone="primary" onClick={() => void logout()}>
+              Go to sign in
             </Button>
           }
         >
           <div className="space-y-4">
             <Banner tone="success">
               <Points
-                title="Import Summary"
-                points={[
-                  `${result.summary.users_imported} users imported`,
-                  `${result.summary.roles_imported} roles imported`,
-                  `${result.summary.servers_imported} servers imported`,
-                  `${result.summary.permissions_imported} permissions imported`,
-                  `${result.summary.totp_secrets_imported} TOTP secrets imported`,
-                ]}
+                title="Imported"
+                points={SUMMARY.map(([key, label]) => `${label}: ${result.summary[key]}`)}
               />
             </Banner>
-            <Banner tone="warning">
-              Replace the ENCRYPTION_SECRET line in Berth&apos;s .env file with this one, then
-              restart Berth. This page does not show the secret again.
+            <Banner tone="info">
+              Berth is restarting. Sign in with an account from the imported file. Schedules are
+              paused until you resume them.
             </Banner>
-            <div className="flex items-center gap-2">
-              <code
-                className={cn(
-                  'min-w-0 flex-1 break-all rounded-lg p-3 text-xs',
-                  theme.surface.code,
-                  theme.text.standard
-                )}
-              >
-                {secretLine}
-              </code>
-              <CopyButton text={secretLine} label="Copy the encryption secret line" />
-            </div>
           </div>
         </Modal>
       )}

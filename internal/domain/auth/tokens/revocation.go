@@ -1,10 +1,45 @@
 package tokens
 
 import (
+	"fmt"
 	"time"
 
 	"go.uber.org/zap"
+	"gorm.io/gorm"
 )
+
+func (s *Service) EndAllSignIns(tx *gorm.DB) error {
+	cutoff := SignInCutoff{ID: 1, EndedAt: time.Now()}
+	if err := tx.Save(&cutoff).Error; err != nil {
+		return fmt.Errorf("failed to end existing sign-ins: %w", err)
+	}
+	s.mu.Lock()
+	s.signInsEndedAt = cutoff.EndedAt
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Service) loadSignInCutoff() error {
+	if s.db == nil {
+		return nil
+	}
+	var cutoffs []SignInCutoff
+	if err := s.db.Limit(1).Find(&cutoffs).Error; err != nil {
+		return err
+	}
+	if len(cutoffs) == 1 {
+		s.mu.Lock()
+		s.signInsEndedAt = cutoffs[0].EndedAt
+		s.mu.Unlock()
+	}
+	return nil
+}
+
+func (s *Service) signInEnded(issuedAt time.Time) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return !s.signInsEndedAt.IsZero() && !issuedAt.After(s.signInsEndedAt)
+}
 
 func (s *Service) RevokeToken(jti string, expiresAt time.Time) error {
 	if !s.revokeEnabled {

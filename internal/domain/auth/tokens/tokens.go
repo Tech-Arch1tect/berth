@@ -19,6 +19,7 @@ type Service struct {
 
 	mu             sync.RWMutex
 	revokedJTIs    map[string]time.Time
+	signInsEndedAt time.Time
 	revokePersist  bool
 	revokeEnabled  bool
 	cleanupStop    chan struct{}
@@ -46,6 +47,9 @@ func NewService(cfg *config.Config, db *gorm.DB, logger *zap.Logger) (*Service, 
 }
 
 func (s *Service) Start(context.Context) error {
+	if err := s.loadSignInCutoff(); err != nil {
+		return fmt.Errorf("load sign-in cutoff: %w", err)
+	}
 	if s.revokePersist {
 		if err := s.loadRevokedFromDB(); err != nil {
 			return fmt.Errorf("load revoked tokens: %w", err)

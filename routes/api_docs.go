@@ -1677,7 +1677,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/admin/migration/export").
 		Tags("admin").
 		Summary("Export data").
-		Description("Export all configuration data (users, roles, servers, etc.) as an encrypted backup file. Requires admin.system.export permission.").
+		Description("Export the whole setup (users, roles, servers with their credentials, registries, buckets, API keys, notifications and schedules) as a file encrypted with the given password. Requires admin.system.export permission.").
 		Body(dataexport.ExportRequest{}, "Export password (min 12 characters)").
 		ResponseBinary(http.StatusOK, "application/octet-stream", "Encrypted backup file").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request or password too short").
@@ -1690,12 +1690,12 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/admin/migration/import").
 		Tags("admin").
 		Summary("Import data").
-		Description("Import configuration data from an encrypted backup file. WARNING: This will completely replace all existing data. Requires admin.system.import permission.").
+		Description("Replace the whole setup with the contents of an export. Operation logs, scans and other history are cleared, the security audit log is kept, schedules arrive paused and everyone is signed out. Berth then restarts. Requires admin.system.import permission.").
 		BodyMultipart("Backup file and decryption password").
 		Field("password", true).
 		FileField("backup_file", true).
 		Response(http.StatusOK, response.Response[dataexport.ImportData]{}, "Import completed successfully").
-		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid request or missing file/password").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Missing file or password, or the file cannot be imported. Nothing was changed").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Admin access required").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Import failed").
