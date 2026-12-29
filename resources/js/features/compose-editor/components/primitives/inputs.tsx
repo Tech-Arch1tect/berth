@@ -54,6 +54,7 @@ export function SelectInput({
   options,
   ...select
 }: InputProps<string> & { options: Record<string, string> }) {
+  const shown = value && !(value in options) ? { ...options, [value]: value } : options;
   return (
     <SelectField
       {...select}
@@ -61,7 +62,7 @@ export function SelectInput({
       value={value ?? ''}
       onChange={(next) => onChange(next || undefined)}
     >
-      {Object.entries(options).map(([option, label]) => (
+      {Object.entries(shown).map(([option, label]) => (
         <option key={option} value={option}>
           {label}
         </option>

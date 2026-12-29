@@ -9,26 +9,23 @@ import React, {
 import {
   ComposeConfig,
   ComposeServiceConfig,
-  ComposeNetworkConfig,
-  ComposeVolumeConfig,
-  ComposeSecretConfig,
-  ComposeConfigConfig,
+  ResourceConfigs,
+  ResourceKind,
   ServiceChanges,
   NewServiceConfig,
   ComposeChanges as ApiComposeChanges,
   RawComposeConfig,
 } from '../types';
 import { normaliseComposeConfig } from '../utils/composeNormaliser';
-import { applyEntryChanges } from '../utils/entryChanges';
+import { applyEntryChanges, changedEntries } from '../utils/entryChanges';
 
-export type EditorSection = 'services' | 'networks' | 'volumes' | 'secrets' | 'configs' | 'preview';
+export type EditorSection = 'services' | ResourceKind | 'preview';
+
+type ResourceChanges = { [K in ResourceKind]: Record<string, ResourceConfigs[K] | null> };
 
 interface PendingChanges {
   serviceChanges: Record<string, ServiceChanges>;
-  networkChanges: Record<string, ComposeNetworkConfig | null>;
-  volumeChanges: Record<string, ComposeVolumeConfig | null>;
-  secretChanges: Record<string, ComposeSecretConfig | null>;
-  configChanges: Record<string, ComposeConfigConfig | null>;
+  resourceChanges: ResourceChanges;
   addServices: Record<string, NewServiceConfig>;
   deleteServices: string[];
   renameServices: Record<string, string>;
@@ -36,10 +33,7 @@ interface PendingChanges {
 
 const emptyChanges: PendingChanges = {
   serviceChanges: {},
-  networkChanges: {},
-  volumeChanges: {},
-  secretChanges: {},
-  configChanges: {},
+  resourceChanges: { networks: {}, volumes: {}, secrets: {}, configs: {} },
   addServices: {},
   deleteServices: [],
   renameServices: {},
@@ -65,12 +59,8 @@ type Action =
   | { type: 'ADD_SERVICE'; payload: { serviceName: string; config: NewServiceConfig } }
   | { type: 'DELETE_SERVICE'; payload: string }
   | { type: 'RENAME_SERVICE'; payload: { oldName: string; newName: string } }
-  | { type: 'SET_NETWORKS'; payload: Record<string, ComposeNetworkConfig | null> }
-  | { type: 'SET_VOLUMES'; payload: Record<string, ComposeVolumeConfig | null> }
-  | { type: 'SET_SECRETS'; payload: Record<string, ComposeSecretConfig | null> }
-  | { type: 'SET_CONFIGS'; payload: Record<string, ComposeConfigConfig | null> }
-  | { type: 'RESET_CHANGES' }
-  | { type: 'CLEAR_CHANGES_AFTER_SAVE' };
+  | { type: 'SET_RESOURCES'; payload: Partial<ResourceChanges> }
+  | { type: 'RESET_CHANGES' };
 
 const initialState: ComposeEditorState = {
   composeData: null,
@@ -205,57 +195,17 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
       };
     }
 
-    case 'SET_NETWORKS': {
+    case 'SET_RESOURCES':
       return {
         ...state,
         previewViewed: false,
         pendingChanges: {
           ...state.pendingChanges,
-          networkChanges: action.payload,
+          resourceChanges: { ...state.pendingChanges.resourceChanges, ...action.payload },
         },
       };
-    }
-
-    case 'SET_VOLUMES': {
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          volumeChanges: action.payload,
-        },
-      };
-    }
-
-    case 'SET_SECRETS': {
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          secretChanges: action.payload,
-        },
-      };
-    }
-
-    case 'SET_CONFIGS': {
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          configChanges: action.payload,
-        },
-      };
-    }
 
     case 'RESET_CHANGES':
-      return {
-        ...state,
-        pendingChanges: { ...emptyChanges },
-        previewViewed: false,
-      };
-    case 'CLEAR_CHANGES_AFTER_SAVE':
       return {
         ...state,
         pendingChanges: { ...emptyChanges },
@@ -266,48 +216,21 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
   }
 }
 
-function hasAnyChanges(changes: PendingChanges): boolean {
-  return (
-    Object.keys(changes.serviceChanges).length > 0 ||
-    Object.keys(changes.networkChanges).length > 0 ||
-    Object.keys(changes.volumeChanges).length > 0 ||
-    Object.keys(changes.secretChanges).length > 0 ||
-    Object.keys(changes.configChanges).length > 0 ||
-    Object.keys(changes.addServices).length > 0 ||
-    changes.deleteServices.length > 0 ||
-    Object.keys(changes.renameServices).length > 0
-  );
-}
-
 function toApiChanges(changes: PendingChanges): ApiComposeChanges {
-  const apiChanges: ApiComposeChanges = {};
-
-  if (Object.keys(changes.serviceChanges).length > 0) {
-    apiChanges.service_changes = changes.serviceChanges;
-  }
-  if (Object.keys(changes.networkChanges).length > 0) {
-    apiChanges.network_changes = changes.networkChanges;
-  }
-  if (Object.keys(changes.volumeChanges).length > 0) {
-    apiChanges.volume_changes = changes.volumeChanges;
-  }
-  if (Object.keys(changes.secretChanges).length > 0) {
-    apiChanges.secret_changes = changes.secretChanges;
-  }
-  if (Object.keys(changes.configChanges).length > 0) {
-    apiChanges.config_changes = changes.configChanges;
-  }
-  if (Object.keys(changes.addServices).length > 0) {
-    apiChanges.add_services = changes.addServices;
-  }
-  if (changes.deleteServices.length > 0) {
-    apiChanges.delete_services = changes.deleteServices;
-  }
-  if (Object.keys(changes.renameServices).length > 0) {
-    apiChanges.rename_services = changes.renameServices;
-  }
-
-  return apiChanges;
+  const { networks, volumes, secrets, configs } = changes.resourceChanges;
+  const all: ApiComposeChanges = {
+    service_changes: changes.serviceChanges,
+    network_changes: networks,
+    volume_changes: volumes,
+    secret_changes: secrets,
+    config_changes: configs,
+    add_services: changes.addServices,
+    delete_services: changes.deleteServices,
+    rename_services: changes.renameServices,
+  };
+  return Object.fromEntries(
+    Object.entries(all).filter(([, change]) => Object.keys(change).length > 0)
+  );
 }
 
 interface ComposeEditorContextType {
@@ -323,18 +246,14 @@ interface ComposeEditorContextType {
   addService: (serviceName: string, config: NewServiceConfig) => void;
   deleteService: (serviceName: string) => void;
   renameService: (oldName: string, newName: string) => void;
-  setNetworks: (networks: Record<string, ComposeNetworkConfig | null>) => void;
-  setVolumes: (volumes: Record<string, ComposeVolumeConfig | null>) => void;
-  setSecrets: (secrets: Record<string, ComposeSecretConfig | null>) => void;
-  setConfigs: (configs: Record<string, ComposeConfigConfig | null>) => void;
+  setResources: <K extends ResourceKind>(
+    kind: K,
+    resources: Record<string, ResourceConfigs[K]>
+  ) => void;
   resetChanges: () => void;
-  clearChangesAfterSave: () => void;
   getOriginalService: (serviceName: string) => ComposeServiceConfig | undefined;
   getServiceConfig: (serviceName: string) => ComposeServiceConfig | undefined;
-  getEffectiveNetworks: () => Record<string, ComposeNetworkConfig>;
-  getEffectiveVolumes: () => Record<string, ComposeVolumeConfig>;
-  getEffectiveSecrets: () => Record<string, ComposeSecretConfig>;
-  getEffectiveConfigs: () => Record<string, ComposeConfigConfig>;
+  getResources: <K extends ResourceKind>(kind: K) => Record<string, ResourceConfigs[K]>;
 }
 
 const ComposeEditorContext = createContext<ComposeEditorContextType | undefined>(undefined);
@@ -346,8 +265,8 @@ export interface ComposeEditorProviderProps {
 export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ children }) => {
   const [state, dispatch] = useReducer(reducer, initialState);
 
-  const isDirty = hasAnyChanges(state.pendingChanges);
   const apiChanges = useMemo(() => toApiChanges(state.pendingChanges), [state.pendingChanges]);
+  const isDirty = Object.keys(apiChanges).length > 0;
 
   const setComposeData = useCallback((data: RawComposeConfig | ComposeConfig) => {
     const normalised = normaliseComposeConfig(data);
@@ -386,28 +305,19 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
     dispatch({ type: 'RENAME_SERVICE', payload: { oldName, newName } });
   }, []);
 
-  const setNetworks = useCallback((networks: Record<string, ComposeNetworkConfig | null>) => {
-    dispatch({ type: 'SET_NETWORKS', payload: networks });
-  }, []);
-
-  const setVolumes = useCallback((volumes: Record<string, ComposeVolumeConfig | null>) => {
-    dispatch({ type: 'SET_VOLUMES', payload: volumes });
-  }, []);
-
-  const setSecrets = useCallback((secrets: Record<string, ComposeSecretConfig | null>) => {
-    dispatch({ type: 'SET_SECRETS', payload: secrets });
-  }, []);
-
-  const setConfigs = useCallback((configs: Record<string, ComposeConfigConfig | null>) => {
-    dispatch({ type: 'SET_CONFIGS', payload: configs });
-  }, []);
+  const setResources = useCallback(
+    <K extends ResourceKind>(kind: K, resources: Record<string, ResourceConfigs[K]>) => {
+      const original = state.composeData?.[kind] as Record<string, ResourceConfigs[K]> | undefined;
+      dispatch({
+        type: 'SET_RESOURCES',
+        payload: { [kind]: changedEntries(original, resources) },
+      });
+    },
+    [state.composeData]
+  );
 
   const resetChanges = useCallback(() => {
     dispatch({ type: 'RESET_CHANGES' });
-  }, []);
-
-  const clearChangesAfterSave = useCallback(() => {
-    dispatch({ type: 'CLEAR_CHANGES_AFTER_SAVE' });
   }, []);
 
   const getOriginalService = useCallback(
@@ -445,24 +355,13 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
     [state.pendingChanges, getOriginalService]
   );
 
-  const getEffectiveNetworks = useCallback(
-    () => applyEntryChanges(state.composeData?.networks, state.pendingChanges.networkChanges),
-    [state.composeData, state.pendingChanges.networkChanges]
-  );
-
-  const getEffectiveVolumes = useCallback(
-    () => applyEntryChanges(state.composeData?.volumes, state.pendingChanges.volumeChanges),
-    [state.composeData, state.pendingChanges.volumeChanges]
-  );
-
-  const getEffectiveSecrets = useCallback(
-    () => applyEntryChanges(state.composeData?.secrets, state.pendingChanges.secretChanges),
-    [state.composeData, state.pendingChanges.secretChanges]
-  );
-
-  const getEffectiveConfigs = useCallback(
-    () => applyEntryChanges(state.composeData?.configs, state.pendingChanges.configChanges),
-    [state.composeData, state.pendingChanges.configChanges]
+  const getResources = useCallback(
+    <K extends ResourceKind>(kind: K) =>
+      applyEntryChanges(
+        state.composeData?.[kind] as Record<string, ResourceConfigs[K]> | undefined,
+        state.pendingChanges.resourceChanges[kind]
+      ),
+    [state.composeData, state.pendingChanges.resourceChanges]
   );
 
   const value: ComposeEditorContextType = {
@@ -478,18 +377,11 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
     addService,
     deleteService,
     renameService,
-    setNetworks,
-    setVolumes,
-    setSecrets,
-    setConfigs,
+    setResources,
     resetChanges,
-    clearChangesAfterSave,
     getOriginalService,
     getServiceConfig,
-    getEffectiveNetworks,
-    getEffectiveVolumes,
-    getEffectiveSecrets,
-    getEffectiveConfigs,
+    getResources,
   };
 
   return <ComposeEditorContext.Provider value={value}>{children}</ComposeEditorContext.Provider>;

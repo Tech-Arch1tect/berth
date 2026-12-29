@@ -22,8 +22,7 @@ export const ServiceSecrets: React.FC<ServiceSecretsProps> = ({
   onEnvironmentChange,
   disabled,
 }) => {
-  const { state, getServiceConfig, updateService, getEffectiveSecrets, setSecrets } =
-    useComposeEditor();
+  const { getServiceConfig, updateService, getResources, setResources } = useComposeEditor();
   const stored = useGetApiV1ServersServeridStacksStacknameSecrets(serverId, stackName).data?.data
     ?.secrets;
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +30,7 @@ export const ServiceSecrets: React.FC<ServiceSecretsProps> = ({
   const entries = getServiceConfig(serviceName)?.secrets ?? [];
   const attached = entries.filter((entry): entry is string => typeof entry === 'string');
   const longFormCount = entries.length - attached.length;
-  const declared = getEffectiveSecrets();
+  const declared = getResources('secrets');
   const available = [
     ...new Set([...(stored ?? []).map((secret) => secret.name), ...Object.keys(declared)]),
   ].sort();
@@ -53,7 +52,7 @@ export const ServiceSecrets: React.FC<ServiceSecretsProps> = ({
     }
     setError(null);
     if (!declaration && storedSecret) {
-      setSecrets({ ...state.pendingChanges.secretChanges, [name]: { file: storedSecret.path } });
+      setResources('secrets', { ...declared, [name]: { file: storedSecret.path } });
     }
     updateService(serviceName, { secrets: [...attached, name] });
   };

@@ -79,7 +79,7 @@ describe('service secrets in the compose editor', () => {
     renderField();
     attach('db_password');
     expect(editorState().pendingChanges.serviceChanges.db.secrets).toEqual(['db_password']);
-    expect(editorState().pendingChanges.secretChanges).toEqual({
+    expect(handle.editor!.apiChanges.secret_changes).toEqual({
       db_password: { file: '/var/lib/berth/secrets/app/db_password' },
     });
 
@@ -93,9 +93,14 @@ describe('service secrets in the compose editor', () => {
 
   it('keeps other pending declaration edits when it declares a secret', () => {
     renderField();
-    act(() => handle.editor!.setSecrets({ api_key: { environment: 'API_KEY' } }));
+    act(() =>
+      handle.editor!.setResources('secrets', {
+        ...handle.editor!.getResources('secrets'),
+        api_key: { environment: 'API_KEY' },
+      })
+    );
     attach('db_password');
-    expect(editorState().pendingChanges.secretChanges).toEqual({
+    expect(handle.editor!.apiChanges.secret_changes).toEqual({
       api_key: { environment: 'API_KEY' },
       db_password: { file: '/var/lib/berth/secrets/app/db_password' },
     });
@@ -127,7 +132,7 @@ describe('service secrets in the compose editor', () => {
     attach('clash');
     expect(screen.getByText(/already declares clash with a different source/)).toBeTruthy();
     expect(editorState().pendingChanges.serviceChanges.db).toBeUndefined();
-    expect(editorState().pendingChanges.secretChanges).toEqual({});
+    expect(handle.editor!.apiChanges.secret_changes).toBeUndefined();
   });
 
   it('leaves long-form secrets alone', () => {

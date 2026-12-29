@@ -284,6 +284,107 @@ describe('compose files written in short forms', () => {
   });
 });
 
+describe('networks, volumes, secrets and configs', () => {
+  it('reads a secret from an environment variable', async () => {
+    const changes = await openEditor({
+      services: { api: { image: 'a' } },
+      secrets: { token: { file: './token.txt' } },
+    });
+    press('Secrets');
+    fireEvent.click(screen.getByText('token'));
+    type(screen.getByLabelText('Source Type'), 'environment');
+    type(screen.getByLabelText('Environment Variable Name'), 'TOKEN');
+    expect((await changes()).secret_changes).toEqual({ token: { environment: 'TOKEN' } });
+  });
+
+  it('keeps the chosen source while its value is empty', async () => {
+    await openEditor({
+      services: { api: { image: 'a' } },
+      secrets: { token: { environment: 'TOKEN' } },
+    });
+    press('Secrets');
+    fireEvent.click(screen.getByText('token'));
+    type(screen.getByLabelText('Environment Variable Name'), '');
+    expect(screen.getByLabelText('Environment Variable Name')).toBeTruthy();
+  });
+
+  it('does not offer to change a config written inline', async () => {
+    await openEditor({
+      services: { api: { image: 'a' } },
+      configs: { site: { content: 'hello' } },
+    });
+    press('Configs');
+    fireEvent.click(screen.getByText('site'));
+    expect(screen.getByText(/written in the compose file/)).toBeTruthy();
+    expect(screen.queryByLabelText('Source Type')).toBeNull();
+  });
+
+  it('drops settings an external network cannot have', async () => {
+    const changes = await openEditor({
+      services: { api: { image: 'a' } },
+      networks: { back: { driver: 'overlay', labels: { a: 'b' }, name: 'real' } },
+    });
+    press('Networks');
+    fireEvent.click(screen.getByText('back'));
+    fireEvent.click(screen.getByLabelText('External network'));
+    expect(valueInput('real')).toBeTruthy();
+    expect((await changes()).network_changes).toEqual({ back: { external: true, name: 'real' } });
+  });
+
+  it('shows a driver outside the usual list', async () => {
+    await openEditor({
+      services: { api: { image: 'a' } },
+      volumes: { media: { driver: 'rclone' } },
+    });
+    press('Volumes');
+    fireEvent.click(screen.getByText('media'));
+    expect((screen.getByLabelText('Driver') as HTMLSelectElement).value).toBe('rclone');
+  });
+
+  it('edits one subnet and keeps the others', async () => {
+    const changes = await openEditor({
+      services: { api: { image: 'a' } },
+      networks: {
+        back: { ipam: { config: [{ subnet: '10.1.0.0/16' }, { subnet: '10.2.0.0/16' }] } },
+        front: null,
+      },
+    });
+    press('Networks');
+    fireEvent.click(screen.getByText('back'));
+    type(screen.getAllByLabelText('Gateway')[1], '10.2.0.1');
+    expect((await changes()).network_changes).toEqual({
+      back: {
+        ipam: {
+          config: [{ subnet: '10.1.0.0/16' }, { subnet: '10.2.0.0/16', gateway: '10.2.0.1' }],
+        },
+      },
+    });
+  });
+
+  it('explains why a name cannot be added', async () => {
+    await openEditor({ services: { api: { image: 'a' } }, networks: { back: null } });
+    press('Networks');
+    type(screen.getByPlaceholderText('New network name'), 'back');
+    press('Add Network');
+    expect(screen.getByText('back already exists')).toBeTruthy();
+    type(screen.getByPlaceholderText('New network name'), 'my net');
+    press('Add Network');
+    expect(screen.getByText(/letters, numbers/)).toBeTruthy();
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+  });
+
+  it('removes only the chosen entry', async () => {
+    const changes = await openEditor({
+      services: { api: { image: 'a' } },
+      configs: { one: { file: './1' }, two: { file: './2' } },
+    });
+    press('Configs');
+    press('Remove two');
+    expect(screen.queryByText('two')).toBeNull();
+    expect((await changes()).config_changes).toEqual({ two: null });
+  });
+});
+
 describe('health checks', () => {
   it('opens a test written as text', async () => {
     await openEditor({

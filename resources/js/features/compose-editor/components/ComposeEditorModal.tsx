@@ -20,9 +20,7 @@ import { EnvironmentField } from './fields/EnvironmentField';
 import { LabelsField } from './fields/LabelsField';
 import { RestartField } from './fields/RestartField';
 import { NetworksField } from './fields/NetworksField';
-import { NetworksEditor } from './sections/NetworksEditor';
-import { VolumesEditor } from './sections/VolumesEditor';
-import { SecretsConfigsEditor } from './sections/SecretsConfigsEditor';
+import { ResourceTab } from './sections/ResourceTab';
 import { AddServiceDialog } from './dialogs/AddServiceDialog';
 import { RemoveServiceDialog } from './dialogs/RemoveServiceDialog';
 import { RenameServiceDialog } from './dialogs/RenameServiceDialog';
@@ -38,10 +36,6 @@ import {
   BuildChange,
   NewServiceConfig,
   ServiceNetworkConfig,
-  ComposeNetworkConfig,
-  ComposeVolumeConfig,
-  ComposeSecretConfig,
-  ComposeConfigConfig,
 } from '../types';
 import { StackService } from '../../stacks/services/stackService';
 import { changedEntries } from '../utils/entryChanges';
@@ -79,7 +73,6 @@ const ComposeEditorContent: React.FC<{
     deleteService,
     renameService,
     resetChanges,
-    clearChangesAfterSave,
     getServiceConfig,
   } = useComposeEditor();
   const { refetch } = useComposeEditorData({ serverId, stackName });
@@ -159,14 +152,14 @@ const ComposeEditorContent: React.FC<{
 
     try {
       await StackService.updateCompose(serverId, stackName, { changes: apiChanges });
-      clearChangesAfterSave();
+      resetChanges();
       refetch();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save changes');
     } finally {
       setSaving(false);
     }
-  }, [serverId, stackName, apiChanges, isDirty, clearChangesAfterSave, refetch]);
+  }, [serverId, stackName, apiChanges, isDirty, resetChanges, refetch]);
 
   const handleDiscardAll = useCallback(() => {
     resetChanges();
@@ -379,27 +372,13 @@ const ComposeEditorContent: React.FC<{
           </>
         )}
 
-        {state.selectedSection === 'networks' && (
+        {state.selectedSection !== 'services' && state.selectedSection !== 'preview' && (
           <div className="flex-1 overflow-y-auto">
-            <NetworksSectionEditor disabled={saving} />
-          </div>
-        )}
-
-        {state.selectedSection === 'volumes' && (
-          <div className="flex-1 overflow-y-auto">
-            <VolumesSectionEditor disabled={saving} />
-          </div>
-        )}
-
-        {state.selectedSection === 'secrets' && (
-          <div className="flex-1 overflow-y-auto">
-            <SecretsSectionEditor disabled={saving} />
-          </div>
-        )}
-
-        {state.selectedSection === 'configs' && (
-          <div className="flex-1 overflow-y-auto">
-            <ConfigsSectionEditor disabled={saving} />
+            <ResourceTab
+              key={state.selectedSection}
+              kind={state.selectedSection}
+              disabled={saving}
+            />
           </div>
         )}
 
@@ -451,96 +430,6 @@ const ComposeEditorContent: React.FC<{
   );
 };
 
-interface SectionEditorProps {
-  disabled: boolean;
-}
-
-const NetworksSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
-  const { getEffectiveNetworks, setNetworks, state } = useComposeEditor();
-
-  const currentNetworks = getEffectiveNetworks();
-
-  const handleChange = useCallback(
-    (networks: Record<string, ComposeNetworkConfig>) =>
-      setNetworks(changedEntries(state.composeData?.networks, networks)),
-    [setNetworks, state.composeData?.networks]
-  );
-
-  return (
-    <div className="space-y-4">
-      <h3 className={cn('text-lg font-semibold', theme.text.strong)}>Networks</h3>
-      <NetworksEditor networks={currentNetworks} onChange={handleChange} disabled={disabled} />
-    </div>
-  );
-};
-
-const VolumesSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
-  const { getEffectiveVolumes, setVolumes, state } = useComposeEditor();
-
-  const currentVolumes = getEffectiveVolumes();
-
-  const handleChange = useCallback(
-    (volumes: Record<string, ComposeVolumeConfig>) =>
-      setVolumes(changedEntries(state.composeData?.volumes, volumes)),
-    [setVolumes, state.composeData?.volumes]
-  );
-
-  return (
-    <div className="space-y-4">
-      <h3 className={cn('text-lg font-semibold', theme.text.strong)}>Volumes</h3>
-      <VolumesEditor volumes={currentVolumes} onChange={handleChange} disabled={disabled} />
-    </div>
-  );
-};
-
-const SecretsSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
-  const { getEffectiveSecrets, setSecrets, state } = useComposeEditor();
-
-  const currentSecrets = getEffectiveSecrets();
-
-  const handleChange = useCallback(
-    (secrets: Record<string, ComposeSecretConfig>) =>
-      setSecrets(changedEntries(state.composeData?.secrets, secrets)),
-    [setSecrets, state.composeData?.secrets]
-  );
-
-  return (
-    <div className="space-y-4">
-      <h3 className={cn('text-lg font-semibold', theme.text.strong)}>Secrets</h3>
-      <SecretsConfigsEditor
-        resources={currentSecrets}
-        onChange={handleChange}
-        resourceType="secrets"
-        disabled={disabled}
-      />
-    </div>
-  );
-};
-
-const ConfigsSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
-  const { getEffectiveConfigs, setConfigs, state } = useComposeEditor();
-
-  const currentConfigs = getEffectiveConfigs();
-
-  const handleChange = useCallback(
-    (configs: Record<string, ComposeConfigConfig>) =>
-      setConfigs(changedEntries(state.composeData?.configs, configs)),
-    [setConfigs, state.composeData?.configs]
-  );
-
-  return (
-    <div className="space-y-4">
-      <h3 className={cn('text-lg font-semibold', theme.text.strong)}>Configs</h3>
-      <SecretsConfigsEditor
-        resources={currentConfigs}
-        onChange={handleChange}
-        resourceType="configs"
-        disabled={disabled}
-      />
-    </div>
-  );
-};
-
 interface ServiceEditorProps {
   serviceName: string;
   disabled: boolean;
@@ -556,14 +445,8 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({
   stackName,
   canManageSecrets,
 }) => {
-  const {
-    state,
-    getOriginalService,
-    getServiceConfig,
-    updateService,
-    getEffectiveNetworks,
-    getEffectiveVolumes,
-  } = useComposeEditor();
+  const { state, getOriginalService, getServiceConfig, updateService, getResources } =
+    useComposeEditor();
   const original = getOriginalService(serviceName);
   const config = getServiceConfig(serviceName);
 
@@ -573,8 +456,8 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({
     ),
     ...Object.keys(state.pendingChanges.addServices),
   ];
-  const availableNetworks = Object.keys(getEffectiveNetworks());
-  const availableVolumes = Object.keys(getEffectiveVolumes());
+  const availableNetworks = Object.keys(getResources('networks'));
+  const availableVolumes = Object.keys(getResources('volumes'));
 
   const currentPorts: ComposePort[] = config?.ports || [];
 

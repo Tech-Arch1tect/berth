@@ -24,14 +24,13 @@ const DESCRIPTIONS: Record<string, string> = {
 };
 
 export function RestartField({ restart = '', onChange, disabled }: RestartFieldProps) {
-  const options = restart in POLICIES ? POLICIES : { ...POLICIES, [restart]: restart };
   return (
     <SelectInput
       label="Restart Policy"
       labelClassName={`mb-2 block ${theme.forms.compact.heading}`}
       value={restart}
       onChange={(next = '') => onChange(next)}
-      options={options}
+      options={POLICIES}
       hint={DESCRIPTIONS[restart]}
       disabled={disabled}
     />

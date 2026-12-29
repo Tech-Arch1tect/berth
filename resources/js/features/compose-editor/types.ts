@@ -136,12 +136,18 @@ export interface ComposeSecretConfig {
   name?: string;
 }
 
-export interface ComposeConfigConfig {
-  file?: string;
-  environment?: string;
-  external?: boolean;
-  name?: string;
+export interface ComposeConfigConfig extends ComposeSecretConfig {
+  content?: string;
 }
+
+export interface ResourceConfigs {
+  networks: ComposeNetworkConfig;
+  volumes: ComposeVolumeConfig;
+  secrets: ComposeSecretConfig;
+  configs: ComposeConfigConfig;
+}
+
+export type ResourceKind = keyof ResourceConfigs;
 
 export interface ComposeConfig {
   compose_file: string;
