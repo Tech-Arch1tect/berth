@@ -80,13 +80,13 @@ test.describe('admin servers page', () => {
 
     await page.getByRole('button', { name: 'Add Server', exact: true }).click();
 
-    const form = page.locator('form');
-    await expect(page.getByLabel('Skip SSL certificate verification')).not.toBeChecked();
-    await form.locator('input[type="text"]').nth(0).fill('staging-eu');
-    await form.locator('input[type="text"]').nth(1).fill('10.0.0.5');
-    await form.locator('input[type="number"]').fill('9999');
-    await form.locator('input[type="password"]').fill('s3cret-token');
-    await form.getByRole('button', { name: 'Add Server' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add Server' });
+    await expect(dialog.getByLabel('Skip SSL certificate verification')).not.toBeChecked();
+    await dialog.getByLabel('Name').fill('staging-eu');
+    await dialog.getByLabel('Host').fill('10.0.0.5');
+    await dialog.getByLabel('Port').fill('9999');
+    await dialog.getByLabel('Access Token').fill('s3cret-token');
+    await dialog.getByRole('button', { name: 'Add Server' }).click();
 
     await expect(page.getByText('staging-eu')).toBeVisible();
     await expect(page.getByText('https://10.0.0.5:9999')).toBeVisible();

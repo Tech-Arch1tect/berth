@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import { formatDay } from '../../../../shared/utils/formatters';
 import { timeValue } from '../../../../shared/utils/tableRows';
 import { AdminPage } from '../../../../shared/components/AdminPage';
 import { Button } from '../../../../shared/components/Button';
@@ -46,14 +47,6 @@ export default function AdminUsers() {
     invalidate,
     failure: 'Failed to delete user',
   });
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString('en-GB', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
-  };
 
   const roleBadges = (user: UserInfo) => (
     <div className="flex flex-wrap gap-1.5">
@@ -157,7 +150,7 @@ export default function AdminUsers() {
                 sortValue: (user) => timeValue(user.last_login_at),
                 render: (user) => (
                   <span className={cn('text-sm', theme.text.muted)}>
-                    {user.last_login_at ? formatDate(user.last_login_at) : 'Never'}
+                    {user.last_login_at ? formatDay(user.last_login_at) : 'Never'}
                   </span>
                 ),
               },
@@ -167,7 +160,7 @@ export default function AdminUsers() {
                 sortValue: (user) => timeValue(user.created_at),
                 render: (user) => (
                   <span className={cn('text-sm', theme.text.muted)}>
-                    {formatDate(user.created_at)}
+                    {formatDay(user.created_at)}
                   </span>
                 ),
               },
@@ -192,8 +185,8 @@ export default function AdminUsers() {
                   {totpBadge(user)}
                 </div>
                 <p className={cn('text-xs', theme.text.subtle)}>
-                  Last login {user.last_login_at ? formatDate(user.last_login_at) : 'never'} ·
-                  Joined {formatDate(user.created_at)}
+                  Last login {user.last_login_at ? formatDay(user.last_login_at) : 'never'} · Joined{' '}
+                  {formatDay(user.created_at)}
                 </p>
               </div>
             )}

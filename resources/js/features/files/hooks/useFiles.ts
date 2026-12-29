@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { isApiError } from '../../../api/client';
+import { downloadBlob } from '../../../shared/utils/download';
 import {
   getApiV1ServersServeridStacksStacknameFilesRead,
   getApiV1ServersServeridStacksStacknameFilesDownload,
@@ -54,14 +55,7 @@ export const useFiles = ({ serverid, stackname, onError }: UseFilesOptions) => {
           { filePath: path, filename }
         );
 
-        const url = window.URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename || path.split('/').pop() || 'download';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.URL.revokeObjectURL(url);
+        downloadBlob(blob, filename || path.split('/').pop() || 'download');
       } catch (error) {
         handleError(error);
       }

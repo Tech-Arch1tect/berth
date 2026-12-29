@@ -69,6 +69,9 @@ export const GRANT_TYPES: GrantType[] = [
   },
 ];
 
+export const grantLabel = (kind: string) =>
+  GRANT_TYPES.find((type) => type.kind === kind)?.label ?? kind;
+
 export interface HostPathDraft {
   path: string;
   readOnly: boolean;

@@ -19,6 +19,17 @@ interface ControlProps {
   'aria-describedby'?: string;
 }
 
+function Note({ id, error, hint }: { id: string; error?: string; hint?: string }) {
+  return (
+    <p
+      id={id}
+      className={cn('mt-1', error ? 'text-sm' : 'text-xs', theme.text[error ? 'danger' : 'subtle'])}
+    >
+      {error ?? hint}
+    </p>
+  );
+}
+
 function Field({
   label,
   error,
@@ -38,18 +49,7 @@ function Field({
         'aria-invalid': error ? true : undefined,
         'aria-describedby': note ? noteId : undefined,
       })}
-      {note && (
-        <p
-          id={noteId}
-          className={cn(
-            'mt-1',
-            error ? 'text-sm' : 'text-xs',
-            theme.text[error ? 'danger' : 'subtle']
-          )}
-        >
-          {note}
-        </p>
-      )}
+      {note && <Note id={noteId} error={error} hint={hint} />}
     </div>
   );
 }
@@ -79,10 +79,19 @@ export function TextField({ label, error, hint, mono, onChange, ...input }: Text
 }
 
 type TextAreaFieldProps = FieldProps &
-  TextValue &
-  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, keyof TextValue>;
+  TextValue & { mono?: boolean } & Omit<
+    TextareaHTMLAttributes<HTMLTextAreaElement>,
+    keyof TextValue
+  >;
 
-export function TextAreaField({ label, error, hint, onChange, ...textarea }: TextAreaFieldProps) {
+export function TextAreaField({
+  label,
+  error,
+  hint,
+  mono,
+  onChange,
+  ...textarea
+}: TextAreaFieldProps) {
   return (
     <Field label={label} error={error} hint={hint}>
       {(control) => (
@@ -91,9 +100,43 @@ export function TextAreaField({ label, error, hint, onChange, ...textarea }: Tex
           {...textarea}
           {...control}
           onChange={(event) => onChange(event.target.value)}
-          className={cn('mt-1', theme.forms.textarea)}
+          className={cn('mt-1 disabled:opacity-50', mono && 'font-mono', theme.forms.textarea)}
         />
       )}
     </Field>
+  );
+}
+
+interface CheckboxFieldProps extends FieldProps {
+  value: boolean;
+  onChange: (value: boolean) => void;
+  disabled?: boolean;
+}
+
+export function CheckboxField({
+  label,
+  error,
+  hint,
+  value,
+  onChange,
+  disabled,
+}: CheckboxFieldProps) {
+  const noteId = useId();
+  const noted = Boolean(error ?? hint);
+  return (
+    <div>
+      <label className={cn('flex min-h-[44px] items-center gap-2 text-sm', theme.text.standard)}>
+        <input
+          type="checkbox"
+          checked={value}
+          disabled={disabled}
+          aria-describedby={noted ? noteId : undefined}
+          onChange={(event) => onChange(event.target.checked)}
+          className={theme.forms.checkbox}
+        />
+        {label}
+      </label>
+      {noted && <Note id={noteId} error={error} hint={hint} />}
+    </div>
   );
 }

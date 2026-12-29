@@ -1,4 +1,5 @@
 import type { StackDetails, ComposeService, Container, Port } from '../../../api/generated/models';
+import { downloadBlob } from '../../../shared/utils/download';
 
 export const generateStackDocumentation = (stackDetails: StackDetails): string => {
   const { name, path, compose_file, services, server_name } = stackDetails;
@@ -48,17 +49,8 @@ export const generateStackDocumentation = (stackDetails: StackDetails): string =
   return doc;
 };
 
-export const downloadMarkdown = (content: string, filename: string): void => {
-  const blob = new Blob([content], { type: 'text/markdown' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-};
+export const downloadMarkdown = (content: string, filename: string): void =>
+  downloadBlob(new Blob([content], { type: 'text/markdown' }), filename);
 
 export const copyToClipboard = async (content: string): Promise<void> => {
   await navigator.clipboard.writeText(content);

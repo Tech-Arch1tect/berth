@@ -4,6 +4,7 @@ import { Tabs } from '../../../../shared/components/Tabs';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import { useDocumentTitle } from '../../../../shared/hooks/useDocumentTitle';
+import { downloadBlob } from '../../../../shared/utils/download';
 import {
   usePostApiV1AdminMigrationExport,
   usePostApiV1AdminMigrationImport,
@@ -30,16 +31,7 @@ export default function Migration() {
   const exportMutation = usePostApiV1AdminMigrationExport({
     mutation: {
       onSuccess: (response) => {
-        const blob = response;
-        const filename = `berth-backup-${Date.now()}.json`;
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        window.URL.revokeObjectURL(url);
+        downloadBlob(response, `berth-backup-${Date.now()}.json`);
         setExportPassword('');
       },
       onError: (error) => {

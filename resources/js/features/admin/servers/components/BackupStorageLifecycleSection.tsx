@@ -1,405 +1,231 @@
-import { useEffect, useRef, useState } from 'react';
-import { useQueryClient, type Query } from '@tanstack/react-query';
+import { useId, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type {
   AbandonBackupStorageResult,
-  BucketResponse,
   DeleteAllResult,
+  DeleteAllStackResult,
   HistoryState,
   ServerInfo,
 } from '../../../../api/generated/models';
 import {
   getGetApiV1AdminServersIdBackupStorageQueryKey,
   getGetApiV1BackupsQueryKey,
-  getGetApiV1ServersServeridStacksStacknameBackupsQueryKey,
+  postApiV1AdminServersIdBackupStorageAbandon,
+  postApiV1AdminServersIdBackupStorageDeleteAll,
   useGetApiV1AdminServersIdBackupStorage,
-  usePostApiV1AdminServersIdBackupStorageAbandon,
-  usePostApiV1AdminServersIdBackupStorageDeleteAll,
 } from '../../../../api/generated/backups/backups';
-import {
-  getGetApiV1AdminServersIdQueryKey,
-  getGetApiV1AdminServersQueryKey,
-} from '../../../../api/generated/admin/admin';
+import { getGetApiV1AdminServersQueryKey } from '../../../../api/generated/admin/admin';
+import { useGetApiV1AdminS3Buckets } from '../../../../api/generated/s3-buckets/s3-buckets';
+import { Banner } from '../../../../shared/components/Banner';
+import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { Modal } from '../../../../shared/components/Modal';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 
-interface BackupStorageLifecycleSectionProps {
-  active: boolean;
-  bucketListUnavailable: boolean;
-  bucketListError: string | null;
-  buckets: BucketResponse[];
-  onAssignmentChange: (bucketId: number | null) => void;
-  onAssignmentChangeAllowed: (allowed: boolean) => void;
-  selectedBucketId: number | null;
-  server: ServerInfo;
+type Result = DeleteAllResult | AbandonBackupStorageResult;
+
+interface Action {
+  label: string;
+  question: string;
+  consequence: string;
+  failure: string;
+  run: (serverId: number) => Promise<{ data: Result }>;
 }
 
-type LifecycleAction = 'delete' | 'abandon';
+const DELETE_ALL: Action = {
+  label: 'Delete all backups',
+  question: 'Delete all backups for',
+  consequence:
+    'Every represented stack repository is attempted. Successful deletions remain deleted if another stack fails. Successful stacks remove repository snapshots and corresponding agent-local history. Partial completion is possible.',
+  failure: 'Failed to delete all backups',
+  run: (serverId) => postApiV1AdminServersIdBackupStorageDeleteAll(serverId),
+};
 
-interface LifecycleConfirmation {
-  action: LifecycleAction;
-  status: HistoryState;
-}
+const ABANDON: Action = {
+  label: 'Abandon backup storage',
+  question: 'Abandon backup storage for',
+  consequence:
+    'Only agent-local backup history is removed. Repository data is not deleted, opened, or verified. Partial removal is possible.',
+  failure: 'Failed to abandon backup storage',
+  run: (serverId) => postApiV1AdminServersIdBackupStorageAbandon(serverId),
+};
 
-interface LifecycleResult {
-  action: LifecycleAction;
-  result: DeleteAllResult | AbandonBackupStorageResult;
-}
+const countText = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
 
-function countText(value: number, singular: string, plural: string) {
-  return `${value} ${value === 1 ? singular : plural}`;
-}
-
-function historyReason(
-  active: boolean,
-  status: HistoryState | null,
-  statusUnavailable: boolean,
-  initialLoading: boolean,
-  refreshing: boolean,
-  mutating: boolean
-) {
-  if (!active) return 'Backup history is checked only while this server is being edited.';
-  if (mutating) return 'Backup storage cannot change while a lifecycle action is in progress.';
-  if (refreshing) return 'Backup storage cannot change while backup history is refreshed.';
-  if (initialLoading) return 'Backup storage cannot change until backup history is checked.';
-  if (statusUnavailable || !status) {
-    return 'Backup storage cannot change because backup history is unavailable.';
-  }
-  if (!status.empty) {
-    return `Backup storage cannot change while ${countText(status.record_count, 'backup record', 'backup records')} remain across ${countText(status.stack_count, 'stack', 'stacks')}.`;
-  }
-  return null;
-}
+const historyText = (status: HistoryState) =>
+  `${countText(status.record_count, 'backup record')} across ${countText(status.stack_count, 'stack')}`;
 
 function HistoryCounts({ status }: { status: HistoryState }) {
-  const counts = [
-    { label: 'Backup records', value: status.record_count },
-    { label: 'Stacks', value: status.stack_count },
-    ...(status.unreadable_record_count > 0
-      ? [{ label: 'Unreadable records', value: status.unreadable_record_count }]
-      : []),
+  const counts: [string, number][] = [
+    ['Backup records', status.record_count],
+    ['Stacks', status.stack_count],
   ];
-
+  if (status.unreadable_record_count > 0) {
+    counts.push(['Unreadable records', status.unreadable_record_count]);
+  }
   return (
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-      {counts.map((count) => (
-        <div key={count.label} className={cn('rounded-lg border px-3 py-2', theme.surface.muted)}>
-          <dd className={cn('text-lg font-semibold tabular-nums', theme.text.strong)}>
-            {count.value}
-          </dd>
-          <dt className={cn('text-xs', theme.text.muted)}>{count.label}</dt>
+      {counts.map(([label, value]) => (
+        <div
+          key={label}
+          className={cn(
+            'rounded-lg border px-3 py-2',
+            theme.surface.muted,
+            theme.intent.neutral.border
+          )}
+        >
+          <dd className={cn('text-lg font-semibold tabular-nums', theme.text.strong)}>{value}</dd>
+          <dt className={cn('text-xs', theme.text.muted)}>{label}</dt>
         </div>
       ))}
     </dl>
   );
 }
 
-function ResultCounts({ result }: { result: DeleteAllResult | AbandonBackupStorageResult }) {
-  const cleared = result.before.record_count - result.after.record_count;
-  const counts = [
-    `${result.before.record_count} before`,
-    `${cleared} cleared`,
-    `${result.after.record_count} remaining`,
-    `${countText(result.before.stack_count, 'stack', 'stacks')} before`,
-    `${countText(result.after.stack_count, 'stack', 'stacks')} remaining`,
-  ];
-
-  if (result.before.unreadable_record_count > 0) {
-    counts.push(`${result.before.unreadable_record_count} unreadable before`);
-  }
-  if (result.after.unreadable_record_count > 0) {
-    counts.push(`${result.after.unreadable_record_count} unreadable remaining`);
-  }
-
-  return (
-    <ul className="flex flex-wrap gap-2">
-      {counts.map((count) => (
-        <li
-          key={count}
-          className={cn(
-            'rounded-md border px-2.5 py-1.5 text-sm tabular-nums',
-            theme.surface.muted,
-            theme.text.standard
-          )}
-        >
-          {count}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function Errors({ errors }: { errors: string[] }) {
   if (errors.length === 0) return null;
-
   return (
     <ul className={cn('space-y-1 text-sm', theme.text.danger)}>
       {errors.map((error, index) => (
-        <li key={`${index}-${error}`}>{error}</li>
+        <li key={index}>{error}</li>
       ))}
     </ul>
   );
 }
 
-function DeleteAllResultContent({ result }: { result: DeleteAllResult }) {
+function StackResult({ stack }: { stack: DeleteAllStackResult }) {
+  const facts: [string, string | number][] = [
+    ['Attempted', stack.attempted ? 'Yes' : 'No'],
+    ['Records before', stack.records_before],
+    ['Records deleted', stack.records_deleted],
+    ['Records remaining', stack.records_remaining],
+    ['Snapshots forgotten', stack.snapshots_forgotten],
+    ['Prune status', stack.prune_status],
+  ];
+  return (
+    <section className={cn('space-y-2', theme.containers.inset)}>
+      <h4 className={cn('font-medium', theme.text.strong)}>{stack.stack_name}</h4>
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
+        {facts.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-3">
+            <dt className={theme.text.muted}>{label}: </dt>
+            <dd className={cn('tabular-nums', theme.text.standard)}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <Errors errors={stack.errors} />
+    </section>
+  );
+}
+
+function ResultSummary({ result }: { result: Result }) {
+  const { before, after, complete, errors } = result;
+  const counts = [
+    `${before.record_count} before`,
+    `${before.record_count - after.record_count} cleared`,
+    `${after.record_count} remaining`,
+    `${countText(before.stack_count, 'stack')} before`,
+    `${countText(after.stack_count, 'stack')} remaining`,
+  ];
+  if (before.unreadable_record_count > 0) {
+    counts.push(`${before.unreadable_record_count} unreadable before`);
+  }
+  if (after.unreadable_record_count > 0) {
+    counts.push(`${after.unreadable_record_count} unreadable remaining`);
+  }
   return (
     <div className="space-y-4">
-      <p
-        className={cn(
-          'text-sm font-medium',
-          result.complete ? theme.text.success : theme.text.warning
-        )}
-      >
-        {result.complete ? 'Complete' : 'Partial completion'}
+      <p className={cn('text-sm font-medium', theme.text[complete ? 'success' : 'warning'])}>
+        {complete ? 'Complete' : 'Partial completion'}
       </p>
-      <ResultCounts result={result} />
-      <Errors errors={result.errors} />
-      <div className="space-y-3">
-        {result.stacks.map((stack, index) => (
-          <section key={`${stack.stack_name}-${index}`} className={theme.containers.inset}>
-            <h4 className={cn('font-medium', theme.text.strong)}>{stack.stack_name}</h4>
-            <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
-              <div className="flex justify-between gap-3">
-                <dt className={theme.text.muted}>Attempted: </dt>
-                <dd className={theme.text.standard}>{stack.attempted ? 'Yes' : 'No'}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className={theme.text.muted}>Records before: </dt>
-                <dd className={cn('tabular-nums', theme.text.standard)}>{stack.records_before}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className={theme.text.muted}>Records deleted: </dt>
-                <dd className={cn('tabular-nums', theme.text.standard)}>{stack.records_deleted}</dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className={theme.text.muted}>Records remaining: </dt>
-                <dd className={cn('tabular-nums', theme.text.standard)}>
-                  {stack.records_remaining}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className={theme.text.muted}>Snapshots forgotten: </dt>
-                <dd className={cn('tabular-nums', theme.text.standard)}>
-                  {stack.snapshots_forgotten}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-3">
-                <dt className={theme.text.muted}>Prune status: </dt>
-                <dd className={theme.text.standard}>{stack.prune_status}</dd>
-              </div>
-            </dl>
-            <div className="mt-2">
-              <Errors errors={stack.errors} />
-            </div>
-          </section>
+      <ul className="flex flex-wrap gap-2">
+        {counts.map((count) => (
+          <li
+            key={count}
+            className={cn(
+              'rounded-md border px-2.5 py-1.5 text-sm tabular-nums',
+              theme.surface.muted,
+              theme.intent.neutral.border,
+              theme.text.standard
+            )}
+          >
+            {count}
+          </li>
         ))}
-      </div>
+      </ul>
+      <Errors errors={errors} />
+      {'stacks' in result &&
+        result.stacks.map((stack) => <StackResult key={stack.stack_name} stack={stack} />)}
     </div>
   );
 }
 
-function AbandonResultContent({ result }: { result: AbandonBackupStorageResult }) {
-  return (
-    <div className="space-y-4">
-      <p
-        className={cn(
-          'text-sm font-medium',
-          result.complete ? theme.text.success : theme.text.warning
-        )}
-      >
-        {result.complete ? 'Complete' : 'Partial completion'}
-      </p>
-      <ResultCounts result={result} />
-      <Errors errors={result.errors} />
-    </div>
-  );
+interface BackupStorageLifecycleSectionProps {
+  server: ServerInfo;
+  value: number | null;
+  onChange: (bucketId: number | null) => void;
 }
 
 export function BackupStorageLifecycleSection({
-  active,
-  bucketListUnavailable,
-  bucketListError,
-  buckets,
-  onAssignmentChange,
-  onAssignmentChangeAllowed,
-  selectedBucketId,
   server,
+  value,
+  onChange,
 }: BackupStorageLifecycleSectionProps) {
+  const lockedId = useId();
   const queryClient = useQueryClient();
-  const sessionRef = useRef(0);
-  const mutationInFlightRef = useRef<LifecycleAction | null>(null);
-  const [statusInvalidated, setStatusInvalidated] = useState(false);
-  const [preAction, setPreAction] = useState<LifecycleAction | null>(null);
-  const [confirmation, setConfirmation] = useState<LifecycleConfirmation | null>(null);
-  const [resultModal, setResultModal] = useState<LifecycleResult | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const statusQuery = useGetApiV1AdminServersIdBackupStorage(server.id, {
-    query: { enabled: active },
-  });
-  const deleteAllMutation = usePostApiV1AdminServersIdBackupStorageDeleteAll();
-  const abandonMutation = usePostApiV1AdminServersIdBackupStorageAbandon();
-
-  const currentStatus = statusInvalidated ? null : (statusQuery.data?.data ?? null);
-  const mutating = deleteAllMutation.isPending || abandonMutation.isPending;
-  const refreshing = statusQuery.isFetching || preAction !== null;
-  const statusUnavailable = statusInvalidated || Boolean(statusQuery.error);
-  const assignmentChangeAllowed = Boolean(
-    active &&
-    currentStatus?.empty &&
-    !statusUnavailable &&
-    !statusQuery.isLoading &&
-    !bucketListUnavailable &&
-    !refreshing &&
-    !mutating
+  const [confirming, setConfirming] = useState<{ action: Action; status: HistoryState } | null>(
+    null
   );
-  const disableReason = bucketListError
-    ? 'Backup storage cannot change because the list of S3 buckets is unavailable.'
-    : bucketListUnavailable
-      ? 'Backup storage cannot change until the list of S3 buckets is loaded.'
-      : historyReason(
-          active,
-          currentStatus,
-          statusUnavailable,
-          statusQuery.isLoading,
-          refreshing,
-          mutating
-        );
-  const controlsDisabled = refreshing || mutating || statusUnavailable;
+  const bucketsQuery = useGetApiV1AdminS3Buckets();
+  const buckets = bucketsQuery.data?.data ?? [];
+  const statusQuery = useGetApiV1AdminServersIdBackupStorage(server.id);
+  const status = statusQuery.error ? undefined : statusQuery.data?.data;
 
-  useEffect(() => {
-    const session = sessionRef.current + 1;
-    sessionRef.current = session;
-    mutationInFlightRef.current = null;
-    return () => {
-      if (sessionRef.current === session) {
-        sessionRef.current += 1;
-        mutationInFlightRef.current = null;
-      }
-    };
-  }, [active, server.id]);
-
-  useEffect(() => {
-    onAssignmentChangeAllowed(assignmentChangeAllowed);
-  }, [assignmentChangeAllowed, onAssignmentChangeAllowed]);
-
-  const sessionIsCurrent = (session: number) => active && sessionRef.current === session;
-
-  const statusError = statusQuery.error
-    ? messageFromApiError(statusQuery.error, 'Failed to read backup storage status')
-    : null;
-
-  const refreshBeforeAction = async (action: LifecycleAction) => {
-    const session = sessionRef.current;
-    setActionError(null);
-    setConfirmation(null);
-    setPreAction(action);
-    try {
-      const refreshed = await statusQuery.refetch();
-      if (!sessionIsCurrent(session)) return;
-      if (refreshed.error || !refreshed.data) {
-        const error = refreshed.error ?? new Error('Backup storage status response was empty');
-        setStatusInvalidated(true);
-        setActionError(messageFromApiError(error, 'Failed to refresh backup storage status'));
-        return;
-      }
-      const status = refreshed.data.data;
-      setStatusInvalidated(false);
-      if (status.empty) {
-        setConfirmation(null);
-        return;
-      }
-      setConfirmation({ action, status });
-    } catch (error) {
-      if (!sessionIsCurrent(session)) return;
-      setStatusInvalidated(true);
-      setActionError(messageFromApiError(error, 'Failed to refresh backup storage status'));
-    } finally {
-      if (sessionIsCurrent(session)) setPreAction(null);
-    }
-  };
-
-  const invalidateSharedQueries = () => {
-    queryClient.invalidateQueries({ queryKey: getGetApiV1AdminServersQueryKey() });
-    queryClient.invalidateQueries({ queryKey: getGetApiV1AdminServersIdQueryKey(server.id) });
-    queryClient.invalidateQueries({ queryKey: getGetApiV1BackupsQueryKey() });
-    queryClient.invalidateQueries({
-      queryKey: getGetApiV1AdminServersIdBackupStorageQueryKey(server.id),
-    });
-  };
-
-  const runDeleteAll = async () => {
-    if (mutationInFlightRef.current !== null) return;
-    const session = sessionRef.current;
-    mutationInFlightRef.current = 'delete';
-    setActionError(null);
-    try {
-      const response = await deleteAllMutation.mutateAsync({ id: server.id });
-      invalidateSharedQueries();
-      for (const stackName of new Set(response.data.stacks.map((stack) => stack.stack_name))) {
-        queryClient.invalidateQueries({
-          queryKey: getGetApiV1ServersServeridStacksStacknameBackupsQueryKey(server.id, stackName),
-        });
-      }
-      if (!sessionIsCurrent(session)) return;
-      setStatusInvalidated(false);
-      setResultModal({ action: 'delete', result: response.data });
-    } catch (error) {
-      if (!sessionIsCurrent(session)) return;
-      setStatusInvalidated(true);
-      setActionError(messageFromApiError(error, 'Failed to delete all backups'));
-    } finally {
-      if (sessionIsCurrent(session)) {
-        mutationInFlightRef.current = null;
-        setConfirmation(null);
-      }
-    }
-  };
-
-  const runAbandon = async () => {
-    if (mutationInFlightRef.current !== null) return;
-    const session = sessionRef.current;
-    mutationInFlightRef.current = 'abandon';
-    setActionError(null);
-    try {
-      const response = await abandonMutation.mutateAsync({ id: server.id });
-      invalidateSharedQueries();
-      const serverStackPrefix = `/api/v1/servers/${server.id}/stacks/`;
-      queryClient.invalidateQueries({
-        predicate: (query: Query) => {
-          const firstKey = query.queryKey[0];
-          return (
-            typeof firstKey === 'string' &&
-            firstKey.startsWith(serverStackPrefix) &&
-            firstKey.endsWith('/backups')
-          );
-        },
+  const lifecycle = useMutation({
+    mutationFn: (action: Action) => action.run(server.id),
+    onSettled: () => {
+      setConfirming(null);
+      const stacks = `/api/v1/servers/${server.id}/stacks/`;
+      const changed = [
+        getGetApiV1AdminServersQueryKey(),
+        getGetApiV1BackupsQueryKey(),
+        getGetApiV1AdminServersIdBackupStorageQueryKey(server.id),
+      ].map(([key]) => key as string);
+      void queryClient.invalidateQueries({
+        predicate: ({ queryKey: [key] }) =>
+          typeof key === 'string' &&
+          (changed.includes(key) || (key.startsWith(stacks) && key.endsWith('/backups'))),
       });
-      if (!sessionIsCurrent(session)) return;
-      setStatusInvalidated(false);
-      setResultModal({ action: 'abandon', result: response.data });
-    } catch (error) {
-      if (!sessionIsCurrent(session)) return;
-      setStatusInvalidated(true);
-      setActionError(messageFromApiError(error, 'Failed to abandon backup storage'));
-    } finally {
-      if (sessionIsCurrent(session)) {
-        mutationInFlightRef.current = null;
-        setConfirmation(null);
-      }
-    }
+    },
+  });
+
+  const confirm = async (action: Action) => {
+    lifecycle.reset();
+    const { data, error } = await statusQuery.refetch();
+    if (data && !error && !data.data.empty) setConfirming({ action, status: data.data });
   };
 
-  const deleteConfirmationMessage =
-    confirmation?.action === 'delete'
-      ? `Delete all backups for ${server.name}? The refreshed status contains ${countText(confirmation.status.record_count, 'backup record', 'backup records')} across ${countText(confirmation.status.stack_count, 'stack', 'stacks')}. Every represented stack repository is attempted. Successful deletions remain deleted if another stack fails. Successful stacks remove repository snapshots and corresponding agent-local history. Partial completion is possible.`
-      : '';
-  const abandonConfirmationMessage =
-    confirmation?.action === 'abandon'
-      ? `Abandon backup storage for ${server.name}? The refreshed status contains ${countText(confirmation.status.record_count, 'backup record', 'backup records')} across ${countText(confirmation.status.stack_count, 'stack', 'stacks')}. Only agent-local backup history is removed. Repository data is not deleted, opened, or verified. Partial removal is possible.`
-      : '';
+  const lockedReason = () => {
+    if (bucketsQuery.error) return 'because the list of S3 buckets is unavailable';
+    if (!bucketsQuery.data) return 'until the list of S3 buckets is loaded';
+    if (lifecycle.isPending) return 'while a lifecycle action is in progress';
+    if (statusQuery.isFetching) return 'until backup history is checked';
+    if (!status) return 'because backup history is unavailable';
+    if (!status.empty) {
+      return `while ${countText(status.record_count, 'backup record')} remain across ${countText(status.stack_count, 'stack')}`;
+    }
+    return null;
+  };
+  const locked = lockedReason();
+  const busy = statusQuery.isFetching || lifecycle.isPending;
+
+  const failure =
+    (lifecycle.error && messageFromApiError(lifecycle.error, lifecycle.variables.failure)) ??
+    (bucketsQuery.error && messageFromApiError(bucketsQuery.error, 'Failed to load S3 buckets')) ??
+    (statusQuery.error &&
+      messageFromApiError(statusQuery.error, 'Failed to read backup storage status'));
 
   return (
     <section className={cn('space-y-3', theme.containers.inset)}>
@@ -411,53 +237,36 @@ export function BackupStorageLifecycleSection({
         </p>
       </div>
 
-      {(statusError || actionError || bucketListError) && (
-        <div
-          role="alert"
-          className={cn(
-            'rounded-md border p-3 text-sm',
-            theme.intent.danger.surface,
-            theme.intent.danger.border,
-            theme.intent.danger.textStrong
-          )}
-        >
-          {actionError ?? bucketListError ?? statusError}
-        </div>
-      )}
-
-      {currentStatus && <HistoryCounts status={currentStatus} />}
+      {failure && <Banner tone="danger">{failure}</Banner>}
+      {status && <HistoryCounts status={status} />}
 
       <div>
-        <label htmlFor="server-s3-bucket" className={theme.forms.label}>
+        <label className={theme.forms.label}>
           Backup storage
-        </label>
-        <select
-          id="server-s3-bucket"
-          aria-label={`Backup storage for ${server.name}`}
-          aria-describedby={disableReason ? 'server-s3-bucket-disabled-reason' : undefined}
-          value={selectedBucketId ?? ''}
-          disabled={!assignmentChangeAllowed}
-          onChange={(event) =>
-            onAssignmentChange(event.target.value === '' ? null : Number(event.target.value))
-          }
-          className={cn('mt-1 min-h-[44px]', theme.forms.input)}
-        >
-          <option value="">On the agent (local disk)</option>
-          {selectedBucketId !== null &&
-            !buckets.some((bucket) => bucket.id === selectedBucketId) && (
-              <option value={selectedBucketId}>
-                Assigned bucket (ID {selectedBucketId}; label unavailable)
-              </option>
+          <select
+            aria-label={`Backup storage for ${server.name}`}
+            aria-describedby={locked ? lockedId : undefined}
+            value={value ?? ''}
+            disabled={locked !== null}
+            onChange={(event) =>
+              onChange(event.target.value === '' ? null : Number(event.target.value))
+            }
+            className={cn('mt-1 min-h-[44px] font-normal disabled:opacity-50', theme.forms.select)}
+          >
+            <option value="">On the agent (local disk)</option>
+            {value !== null && !buckets.some((bucket) => bucket.id === value) && (
+              <option value={value}>Assigned bucket (ID {value}; label unavailable)</option>
             )}
-          {buckets.map((bucket) => (
-            <option key={bucket.id} value={bucket.id}>
-              {bucket.label} ({bucket.bucket_name} at {bucket.endpoint})
-            </option>
-          ))}
-        </select>
-        {disableReason && (
-          <p id="server-s3-bucket-disabled-reason" className={cn('mt-2 text-sm', theme.text.muted)}>
-            {disableReason}
+            {buckets.map((bucket) => (
+              <option key={bucket.id} value={bucket.id}>
+                {bucket.label} ({bucket.bucket_name} at {bucket.endpoint})
+              </option>
+            ))}
+          </select>
+        </label>
+        {locked && (
+          <p id={lockedId} className={cn('text-sm', theme.text.muted)}>
+            Backup storage cannot change {locked}.
           </p>
         )}
         <p className={cn('mt-2 text-sm', theme.text.subtle)}>
@@ -466,102 +275,51 @@ export function BackupStorageLifecycleSection({
         </p>
       </div>
 
-      {currentStatus && !currentStatus.empty && (
+      {status && !status.empty && (
         <div className="flex flex-col gap-2 sm:flex-row">
-          <button
-            type="button"
-            onClick={() => refreshBeforeAction('delete')}
-            disabled={controlsDisabled}
-            aria-label={`Delete all backups for ${server.name}`}
-            className={cn(
-              'min-h-[44px] flex-1 disabled:cursor-not-allowed disabled:opacity-50',
-              theme.buttons.danger
-            )}
-          >
-            Delete all backups
-          </button>
-          <button
-            type="button"
-            onClick={() => refreshBeforeAction('abandon')}
-            disabled={controlsDisabled}
-            aria-label={`Abandon backup storage for ${server.name}`}
-            className={cn(
-              'min-h-[44px] flex-1 disabled:cursor-not-allowed disabled:opacity-50',
-              theme.buttons.secondary
-            )}
-          >
-            Abandon backup storage
-          </button>
+          {[DELETE_ALL, ABANDON].map((action) => (
+            <Button
+              key={action.label}
+              tone={action === DELETE_ALL ? 'danger' : 'secondary'}
+              onClick={() => void confirm(action)}
+              disabled={busy}
+              aria-label={`${action.label} for ${server.name}`}
+              className="flex-1"
+            >
+              {action.label}
+            </Button>
+          ))}
         </div>
       )}
 
       <ConfirmationModal
-        isOpen={confirmation?.action === 'delete'}
-        onClose={() => setConfirmation(null)}
-        onConfirm={runDeleteAll}
-        title="Delete all backups"
-        message={deleteConfirmationMessage}
-        confirmText="Delete all backups"
+        isOpen={confirming !== null}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => confirming && lifecycle.mutate(confirming.action)}
+        title={confirming?.action.label ?? ''}
+        message={
+          confirming
+            ? `${confirming.action.question} ${server.name}? The refreshed status contains ${historyText(confirming.status)}. ${confirming.action.consequence}`
+            : ''
+        }
+        confirmText={confirming?.action.label}
         variant="danger"
-        isLoading={deleteAllMutation.isPending}
-      />
-      <ConfirmationModal
-        isOpen={confirmation?.action === 'abandon'}
-        onClose={() => setConfirmation(null)}
-        onConfirm={runAbandon}
-        title="Abandon backup storage"
-        message={abandonConfirmationMessage}
-        confirmText="Abandon backup storage"
-        variant="danger"
-        isLoading={abandonMutation.isPending}
+        isLoading={lifecycle.isPending}
       />
 
       <Modal
-        isOpen={resultModal?.action === 'delete'}
-        onClose={() => setResultModal(null)}
-        title="Delete all backups result"
+        isOpen={lifecycle.isSuccess}
+        onClose={lifecycle.reset}
+        title={`${lifecycle.variables?.label} result`}
         size="lg"
         closeOnOverlayClick={false}
         footer={
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setResultModal(null)}
-              aria-label="Close delete all result"
-              className={theme.buttons.primary}
-            >
-              Close
-            </button>
-          </div>
+          <Button tone="primary" onClick={lifecycle.reset}>
+            Close
+          </Button>
         }
       >
-        {resultModal?.action === 'delete' && (
-          <DeleteAllResultContent result={resultModal.result as DeleteAllResult} />
-        )}
-      </Modal>
-
-      <Modal
-        isOpen={resultModal?.action === 'abandon'}
-        onClose={() => setResultModal(null)}
-        title="Abandon backup storage result"
-        size="md"
-        closeOnOverlayClick={false}
-        footer={
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setResultModal(null)}
-              aria-label="Close abandon result"
-              className={theme.buttons.primary}
-            >
-              Close
-            </button>
-          </div>
-        }
-      >
-        {resultModal?.action === 'abandon' && (
-          <AbandonResultContent result={resultModal.result as AbandonBackupStorageResult} />
-        )}
+        {lifecycle.data && <ResultSummary result={lifecycle.data.data} />}
       </Modal>
     </section>
   );

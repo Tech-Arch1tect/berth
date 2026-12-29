@@ -5,6 +5,7 @@ import { apiClient, isApiError } from '../../../api/client';
 import { Modal } from '../../../shared/components/Modal';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { cn } from '../../../shared/utils/cn';
+import { downloadBlob } from '../../../shared/utils/download';
 import { theme } from '../../../shared/theme';
 import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
 
@@ -84,14 +85,7 @@ export function BackupFileBrowser({
       const blob = await apiClient<Blob>(
         `/api/v1/servers/${serverid}/stacks/${stackname}/backups/${backupId}/download?${params.toString()}`
       );
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = downloadName(paths);
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.URL.revokeObjectURL(url);
+      downloadBlob(blob, downloadName(paths));
     } catch (error) {
       setDownloadError(errorMessage(error, 'Failed to download from the backup'));
     } finally {
