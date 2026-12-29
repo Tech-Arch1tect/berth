@@ -188,9 +188,9 @@ export const theme = {
       'overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-lg dark:border-zinc-800 dark:bg-zinc-900 dark:shadow-black/10',
     head: 'bg-zinc-50 dark:bg-zinc-800/50',
     headCell:
-      'px-6 py-4 text-left text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300',
+      'px-4 py-4 text-left text-xs font-bold uppercase tracking-wider text-zinc-700 dark:text-zinc-300',
     body: 'bg-white divide-y divide-zinc-100 dark:bg-zinc-900 dark:divide-zinc-800',
-    cell: 'whitespace-nowrap px-6 py-4 text-sm text-zinc-600 dark:text-zinc-300',
+    cell: 'whitespace-nowrap px-4 py-4 text-sm text-zinc-600 dark:text-zinc-300',
   },
   modal: {
     overlay: 'fixed inset-0 z-50 flex items-center justify-center bg-zinc-900/80 p-4',
