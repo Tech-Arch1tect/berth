@@ -60,7 +60,11 @@ func (h *APIHandler) ListUsers(c echo.Context) error {
 
 	userInfos := make([]usermodel.UserInfo, len(users))
 	for i, u := range users {
-		userInfos[i] = usermodel.ToUserInfo(u, h.totpSvc.IsUserTOTPEnabled(u.ID))
+		totpEnabled, err := h.totpSvc.IsUserTOTPEnabled(u.ID)
+		if err != nil {
+			return response.Internal(c, "Failed to read two-factor status")
+		}
+		userInfos[i] = usermodel.ToUserInfo(u, totpEnabled)
 	}
 
 	return response.OK(c, ListUsersData{Users: userInfos})
@@ -125,9 +129,7 @@ func (h *APIHandler) CreateUser(c echo.Context) error {
 		},
 	)
 
-	userInfo := usermodel.ToUserInfo(user, h.totpSvc.IsUserTOTPEnabled(user.ID))
-
-	return response.Created(c, userInfo)
+	return response.Created(c, usermodel.ToUserInfo(user, false))
 }
 
 func (h *APIHandler) DeleteUser(c echo.Context) error {
@@ -195,7 +197,11 @@ func (h *APIHandler) GetUserRoles(c echo.Context) error {
 		return response.Internal(c, "Failed to fetch roles")
 	}
 
-	userInfo := usermodel.ToUserInfo(user, h.totpSvc.IsUserTOTPEnabled(user.ID))
+	totpEnabled, err := h.totpSvc.IsUserTOTPEnabled(user.ID)
+	if err != nil {
+		return response.Internal(c, "Failed to read two-factor status")
+	}
+	userInfo := usermodel.ToUserInfo(user, totpEnabled)
 
 	roleInfos := make([]usermodel.RoleInfo, len(allRoles))
 	for i, role := range allRoles {

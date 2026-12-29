@@ -144,15 +144,15 @@ func (s *Service) GenerateProvisioningURI(secret *TOTPSecret, accountName string
 	return fmt.Sprintf("otpauth://totp/%s:%s?secret=%s&issuer=%s", issuer, accountName, secret.Secret, issuer), nil
 }
 
-func (s *Service) IsUserTOTPEnabled(userID uint) bool {
-	if !s.enabled() {
-		return false
-	}
+func (s *Service) IsUserTOTPEnabled(userID uint) (bool, error) {
 	secret, err := s.GetSecret(userID)
-	if err != nil {
-		return false
+	if errors.Is(err, ErrTOTPDisabled) || errors.Is(err, ErrSecretNotFound) {
+		return false, nil
 	}
-	return secret.Enabled
+	if err != nil {
+		return false, err
+	}
+	return secret.Enabled, nil
 }
 
 func (s *Service) VerifyUserCode(userID uint, code string) error {

@@ -111,7 +111,11 @@ func (h *APIHandler) Login(c echo.Context) error {
 		return response.Err(c, http.StatusForbidden, "email_not_verified", "Please verify your email before signing in")
 	}
 
-	if h.totpSvc.IsUserTOTPEnabled(user.ID) {
+	totpEnabled, err := h.totpSvc.IsUserTOTPEnabled(user.ID)
+	if err != nil {
+		return h.totpStatusUnknown(c, user.ID, err)
+	}
+	if totpEnabled {
 		temporaryToken, err := h.tokens.IssueTOTPPendingToken(user.ID)
 		if err != nil {
 			h.logger.Error("failed to generate TOTP token",
@@ -187,7 +191,7 @@ func (h *APIHandler) Login(c echo.Context) error {
 		nil,
 	)
 
-	userInfo := usermodel.ToUserInfo(user, h.totpSvc.IsUserTOTPEnabled(user.ID))
+	userInfo := usermodel.ToUserInfo(user, false)
 
 	return response.OK(c, AuthLoginData{
 		AccessToken:      accessToken,
@@ -294,9 +298,20 @@ func (h *APIHandler) Profile(c echo.Context) error {
 		return response.Err(c, http.StatusInternalServerError, "database_error", "Failed to load user profile")
 	}
 
-	userInfo := usermodel.ToUserInfo(fullUser, h.totpSvc.IsUserTOTPEnabled(fullUser.ID))
+	totpEnabled, err := h.totpSvc.IsUserTOTPEnabled(fullUser.ID)
+	if err != nil {
+		return h.totpStatusUnknown(c, fullUser.ID, err)
+	}
 
-	return response.OK(c, userInfo)
+	return response.OK(c, usermodel.ToUserInfo(fullUser, totpEnabled))
+}
+
+func (h *APIHandler) totpStatusUnknown(c echo.Context, userID uint, err error) error {
+	h.logger.Error("failed to read two-factor status",
+		zap.Uint("user_id", userID),
+		zap.Error(err),
+	)
+	return response.Err(c, http.StatusInternalServerError, "totp_status_unavailable", "Could not check two-factor authentication. Please try again.")
 }
 
 func (h *APIHandler) Logout(c echo.Context) error {
@@ -493,7 +508,7 @@ func (h *APIHandler) VerifyTOTP(c echo.Context) error {
 		TokenType:        "Bearer",
 		ExpiresIn:        h.tokens.GetAccessExpirySeconds(),
 		RefreshExpiresIn: int(time.Until(refreshTokenData.ExpiresAt).Seconds()),
-		User:             usermodel.ToUserInfo(user, h.totpSvc.IsUserTOTPEnabled(user.ID)),
+		User:             usermodel.ToUserInfo(user, true),
 	})
 }
 
@@ -508,7 +523,11 @@ func (h *APIHandler) GetTOTPSetup(c echo.Context) error {
 		return response.Err(c, http.StatusInternalServerError, "user_data_error", "Failed to process user data")
 	}
 
-	if h.totpSvc.IsUserTOTPEnabled(userModel.ID) {
+	totpEnabled, err := h.totpSvc.IsUserTOTPEnabled(userModel.ID)
+	if err != nil {
+		return h.totpStatusUnknown(c, userModel.ID, err)
+	}
+	if totpEnabled {
 		return response.Err(c, http.StatusConflict, "totp_already_enabled", "TOTP is already enabled for your account")
 	}
 
@@ -632,7 +651,10 @@ func (h *APIHandler) GetTOTPStatus(c echo.Context) error {
 		return response.Err(c, http.StatusInternalServerError, "user_data_error", "Failed to process user data")
 	}
 
-	enabled := h.totpSvc.IsUserTOTPEnabled(userModel.ID)
+	enabled, err := h.totpSvc.IsUserTOTPEnabled(userModel.ID)
+	if err != nil {
+		return h.totpStatusUnknown(c, userModel.ID, err)
+	}
 
 	return response.OK(c, TOTPStatusData{Enabled: enabled})
 }
