@@ -6,6 +6,11 @@ export function fieldErrorsFromApiError(error: unknown): Record<string, string> 
   return data?.error?.details ?? {};
 }
 
+export function codeFromApiError(error: unknown): string | undefined {
+  if (!isApiError(error)) return undefined;
+  return (error.data as { error?: { code?: string } } | null)?.error?.code;
+}
+
 export function messageFromApiError(error: unknown, fallback: string): string {
   if (isApiError(error)) {
     const data = error.data as { error?: { message?: string } } | null;

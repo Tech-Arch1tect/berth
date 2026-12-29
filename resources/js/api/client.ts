@@ -54,6 +54,7 @@ export function resetAuth(): void {
 
 const REFRESH_URL = '/api/v1/auth/refresh';
 const LOGIN_URL = '/api/v1/auth/login';
+const TOTP_VERIFY_URL = '/api/v1/auth/totp/verify';
 
 export class ApiError<T = unknown> extends Error {
   constructor(
@@ -90,7 +91,7 @@ function buildHeaders(init: RequestInit | undefined, accessToken: string | null)
 function shouldAttemptRefresh(url: string, status: number): boolean {
   if (status !== 401) return false;
   if (!config.onUnauthorized) return false;
-  return url !== REFRESH_URL && url !== LOGIN_URL;
+  return url !== REFRESH_URL && url !== LOGIN_URL && url !== TOTP_VERIFY_URL;
 }
 
 export const apiClient = async <T>(url: string, init?: RequestInit): Promise<T> => {

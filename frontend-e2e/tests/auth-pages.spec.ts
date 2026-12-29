@@ -4,7 +4,7 @@ test.describe('public auth pages render', () => {
   test('password reset request page renders the form', async ({ page }) => {
     await page.goto('/auth/password-reset');
     await expect(page.getByRole('heading', { name: /reset your password/i })).toBeVisible();
-    await expect(page.getByPlaceholder(/email address/i)).toBeVisible();
+    await expect(page.getByLabel('Email address')).toBeVisible();
   });
 
   test('password reset confirm page renders the new-password form', async ({ page }) => {
@@ -38,9 +38,9 @@ test.describe('TOTP verify page', () => {
   }) => {
     const admin = await api.seedAdmin();
     await api.enableTOTP(admin.id);
-    await auth.loginDirectly(admin);
+    await auth.loginViaUI(admin);
 
-    await page.goto('/auth/totp/verify');
+    await expect(page).toHaveURL(/\/auth\/totp\/verify/);
     await expect(page.getByRole('heading', { name: /two-factor authentication/i })).toBeVisible();
     await expect(page.getByPlaceholder('123456')).toBeVisible();
   });

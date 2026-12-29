@@ -15,6 +15,7 @@ interface FormModalProps extends Pick<
   invalid?: boolean;
   error: string | null;
   submitLabel: string;
+  submitTone?: 'primary' | 'danger';
   pendingLabel?: string;
   intro?: string;
   children: ReactNode;
@@ -27,6 +28,7 @@ export function FormModal({
   invalid = false,
   error,
   submitLabel,
+  submitTone = 'primary',
   pendingLabel,
   intro,
   closeOnOverlayClick = true,
@@ -48,7 +50,7 @@ export function FormModal({
           <Button
             type="submit"
             form={formId}
-            tone="primary"
+            tone={submitTone}
             disabled={invalid}
             pending={pending}
             pendingLabel={pendingLabel}

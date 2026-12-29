@@ -1,128 +1,97 @@
+import { useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { QRCodeSVG } from 'qrcode.react';
-import { useState } from 'react';
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
-import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
+import {
+  getGetApiV1TotpStatusQueryKey,
+  postApiV1TotpEnable,
+  useGetApiV1TotpSetup,
+} from '../../../api/generated/totp/totp';
+import { AdminPage } from '../../../shared/components/AdminPage';
+import { Banner } from '../../../shared/components/Banner';
+import { Button } from '../../../shared/components/Button';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { useGetApiV1TotpSetup, usePostApiV1TotpEnable } from '../../../api/generated/totp/totp';
+import { CodeField } from '../components/CodeField';
+
+const heading = cn('mb-2 text-lg font-semibold', theme.text.strong);
+const text = cn('mb-3 text-sm', theme.text.muted);
 
 export default function TOTPSetup() {
-  useDocumentTitle('Setup Two-Factor Authentication');
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const setupQuery = useGetApiV1TotpSetup();
+  const setup = setupQuery.data?.data;
   const [code, setCode] = useState('');
-  const [error, setError] = useState('');
-
-  const { data: setupResponse, isLoading: setupLoading } = useGetApiV1TotpSetup();
-  const qrCodeURI = setupResponse?.data?.qr_code_uri ?? '';
-  const secret = setupResponse?.data?.secret ?? '';
-
-  const enableMutation = usePostApiV1TotpEnable();
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    try {
-      await enableMutation.mutateAsync({
-        data: { code },
-      });
-      navigate({ to: '/profile' });
-    } catch (err) {
-      const message =
-        (err as { message?: string })?.message || 'Failed to enable two-factor authentication';
-      setError(message);
-    }
-  };
-
-  if (setupLoading || !qrCodeURI) {
-    return <LoadingSpinner size="lg" text="Preparing setup..." fullScreen />;
-  }
+  const enable = useMutation({
+    mutationFn: () => postApiV1TotpEnable({ code }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: getGetApiV1TotpStatusQueryKey() });
+      void navigate({ to: '/profile' });
+    },
+  });
 
   return (
-    <>
-      <div className="max-w-2xl mx-auto p-6">
-        <div className={cn('shadow-lg rounded-lg p-8', theme.surface.panel)}>
-          <h1 className={cn('text-2xl font-bold mb-6', theme.text.strong)}>
-            Setup Two-Factor Authentication
-          </h1>
-
-          <div className="space-y-6">
-            <div>
-              <h2 className={cn('text-lg font-semibold mb-3', theme.text.strong)}>
-                Step 1: Scan QR Code
-              </h2>
-              <p className={cn('mb-4', theme.text.muted)}>
-                Use your authenticator app (Google Authenticator, Authy, etc.) to scan this QR code:
-              </p>
-
-              <div className={cn('p-4 rounded-lg text-center', theme.surface.muted)}>
-                <QRCodeSVG value={qrCodeURI} size={200} className="mx-auto" />
-              </div>
+    <AdminPage title="Setup Two-Factor Authentication" query={setupQuery}>
+      {setup && (
+        <div className={cn('max-w-2xl space-y-6 rounded-lg p-6', theme.surface.panel)}>
+          <section>
+            <h2 className={heading}>Step 1: Scan QR Code</h2>
+            <p className={text}>
+              Use your authenticator app (Google Authenticator, Authy, etc.) to scan this QR code:
+            </p>
+            <div className="mx-auto w-fit rounded-lg bg-white p-4">
+              <QRCodeSVG value={setup.qr_code_uri} size={200} />
             </div>
-
-            <div>
-              <h2 className={cn('text-lg font-semibold mb-3', theme.text.strong)}>
-                Step 2: Manual Entry
-              </h2>
-              <p className={cn('mb-2', theme.text.muted)}>
-                Or enter this secret manually in your authenticator app:
-              </p>
-
-              <div className={cn('p-3 rounded', theme.surface.code)}>
-                <code className={cn('text-sm break-all', theme.text.strong)}>{secret}</code>
-              </div>
+          </section>
+          <section>
+            <h2 className={heading}>Step 2: Manual Entry</h2>
+            <p className={text}>Or enter this secret manually in your authenticator app:</p>
+            <code
+              className={cn(
+                'block break-all rounded p-3 text-sm',
+                theme.surface.code,
+                theme.text.strong
+              )}
+            >
+              {setup.secret}
+            </code>
+          </section>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!enable.isPending) enable.mutate();
+            }}
+          >
+            <h2 className={heading}>Step 3: Verify Setup</h2>
+            {enable.error && (
+              <Banner tone="danger">
+                {messageFromApiError(enable.error, 'Failed to enable two-factor authentication')}
+              </Banner>
+            )}
+            <CodeField value={code} onChange={setCode} />
+            <Banner tone="info">
+              Keep your authenticator app secure. You will need it to sign in once two-factor
+              authentication is enabled.
+            </Banner>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Link to="/profile" className={cn('min-h-[44px]', theme.buttons.secondary)}>
+                Cancel
+              </Link>
+              <Button
+                type="submit"
+                tone="primary"
+                pending={enable.isPending}
+                pendingLabel="Verifying..."
+              >
+                Enable Two-Factor Auth
+              </Button>
             </div>
-
-            <form onSubmit={submit}>
-              <h2 className={cn('text-lg font-semibold mb-3', theme.text.strong)}>
-                Step 3: Verify Setup
-              </h2>
-              <p className={cn('mb-4', theme.text.muted)}>
-                Enter the 6-digit code from your authenticator app:
-              </p>
-
-              <div className="mb-4">
-                <input
-                  type="text"
-                  value={code}
-                  onChange={(e) => setCode(e.target.value)}
-                  className={theme.forms.input}
-                  placeholder="123456"
-                  maxLength={6}
-                  pattern="[0-9]{6}"
-                  required
-                />
-                {error && <div className={cn('mt-2 text-sm', theme.text.danger)}>{error}</div>}
-              </div>
-
-              <div className="flex gap-4">
-                <button
-                  type="submit"
-                  disabled={enableMutation.isPending}
-                  className={cn('flex-1', theme.buttons.primary)}
-                >
-                  {enableMutation.isPending ? 'Verifying...' : 'Enable Two-Factor Auth'}
-                </button>
-
-                <Link
-                  to="/profile"
-                  className={cn('flex-1 py-2 px-4 rounded-lg text-center', theme.buttons.secondary)}
-                >
-                  Cancel
-                </Link>
-              </div>
-            </form>
-
-            <div className={cn('p-4 rounded-lg', theme.intent.info.surface)}>
-              <p className={cn('text-sm', theme.intent.info.textStrong)}>
-                <strong>Note:</strong> Keep your authenticator app secure. You'll need it to log in
-                once TOTP is enabled.
-              </p>
-            </div>
-          </div>
+          </form>
         </div>
-      </div>
-    </>
+      )}
+    </AdminPage>
   );
 }
