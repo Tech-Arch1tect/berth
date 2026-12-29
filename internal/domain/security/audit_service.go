@@ -305,6 +305,18 @@ func (s *AuditService) LogNotificationDestinationEvent(eventType string, actorUs
 	})
 }
 
+func (s *AuditService) LogDataMigrationEvent(eventType string, actorUserID *uint, actorUsername string, ip string, failureReason string, metadata map[string]any) error {
+	return s.Log(LogEvent{
+		EventType:     eventType,
+		Success:       failureReason == "",
+		ActorUserID:   actorUserID,
+		ActorUsername: actorUsername,
+		ActorIP:       ip,
+		FailureReason: failureReason,
+		Metadata:      metadata,
+	})
+}
+
 func (s *AuditService) LogAuthorizationDenied(actorUserID *uint, actorUsername string, ip string, resource string, permission string, metadata map[string]any) error {
 	if metadata == nil {
 		metadata = make(map[string]any)

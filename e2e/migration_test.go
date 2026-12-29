@@ -13,6 +13,7 @@ import (
 	"berth/internal/domain/notifications"
 	"berth/internal/domain/s3buckets"
 	"berth/internal/domain/schedules"
+	"berth/internal/domain/security"
 	"berth/internal/domain/server"
 	"berth/internal/pkg/config"
 	"berth/internal/pkg/crypto"
@@ -202,6 +203,65 @@ func TestMigrationImportEndsAccessGivenOutBefore(t *testing.T) {
 	assert.Len(t, target.Graph.Restart, 1, "berth must restart to drop open connections and running jobs")
 	restarted := SetupTestAppWithConfig(t, func(cfg *config.Config) { cfg.Database.DSN = target.Config.Database.DSN })
 	assert.Equal(t, http.StatusUnauthorized, statusOf(t, restarted.HTTPClient.WithBearerToken(login.Data.AccessToken), "/api/v1/admin/users"))
+}
+
+func migrationAuditEntries(t *testing.T, app *TestApp) []security.SecurityAuditLog {
+	t.Helper()
+	var entries []security.SecurityAuditLog
+	require.NoError(t, app.DB.Where("event_category = ?", "migration").Order("id").Find(&entries).Error)
+	for _, entry := range entries {
+		assert.Equal(t, security.SeverityCritical, entry.Severity)
+		assert.NotEmpty(t, entry.ActorIP)
+		assert.NotContains(t, entry.Metadata+entry.FailureReason, migrationPassword)
+	}
+	return entries
+}
+
+func TestMigrationIsWrittenToTheSecurityAuditLog(t *testing.T) {
+	t.Parallel()
+	TagTest(t, "POST", migrationExportRoute, e2etesting.CategorySecurity, e2etesting.ValueHigh)
+	TagTest(t, "POST", migrationImportRoute, e2etesting.CategorySecurity, e2etesting.ValueHigh)
+	source, target := SetupTestApp(t), SetupTestApp(t)
+	sourceAdmin, targetAdmin := migrationAdmin(t, source, "source-admin"), migrationAdmin(t, target, "target-admin")
+
+	file := exportSetup(t, sourceAdmin)
+	require.Equal(t, http.StatusBadRequest, importSetup(t, targetAdmin, file, "not the export password").StatusCode)
+	require.Equal(t, http.StatusOK, importSetup(t, targetAdmin, file, migrationPassword).StatusCode)
+
+	exported := migrationAuditEntries(t, source)
+	require.Len(t, exported, 1)
+	assert.Equal(t, "data.exported", exported[0].EventType)
+	assert.True(t, exported[0].Success)
+	assert.Equal(t, "source-admin", exported[0].ActorUsername)
+	assert.NotNil(t, exported[0].ActorUserID)
+
+	imports := migrationAuditEntries(t, target)
+	require.Len(t, imports, 2)
+	refused, completed := imports[0], imports[1]
+	assert.Equal(t, "data.imported", refused.EventType)
+	assert.False(t, refused.Success)
+	assert.Equal(t, "The password is wrong or the file is damaged", refused.FailureReason)
+	assert.Equal(t, "target-admin", refused.ActorUsername)
+	assert.Equal(t, "data.imported", completed.EventType)
+	assert.True(t, completed.Success)
+	assert.Equal(t, "target-admin", completed.ActorUsername)
+	assert.Nil(t, completed.ActorUserID, "the id now belongs to a user from the file")
+	assert.Contains(t, completed.Metadata, "berth-backup.json")
+	assert.Contains(t, completed.Metadata, `"users_imported":1`)
+}
+
+func TestMigrationExportIsWithheldWhenItCannotBeAudited(t *testing.T) {
+	t.Parallel()
+	TagTest(t, "POST", migrationExportRoute, e2etesting.CategorySecurity, e2etesting.ValueHigh)
+	app := SetupTestApp(t)
+	admin := migrationAdmin(t, app, "admin")
+	require.NoError(t, app.DB.Exec("CREATE TRIGGER refuse BEFORE INSERT ON security_audit_logs BEGIN SELECT RAISE(ABORT, 'refused'); END").Error)
+
+	resp, err := admin.Post(migrationExportRoute, map[string]any{"password": migrationPassword})
+
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	assert.NotContains(t, resp.GetString(), `"salt"`)
 }
 
 func TestMigrationImportRefusesAWrongPassword(t *testing.T) {

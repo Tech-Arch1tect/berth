@@ -306,7 +306,7 @@ func Build(
 	g.addHook("retention worker", g.RetentionWorker.Start, g.RetentionWorker.Stop)
 
 	g.DataExportSvc = dataexport.NewService(db, g.Crypto, jwtSvc, logger)
-	g.DataExportHandler = dataexport.NewHandler(logger, g.DataExportSvc, g.requestRestart)
+	g.DataExportHandler = dataexport.NewHandler(logger, g.DataExportSvc, g.SecurityAuditSvc, g.requestRestart)
 
 	g.ImageUpdatesSvc = imageupdates.NewService(db, g.AgentSvc, g.ServerSvc, g.Crypto, logger, cfg)
 	g.ImageUpdatesAPIHandler = imageupdates.NewAPIHandler(g.ImageUpdatesSvc, logger)

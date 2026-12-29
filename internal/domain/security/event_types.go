@@ -127,6 +127,11 @@ const (
 )
 
 const (
+	EventDataExported = "data.exported"
+	EventDataImported = "data.imported"
+)
+
+const (
 	EventRegistryCredentialCreated = "registry_credential_created"
 	EventRegistryCredentialUpdated = "registry_credential_updated"
 	EventRegistryCredentialDeleted = "registry_credential_deleted"
@@ -199,6 +204,9 @@ func GetEventCategory(eventType string) string {
 		EventNotificationDestinationDeleted, EventNotificationDestinationTested:
 		return "notification"
 
+	case EventDataExported, EventDataImported:
+		return "migration"
+
 	default:
 		return "unknown"
 	}
@@ -210,6 +218,7 @@ func GetEventSeverity(eventType string) string {
 	case EventUserDeleted, EventRoleDeleted, EventServerDeleted,
 		EventServerAccessTokenRegenerated, EventServerAgentCertificateIssued,
 		EventAgentAuthorityRotated,
+		EventDataExported, EventDataImported,
 		EventAPIKeyRevoked, EventStackDeleted, EventDockerPruneExecuted:
 		return "critical"
 

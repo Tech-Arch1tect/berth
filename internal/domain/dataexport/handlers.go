@@ -2,6 +2,8 @@ package dataexport
 
 import (
 	"berth/internal/domain/authz"
+	"berth/internal/domain/security"
+	"berth/internal/domain/session"
 	"berth/internal/pkg/response"
 	"berth/internal/pkg/validation"
 	"errors"
@@ -15,17 +17,23 @@ import (
 	"go.uber.org/zap"
 )
 
-type Handler struct {
-	logger  *zap.Logger
-	service *Service
-	restart func()
+type securityAuditor interface {
+	LogDataMigrationEvent(eventType string, actorUserID *uint, actorUsername string, ip string, failureReason string, metadata map[string]any) error
 }
 
-func NewHandler(logger *zap.Logger, service *Service, restart func()) *Handler {
+type Handler struct {
+	logger      *zap.Logger
+	service     *Service
+	securityLog securityAuditor
+	restart     func()
+}
+
+func NewHandler(logger *zap.Logger, service *Service, securityLog securityAuditor, restart func()) *Handler {
 	return &Handler{
-		logger:  logger,
-		service: service,
-		restart: restart,
+		logger:      logger,
+		service:     service,
+		securityLog: securityLog,
+		restart:     restart,
 	}
 }
 
@@ -63,10 +71,14 @@ func (h *Handler) Export(c echo.Context) error {
 			zap.Error(err),
 			zap.Uint("user_id", userID),
 		)
+		_ = h.securityLog.LogDataMigrationEvent(security.EventDataExported, &userID, session.ResolveUsername(c), c.RealIP(), "Export failed", nil)
 		return echo.NewHTTPError(http.StatusInternalServerError, "Export failed")
 	}
 
 	filename := fmt.Sprintf("berth-backup-%d.json", time.Now().Unix())
+	if err := h.securityLog.LogDataMigrationEvent(security.EventDataExported, &userID, session.ResolveUsername(c), c.RealIP(), "", map[string]any{"filename": filename}); err != nil {
+		return echo.NewHTTPError(http.StatusInternalServerError, "Export refused because it could not be written to the security audit log")
+	}
 
 	c.Response().Header().Set("Content-Type", "application/octet-stream")
 	c.Response().Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=\"%s\"", filename))
@@ -137,6 +149,11 @@ func (h *Handler) Import(c echo.Context) error {
 		zap.Int("file_size", len(encryptedData)),
 	)
 
+	username := session.ResolveUsername(c)
+	auditFailure := func(reason string) {
+		_ = h.securityLog.LogDataMigrationEvent(security.EventDataImported, &userID, username, c.RealIP(), reason, map[string]any{"filename": file.Filename})
+	}
+
 	summary, err := h.service.ImportData(encryptedData, password)
 	for _, refusal := range importRefusals {
 		if errors.Is(err, refusal) {
@@ -144,6 +161,7 @@ func (h *Handler) Import(c echo.Context) error {
 				zap.Error(err),
 				zap.Uint("user_id", userID),
 			)
+			auditFailure(refusal.Error())
 			return echo.NewHTTPError(http.StatusBadRequest, refusal.Error())
 		}
 	}
@@ -152,8 +170,10 @@ func (h *Handler) Import(c echo.Context) error {
 			zap.Error(err),
 			zap.Uint("user_id", userID),
 		)
+		auditFailure("Import failed")
 		return echo.NewHTTPError(http.StatusInternalServerError, "Import failed. Nothing was changed")
 	}
+	_ = h.securityLog.LogDataMigrationEvent(security.EventDataImported, nil, username, c.RealIP(), "", map[string]any{"filename": file.Filename, "summary": summary})
 	h.restart()
 
 	h.logger.Info("data import completed successfully",
