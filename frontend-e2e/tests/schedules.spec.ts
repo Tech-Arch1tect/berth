@@ -15,9 +15,12 @@ test.describe('schedules', () => {
     await expect(page.getByText('No scheduled jobs you can see')).toBeVisible();
     await page.getByRole('button', { name: 'Create Schedule' }).click();
 
+    const save = page
+      .getByRole('dialog', { name: 'Create Schedule' })
+      .getByRole('button', { name: 'Create Schedule' });
     await page.getByLabel('Name').fill('patch core');
     await page.getByLabel('Targets, run in order').selectOption(String(first.serverId));
-    await page.locator('form button[type="submit"]').click();
+    await save.click();
     await expect(page.getByText('Enter a stack name of letters, numbers')).toBeVisible();
     await page.getByRole('textbox', { name: 'Stack' }).fill('core');
 
@@ -49,7 +52,7 @@ test.describe('schedules', () => {
     const created = page.waitForRequest(
       (request) => request.method() === 'POST' && request.url().endsWith('/api/v1/schedules')
     );
-    await page.locator('form button[type="submit"]').click();
+    await save.click();
     expect((await created).postDataJSON()).toEqual({
       name: 'patch core',
       cron_expression: '30 2 * * 0',

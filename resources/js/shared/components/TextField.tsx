@@ -107,6 +107,37 @@ export function TextAreaField({
   );
 }
 
+interface SelectFieldProps extends FieldProps {
+  value: string | number;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  children: ReactNode;
+}
+
+export function SelectField({
+  label,
+  error,
+  hint,
+  onChange,
+  children,
+  ...select
+}: SelectFieldProps) {
+  return (
+    <Field label={label} error={error} hint={hint}>
+      {(control) => (
+        <select
+          {...select}
+          {...control}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn('mt-1', theme.forms.select)}
+        >
+          {children}
+        </select>
+      )}
+    </Field>
+  );
+}
+
 interface CheckboxFieldProps extends FieldProps {
   value: boolean;
   onChange: (value: boolean) => void;

@@ -5,7 +5,10 @@ import { Modal, type ModalProps } from './Modal';
 import { cn } from '../utils/cn';
 import { theme } from '../theme';
 
-interface FormModalProps extends Pick<ModalProps, 'isOpen' | 'title' | 'size'> {
+interface FormModalProps extends Pick<
+  ModalProps,
+  'isOpen' | 'title' | 'size' | 'closeOnOverlayClick'
+> {
   onClose: () => void;
   onSubmit: () => void;
   pending: boolean;
@@ -26,6 +29,7 @@ export function FormModal({
   submitLabel,
   pendingLabel,
   intro,
+  closeOnOverlayClick = true,
   children,
   ...modal
 }: FormModalProps) {
@@ -35,7 +39,7 @@ export function FormModal({
       {...modal}
       onClose={onClose}
       showCloseButton={!pending}
-      closeOnOverlayClick={!pending}
+      closeOnOverlayClick={closeOnOverlayClick && !pending}
       footer={
         <>
           <Button onClick={onClose} disabled={pending}>
@@ -63,7 +67,11 @@ export function FormModal({
         className="space-y-4"
       >
         {intro && <p className={cn('text-sm', theme.text.muted)}>{intro}</p>}
-        {error && <Banner tone="danger">{error}</Banner>}
+        {error && (
+          <div className="sticky top-0 z-10 rounded-md bg-white dark:bg-zinc-900">
+            <Banner tone="danger">{error}</Banner>
+          </div>
+        )}
         {children}
       </form>
     </Modal>

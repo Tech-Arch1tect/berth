@@ -1,3 +1,4 @@
+import { CheckboxField } from '../../../shared/components/TextField';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import type { DestinationOption } from '../../../api/generated/models';
@@ -9,6 +10,11 @@ interface NotifyFieldProps {
   notifyOn: NotifyOn;
   onChange: (changes: { destinationIds?: number[]; notifyOn?: NotifyOn }) => void;
 }
+
+const NOTIFY_ON: { value: NotifyOn; label: string }[] = [
+  { value: 'failures', label: 'When a run does not succeed' },
+  { value: 'every_run', label: 'After every run' },
+];
 
 export function NotifyField({
   destinations,
@@ -35,44 +41,35 @@ export function NotifyField({
         </p>
       ) : (
         <>
-          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-            {destinations.map((destination) => (
-              <label
-                key={destination.id}
-                className={cn('inline-flex items-center gap-2 text-sm', theme.text.standard)}
-              >
-                <input
-                  type="checkbox"
-                  checked={destinationIds.includes(destination.id)}
-                  onChange={(e) => toggle(destination.id, e.target.checked)}
-                />
-                {destination.name}
-                <span className={cn('text-xs', theme.text.subtle)}>
-                  {destination.kind === 'webhook' ? 'webhook' : 'email'}
-                </span>
-              </label>
+          <div className="flex flex-wrap gap-x-4">
+            {destinations.map(({ id, name, kind }) => (
+              <CheckboxField
+                key={id}
+                label={`${name} (${kind})`}
+                value={destinationIds.includes(id)}
+                onChange={(checked) => toggle(id, checked)}
+              />
             ))}
           </div>
           {destinationIds.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
-              <label className={cn('inline-flex items-center gap-2 text-sm', theme.text.standard)}>
-                <input
-                  type="radio"
-                  name="schedule-notify-on"
-                  checked={notifyOn === 'failures'}
-                  onChange={() => onChange({ notifyOn: 'failures' })}
-                />
-                When a run does not succeed
-              </label>
-              <label className={cn('inline-flex items-center gap-2 text-sm', theme.text.standard)}>
-                <input
-                  type="radio"
-                  name="schedule-notify-on"
-                  checked={notifyOn === 'every_run'}
-                  onChange={() => onChange({ notifyOn: 'every_run' })}
-                />
-                After every run
-              </label>
+            <div className="flex flex-wrap gap-x-4">
+              {NOTIFY_ON.map(({ value, label }) => (
+                <label
+                  key={value}
+                  className={cn(
+                    'inline-flex min-h-[44px] items-center gap-2 text-sm',
+                    theme.text.standard
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="schedule-notify-on"
+                    checked={notifyOn === value}
+                    onChange={() => onChange({ notifyOn: value })}
+                  />
+                  {label}
+                </label>
+              ))}
             </div>
           )}
           <p className={cn('mt-1 text-xs', theme.text.subtle)}>

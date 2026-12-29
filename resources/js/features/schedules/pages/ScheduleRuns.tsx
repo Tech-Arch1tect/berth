@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { Breadcrumb } from '../../../shared/components/Breadcrumb';
+import { isApiError } from '../../../api/client';
+import { AdminPage } from '../../../shared/components/AdminPage';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { RecordList, type RecordListColumn } from '../../../shared/components/RecordList';
@@ -18,13 +18,17 @@ import {
   useGetApiV1SchedulesIdRunsRunid,
   useGetApiV1SchedulesIdRunsRunidStepsStepidOutput,
 } from '../../../api/generated/schedules/schedules';
-import type { JobInfo, JobRunStepInfo, JobRunSummary } from '../../../api/generated/models';
+import type {
+  JobInfo,
+  JobRunStepInfo,
+  JobRunSummary,
+  JobStepInfo,
+} from '../../../api/generated/models';
 import { RunOutcomeBadge } from '../components/RunOutcomeBadge';
 import { RunNowAction } from '../components/RunNowAction';
 import { stepTitle } from '../scheduleForm';
 import { OperationOutput } from '../../operation-logs/components/OperationOutput';
 
-const actionButton = 'inline-flex min-h-[44px] items-center px-4 text-sm';
 const runPageSize = 20;
 
 function startedBy(run: JobRunSummary) {
@@ -34,6 +38,22 @@ function startedBy(run: JobRunSummary) {
 function pausedText(job: JobInfo, pausedAt: string) {
   if (job.paused_reason) return `Paused: ${job.paused_reason}.`;
   return `Paused by ${job.paused_by?.username ?? 'unknown'} ${formatRelativeTime(pausedAt)}.`;
+}
+
+function StepName({
+  step,
+}: {
+  step: Parameters<typeof stepTitle>[0] & Pick<JobStepInfo, 'run_after_failure'>;
+}) {
+  const isTyped = step.type === 'command' || step.type === 'compose';
+  return (
+    <>
+      <span className={isTyped ? 'font-mono text-xs' : undefined}>{stepTitle(step)}</span>
+      {step.run_after_failure && (
+        <span className={cn('text-xs', theme.text.subtle)}> (runs after a failure)</span>
+      )}
+    </>
+  );
 }
 
 function StepOutput({ jobId, runId, stepId }: { jobId: number; runId: number; stepId: number }) {
@@ -70,21 +90,7 @@ function RunStepList({
         <li key={step.id} className="text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={cn('min-w-0 break-all', theme.text.standard)}>
-              {index + 1}.{' '}
-              <span
-                className={
-                  step.type === 'command' || step.type === 'compose'
-                    ? 'font-mono text-xs'
-                    : undefined
-                }
-              >
-                {stepTitle(step)}
-              </span>
-              {step.run_after_failure && (
-                <span className={cn('ml-2 text-xs', theme.text.subtle)}>
-                  (runs after a failure)
-                </span>
-              )}
+              {index + 1}. <StepName step={step} />
             </span>
             <RunOutcomeBadge outcome={step.state} />
           </div>
@@ -222,22 +228,14 @@ export default function ScheduleRuns() {
     });
   const [actionError, setActionError] = useState<string | null>(null);
   const [runPage, setRunPage] = useState(1);
-  const validJob = Number.isFinite(jobId) && jobId > 0;
-  const { data, isLoading } = useGetApiV1SchedulesId(jobId, {
-    query: { enabled: validJob, refetchInterval: 15_000 },
-  });
+  const jobQuery = useGetApiV1SchedulesId(jobId, { query: { refetchInterval: 15_000 } });
   const runsQuery = useGetApiV1SchedulesIdRuns(
     jobId,
     { page: runPage, per_page: runPageSize },
-    { query: { enabled: validJob, refetchInterval: 15_000 } }
+    { query: { refetchInterval: 15_000 } }
   );
-  const job = data?.data;
-  const runs = runsQuery.data?.data ?? [];
-  useDocumentTitle(job ? `${job.name} runs` : 'Schedule runs');
-
-  if (isLoading) {
-    return <LoadingSpinner size="lg" text="Loading schedule..." fullScreen />;
-  }
+  const job = jobQuery.data?.data;
+  const isGone = isApiError(jobQuery.error) && jobQuery.error.status === 404;
 
   const columns: RecordListColumn<JobRunSummary>[] = [
     {
@@ -270,87 +268,69 @@ export default function ScheduleRuns() {
   ];
 
   return (
-    <div className="h-full overflow-auto">
-      <div className="px-4 py-6 sm:px-6 lg:px-8">
-        <Breadcrumb
-          homeHref="/schedules"
-          items={[{ label: 'Schedules', href: '/schedules' }, { label: job?.name ?? 'Runs' }]}
-        />
-
-        {!job ? (
-          <EmptyState
-            title="Schedule not found"
-            description="It may have been deleted, or you no longer hold schedules.manage on the stack of every target."
-            variant="error"
-          />
-        ) : (
+    <AdminPage
+      title={job?.name ?? 'Schedule runs'}
+      breadcrumb={[{ label: 'Schedules', href: '/schedules' }, { label: job?.name ?? 'Runs' }]}
+      description={
+        job ? (
           <>
-            <div className="mb-6">
-              <div className="flex flex-wrap items-start justify-between gap-4">
-                <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>
-                  {job.name}
-                </h1>
-                {job.can_operate && (
-                  <RunNowAction job={job} className={actionButton} onError={setActionError} />
+            Runs at <span className="font-mono">{job.cron_expression}</span> ({job.timezone}
+            {job.window_end ? `, no new target after ${job.window_end}` : ''}). Owner{' '}
+            {job.owner.username}.
+          </>
+        ) : (
+          isGone &&
+          'This schedule may have been deleted, or you no longer hold schedules.manage on the stack of every target.'
+        )
+      }
+      extraActions={job?.can_operate && <RunNowAction job={job} onError={setActionError} />}
+      query={jobQuery}
+      error={actionError}
+    >
+      {job && (
+        <>
+          <ol className={cn('space-y-2 text-sm', theme.text.standard)}>
+            {job.targets.map((target, index) => (
+              <li key={index}>
+                <span className={cn('font-medium', theme.text.strong)}>
+                  {index + 1}. {target.server_name}
+                  {target.server_deleted ? ' (deleted)' : ''} /{' '}
+                  <span className="font-mono">{target.stack_name}</span>
+                </span>
+                {target.continue_on_failure && (
+                  <span className={cn('text-xs', theme.text.subtle)}>
+                    {' '}
+                    (carries on after a failure)
+                  </span>
                 )}
-              </div>
-              <p className={cn('mt-1 text-sm', theme.text.subtle)}>
-                Runs at <span className="font-mono">{job.cron_expression}</span> ({job.timezone}
-                {job.window_end ? `, no new target after ${job.window_end}` : ''}). Owner{' '}
-                {job.owner.username}.
-              </p>
-              <ol className={cn('mt-2 space-y-2 text-sm', theme.text.standard)}>
-                {job.targets.map((target, index) => (
-                  <li key={index}>
-                    <span className={cn('font-medium', theme.text.strong)}>
-                      {index + 1}. {target.server_name}
-                      {target.server_deleted ? ' (deleted)' : ''} /{' '}
-                      <span className="font-mono">{target.stack_name}</span>
-                    </span>
-                    {target.continue_on_failure && (
-                      <span className={cn('text-xs', theme.text.subtle)}>
-                        {' '}
-                        (carries on after a failure)
-                      </span>
-                    )}
-                    <ol className="ml-5 list-inside list-decimal">
-                      {target.steps.map((step, stepIndex) => (
-                        <li key={stepIndex} className="break-all">
-                          <span
-                            className={
-                              step.type === 'command' || step.type === 'compose'
-                                ? 'font-mono text-xs'
-                                : undefined
-                            }
-                          >
-                            {stepTitle(step)}
-                          </span>
-                          {step.run_after_failure && (
-                            <span className={cn('text-xs', theme.text.subtle)}>
-                              {' '}
-                              (runs after a failure)
-                            </span>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
-                  </li>
-                ))}
-              </ol>
-              <p className={cn('mt-1 text-sm', theme.text.subtle)}>
-                {job.paused_at
-                  ? pausedText(job, job.paused_at)
-                  : job.next_runs[0]
-                    ? `Next run ${formatDate(job.next_runs[0])}.`
-                    : 'No next run.'}
-              </p>
-              {actionError && (
-                <p className={cn('mt-2 text-sm', theme.intent.danger.textStrong)}>{actionError}</p>
-              )}
-            </div>
+                <ol className="ml-5 list-inside list-decimal">
+                  {target.steps.map((step, stepIndex) => (
+                    <li key={stepIndex} className="break-all">
+                      <StepName step={step} />
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ol>
+          <p className={cn('mb-6 mt-1 text-sm', theme.text.subtle)}>
+            {job.paused_at
+              ? pausedText(job, job.paused_at)
+              : job.next_runs[0]
+                ? `Next run ${formatDate(job.next_runs[0])}.`
+                : 'No next run.'}
+          </p>
 
+          {runsQuery.isError && !runsQuery.data ? (
+            <EmptyState
+              variant="error"
+              title="The runs could not be loaded"
+              description={messageFromApiError(runsQuery.error, 'The server did not answer.')}
+              action={{ label: 'Try Again', onClick: () => void runsQuery.refetch() }}
+            />
+          ) : (
             <RecordList<JobRunSummary>
-              records={runs}
+              records={runsQuery.data?.data ?? []}
               columns={columns}
               recordKey={(run) => run.id}
               renderCard={(run) => (
@@ -374,9 +354,9 @@ export default function ScheduleRuns() {
               detail={selectedRun ? <RunDetailPanel jobId={job.id} runId={selectedRun} /> : null}
               onCloseDetail={() => setSelectedRun(null)}
             />
-          </>
-        )}
-      </div>
-    </div>
+          )}
+        </>
+      )}
+    </AdminPage>
   );
 }

@@ -1,83 +1,60 @@
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDaysIcon,
   ClockIcon,
   PauseIcon,
   PencilSquareIcon,
   PlayIcon,
-  PlusIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { Table } from '../../../shared/components/Table';
+import { AdminPage } from '../../../shared/components/AdminPage';
+import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
-import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
+import { Table } from '../../../shared/components/Table';
+import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
 import { formatDate, formatRelativeTime } from '../../../shared/utils/formatters';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import {
+  deleteApiV1SchedulesId,
   getGetApiV1SchedulesQueryKey,
-  useDeleteApiV1SchedulesId,
+  postApiV1SchedulesIdPause,
+  postApiV1SchedulesIdResume,
   useGetApiV1Schedules,
-  usePostApiV1SchedulesIdPause,
-  usePostApiV1SchedulesIdResume,
 } from '../../../api/generated/schedules/schedules';
 import type { JobInfo } from '../../../api/generated/models';
 import { ScheduleFormModal } from '../components/ScheduleFormModal';
 import { RunOutcomeBadge } from '../components/RunOutcomeBadge';
 import { RunNowAction } from '../components/RunNowAction';
 
-const rowButton = 'inline-flex min-h-[44px] items-center text-sm';
-
 export default function Schedules() {
-  useDocumentTitle('Schedules');
   const queryClient = useQueryClient();
-  const { data: jobsResponse, isLoading } = useGetApiV1Schedules();
-  const jobs = jobsResponse?.data ?? [];
-
+  const query = useGetApiV1Schedules();
   const [formJob, setFormJob] = useState<JobInfo | null | undefined>(undefined);
-  const [jobToDelete, setJobToDelete] = useState<JobInfo | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  const pauseJob = usePostApiV1SchedulesIdPause();
-  const resumeJob = usePostApiV1SchedulesIdResume();
-  const deleteJob = useDeleteApiV1SchedulesId();
-
-  const invalidateJobs = () =>
-    queryClient.invalidateQueries({ queryKey: getGetApiV1SchedulesQueryKey() });
-
-  const togglePause = (job: JobInfo) => {
+  const invalidate = [getGetApiV1SchedulesQueryKey()];
+  const togglePause = useMutation({
+    mutationFn: (job: JobInfo) =>
+      job.paused_at ? postApiV1SchedulesIdResume(job.id) : postApiV1SchedulesIdPause(job.id),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: invalidate[0] }),
+    onError: (error, job) =>
+      setActionError(messageFromApiError(error, `Failed to change ${job.name}`)),
+  });
+  const deletion = useDeleteConfirm<JobInfo>({
+    title: 'Delete Schedule',
+    message: (job) =>
+      `Are you sure you want to delete the schedule "${job.name}"? No further runs start. The stack and its containers are not touched, and the operations of past runs stay in the activity log.`,
+    remove: (job) => deleteApiV1SchedulesId(job.id),
+    invalidate,
+    failure: 'Failed to delete the schedule',
+  });
+  const clearErrors = () => {
     setActionError(null);
-    const mutation = job.paused_at ? resumeJob : pauseJob;
-    mutation.mutate(
-      { id: job.id },
-      {
-        onSuccess: invalidateJobs,
-        onError: (error) =>
-          setActionError(messageFromApiError(error, `Failed to change ${job.name}`)),
-      }
-    );
-  };
-
-  const confirmDelete = () => {
-    if (!jobToDelete) return;
-    setActionError(null);
-    deleteJob.mutate(
-      { id: jobToDelete.id },
-      {
-        onSuccess: () => {
-          invalidateJobs();
-          setJobToDelete(null);
-        },
-        onError: (error) => {
-          setActionError(messageFromApiError(error, `Failed to delete ${jobToDelete.name}`));
-          setJobToDelete(null);
-        },
-      }
-    );
+    deletion.clearError();
   };
 
   const jobActions = (job: JobInfo) => (
@@ -86,48 +63,45 @@ export default function Schedules() {
         to="/schedules/$jobid"
         params={{ jobid: String(job.id) }}
         aria-label={`Runs of ${job.name}`}
-        className={cn(rowButton, theme.buttons.secondary)}
+        className={cn('min-h-[44px]', theme.buttons.secondary)}
       >
-        <ClockIcon className="h-4 w-4 mr-1.5" />
+        <ClockIcon className="h-4 w-4" />
         Runs
       </Link>
-      {job.can_operate && <RunNowAction job={job} className={rowButton} onError={setActionError} />}
+      {job.can_operate && <RunNowAction job={job} onError={setActionError} />}
       {(!job.paused_at || job.can_operate) && (
-        <button
-          type="button"
-          onClick={() => togglePause(job)}
-          disabled={pauseJob.isPending || resumeJob.isPending}
+        <Button
+          icon={job.paused_at ? PlayIcon : PauseIcon}
+          onClick={() => {
+            clearErrors();
+            togglePause.mutate(job);
+          }}
+          disabled={togglePause.isPending}
           aria-label={`${job.paused_at ? 'Resume' : 'Pause'} ${job.name}`}
-          className={cn(rowButton, theme.buttons.secondary)}
         >
-          {job.paused_at ? (
-            <PlayIcon className="h-4 w-4 mr-1.5" />
-          ) : (
-            <PauseIcon className="h-4 w-4 mr-1.5" />
-          )}
           {job.paused_at ? 'Resume' : 'Pause'}
-        </button>
+        </Button>
       )}
       {job.can_edit && (
         <>
-          <button
-            type="button"
+          <Button
+            icon={PencilSquareIcon}
             onClick={() => setFormJob(job)}
             aria-label={`Edit ${job.name}`}
-            className={cn(rowButton, theme.buttons.secondary)}
           >
-            <PencilSquareIcon className="h-4 w-4 mr-1.5" />
             Edit
-          </button>
-          <button
-            type="button"
-            onClick={() => setJobToDelete(job)}
+          </Button>
+          <Button
+            tone="danger"
+            icon={TrashIcon}
+            onClick={() => {
+              clearErrors();
+              deletion.ask(job);
+            }}
             aria-label={`Delete ${job.name}`}
-            className={cn(rowButton, theme.buttons.danger)}
           >
-            <TrashIcon className="h-4 w-4 mr-1.5" />
             Delete
-          </button>
+          </Button>
         </>
       )}
     </div>
@@ -167,40 +141,17 @@ export default function Schedules() {
     return rest.length === 0 ? name : `${name}, then ${rest.length} more`;
   };
 
-  if (isLoading) {
-    return <LoadingSpinner size="lg" text="Loading schedules..." fullScreen />;
-  }
-
   return (
-    <div className="h-full overflow-auto">
-      <div className="px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>Schedules</h1>
-          <button
-            type="button"
-            onClick={() => setFormJob(null)}
-            className={cn('inline-flex items-center', theme.buttons.primary)}
-          >
-            <PlusIcon className="h-5 w-5 mr-2" />
-            Create Schedule
-          </button>
-        </div>
-
-        {actionError && (
-          <div
-            className={cn(
-              'mb-4 p-4 rounded-md border',
-              theme.intent.danger.surface,
-              theme.intent.danger.border
-            )}
-          >
-            <p className={cn('text-sm', theme.intent.danger.textStrong)}>{actionError}</p>
-          </div>
-        )}
-
+    <>
+      <AdminPage
+        title="Schedules"
+        action={{ label: 'Create Schedule', onClick: () => setFormJob(null) }}
+        query={query}
+        error={actionError ?? deletion.error}
+      >
         <div className={theme.table.panel}>
           <Table<JobInfo>
-            data={jobs}
+            data={query.data?.data ?? []}
             keyExtractor={(job) => job.id.toString()}
             emptyMessage="No scheduled jobs you can see"
             emptyIcon={<CalendarDaysIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
@@ -281,27 +232,12 @@ export default function Schedules() {
             )}
           />
         </div>
-      </div>
+      </AdminPage>
 
       {formJob !== undefined && (
-        <ScheduleFormModal
-          key={formJob?.id ?? 'new'}
-          isOpen
-          job={formJob}
-          onClose={() => setFormJob(undefined)}
-        />
+        <ScheduleFormModal job={formJob} onClose={() => setFormJob(undefined)} />
       )}
-
-      <ConfirmationModal
-        isOpen={!!jobToDelete}
-        onClose={() => setJobToDelete(null)}
-        onConfirm={confirmDelete}
-        title="Delete Schedule"
-        message={`Are you sure you want to delete the schedule "${jobToDelete?.name}"? No further runs start. The stack and its containers are not touched, and the operations of past runs stay in the activity log.`}
-        confirmText="Delete"
-        variant="danger"
-        isLoading={deleteJob.isPending}
-      />
-    </div>
+      <ConfirmationModal {...deletion.dialog} />
+    </>
   );
 }
