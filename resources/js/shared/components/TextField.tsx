@@ -11,6 +11,8 @@ interface FieldProps {
   label: string;
   error?: string;
   hint?: string;
+  compact?: boolean;
+  labelClassName?: string;
 }
 
 interface ControlProps {
@@ -34,6 +36,8 @@ function Field({
   label,
   error,
   hint,
+  compact,
+  labelClassName = compact ? theme.forms.compact.label : theme.forms.label,
   children,
 }: FieldProps & { children: (control: ControlProps) => ReactNode }) {
   const id = useId();
@@ -41,7 +45,7 @@ function Field({
   const note = error ?? hint;
   return (
     <div>
-      <label htmlFor={id} className={theme.forms.label}>
+      <label htmlFor={id} className={labelClassName}>
         {label}
       </label>
       {children({
@@ -62,16 +66,28 @@ interface TextValue {
 type TextFieldProps = FieldProps &
   TextValue & { mono?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, keyof TextValue>;
 
-export function TextField({ label, error, hint, mono, onChange, ...input }: TextFieldProps) {
+export function TextField({
+  label,
+  error,
+  hint,
+  compact,
+  labelClassName,
+  mono,
+  onChange,
+  ...input
+}: TextFieldProps) {
+  const className = compact
+    ? cn('w-full', mono && 'font-mono', theme.forms.compact.input)
+    : cn('mt-1', mono && 'font-mono text-sm', theme.forms.input);
   return (
-    <Field label={label} error={error} hint={hint}>
+    <Field {...{ label, error, hint, compact, labelClassName }}>
       {(control) => (
         <input
           type="text"
           {...input}
           {...control}
           onChange={(event) => onChange(event.target.value)}
-          className={cn('mt-1', mono && 'font-mono text-sm', theme.forms.input)}
+          className={className}
         />
       )}
     </Field>
@@ -118,18 +134,20 @@ export function SelectField({
   label,
   error,
   hint,
+  compact,
+  labelClassName,
   onChange,
   children,
   ...select
 }: SelectFieldProps) {
   return (
-    <Field label={label} error={error} hint={hint}>
+    <Field {...{ label, error, hint, compact, labelClassName }}>
       {(control) => (
         <select
           {...select}
           {...control}
           onChange={(event) => onChange(event.target.value)}
-          className={cn('mt-1', theme.forms.select)}
+          className={compact ? theme.forms.compact.select : cn('mt-1', theme.forms.select)}
         >
           {children}
         </select>

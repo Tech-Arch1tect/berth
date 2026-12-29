@@ -13,6 +13,7 @@ import type {
   ComposeConfigConfig,
   ServiceSecretEntry,
 } from '../types';
+import { splitArgs } from './shellWords';
 
 function splitByColonRespectingVars(str: string): string[] {
   const parts: string[] = [];
@@ -331,7 +332,7 @@ export function normaliseCommand(command: unknown): string[] | null {
   }
 
   if (typeof command === 'string') {
-    return [command];
+    return command.includes('${') ? [command] : splitArgs(command);
   }
 
   return null;

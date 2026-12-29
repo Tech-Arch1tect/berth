@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { normalisePort, normaliseVolume } from './composeNormaliser';
+import { normaliseCommand, normalisePort, normaliseVolume } from './composeNormaliser';
 
 describe('reading ports', () => {
   it.each([
@@ -8,6 +8,17 @@ describe('reading ports', () => {
     ['${PORT:-8080}:80/udp', { published: '${PORT:-8080}', target: '80', protocol: 'udp' }],
   ])('%s', (written, expected) => {
     expect(normalisePort(written)).toMatchObject(expected);
+  });
+});
+
+describe('reading commands', () => {
+  it.each([
+    ['npm start', ['npm', 'start']],
+    [`sh -c 'a "b"' "c \\"d\\"" ""`, ['sh', '-c', 'a "b"', 'c "d"', '']],
+    ['run ${ARGS:-a b}', ['run ${ARGS:-a b}']],
+    [['npm start'], ['npm start']],
+  ])('%s', (written, expected) => {
+    expect(normaliseCommand(written)).toEqual(expected);
   });
 });
 

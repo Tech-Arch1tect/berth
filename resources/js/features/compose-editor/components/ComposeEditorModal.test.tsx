@@ -39,10 +39,8 @@ const type = (element: HTMLElement, value: string) =>
   fireEvent.change(element, { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const valueInput = (value: string) => screen.getByDisplayValue(value) as HTMLInputElement;
-const removeRow = (name: string) => {
-  const buttons = within(valueInput(name).parentElement!).getAllByRole('button');
-  fireEvent.click(buttons[buttons.length - 1]);
-};
+const removeRow = (name: string) => press(`Remove ${name}`);
+const group = (name: string) => within(screen.getByRole('group', { name }));
 
 describe('secret values', () => {
   it('stay hidden when another service is opened', async () => {
@@ -102,6 +100,110 @@ describe('variables', () => {
     await screen.findByText('(renamed)');
     removeRow('GONE');
     expect((await changes()).service_changes).toEqual({ api: { environment: { GONE: null } } });
+  });
+});
+
+describe('name and value lists', () => {
+  it('keep the cursor in the name while it is typed', async () => {
+    await openEditor({ services: { api: { image: 'a', labels: { tier: 'web' } } } });
+    const name = valueInput('tier');
+    name.focus();
+    type(name, 'tiers');
+    expect(document.activeElement).toBe(name);
+    expect(name.value).toBe('tiers');
+  });
+
+  it('do not drop a value while its name passes through one already used', async () => {
+    const changes = await openEditor({
+      services: { api: { image: 'a', labels: { A: '1', B: '2' } } },
+    });
+    const name = valueInput('B');
+    type(name, 'A');
+    expect(screen.getByText(/already used/)).toBeTruthy();
+    expect(valueInput('1')).toBeTruthy();
+    type(name, 'AB');
+    expect(screen.queryByText(/already used/)).toBeNull();
+    expect((await changes()).service_changes).toEqual({
+      api: { labels: { B: null, AB: '2' } },
+    });
+  });
+
+  it('send a new row only once it has a name', async () => {
+    const changes = await openEditor({ services: { api: { image: 'a' } } });
+    fireEvent.click(group('Labels').getByRole('button', { name: 'Add' }));
+    expect(screen.queryByText('Unsaved changes')).toBeNull();
+    type(group('Labels').getByPlaceholderText('key'), 'tier');
+    type(group('Labels').getByPlaceholderText('value'), 'web');
+    expect((await changes()).service_changes).toEqual({ api: { labels: { tier: 'web' } } });
+  });
+
+  it('show the saved values again after discarding', async () => {
+    await openEditor({ services: { api: { image: 'a', labels: { tier: 'web' } } } });
+    type(valueInput('web'), 'db');
+    press('Discard All');
+    expect(valueInput('web')).toBeTruthy();
+  });
+});
+
+describe('lists', () => {
+  it('leave out blank entries', async () => {
+    const changes = await openEditor({
+      services: { api: { build: { context: '.', platforms: ['linux/arm64'] } } },
+    });
+    const platforms = group('Platforms');
+    fireEvent.click(platforms.getByRole('button', { name: 'Add' }));
+    fireEvent.click(platforms.getByRole('button', { name: 'Add' }));
+    const inputs = platforms.getAllByPlaceholderText('linux/amd64');
+    expect(inputs).toHaveLength(3);
+    type(inputs[2], 'linux/amd64');
+    expect((await changes()).service_changes?.api.build?.platforms).toEqual([
+      'linux/arm64',
+      'linux/amd64',
+    ]);
+  });
+
+  it('reorder and extend a command written as text', async () => {
+    const changes = await openEditor({
+      services: { api: { image: 'a', command: 'npm run "my task"' } },
+    });
+    const command = group('Command');
+    fireEvent.click(command.getByRole('button', { name: 'Move my task up' }));
+    expect((await changes()).service_changes).toEqual({
+      api: { command: { values: ['npm', 'my task', 'run'] } },
+    });
+  });
+});
+
+describe('durations and sizes', () => {
+  const withPolicy = (policy: Record<string, unknown>, limits = {}) => ({
+    services: { api: { image: 'a', deploy: { restart_policy: policy, resources: { limits } } } },
+  });
+
+  it('show a duration they cannot split as it is written', async () => {
+    await openEditor(withPolicy({ delay: '1m30s' }));
+    press('Restart Policy');
+    expect(valueInput('1m30s')).toBeTruthy();
+  });
+
+  it('show the unit in the file and keep it when the number changes', async () => {
+    const changes = await openEditor(withPolicy({ delay: '1h', condition: 'any' }));
+    press('Restart Policy');
+    type(screen.getByLabelText('Delay'), '1.5');
+    expect((await changes()).service_changes?.api.deploy?.restart_policy).toEqual({
+      delay: '1.5h',
+      condition: 'any',
+    });
+  });
+
+  it('change the unit of a size without changing its number', async () => {
+    const changes = await openEditor(withPolicy({}, { memory: '512MB' }));
+    press('Resources');
+    const units = screen.getAllByLabelText('Memory unit') as HTMLSelectElement[];
+    expect(units[0].value).toBe('m');
+    type(units[0], 'g');
+    expect((await changes()).service_changes?.api.deploy?.resources?.limits).toEqual({
+      memory: '512g',
+    });
   });
 });
 

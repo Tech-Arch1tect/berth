@@ -173,6 +173,14 @@ export const theme = {
     checkbox:
       'h-4 w-4 rounded border-2 border-zinc-300 text-teal-600 transition-colors focus:ring-2 focus:ring-teal-500 focus:ring-offset-2 dark:border-zinc-700 dark:bg-zinc-800',
     compact: {
+      heading: 'text-sm font-medium text-zinc-600 dark:text-zinc-400',
+      label: 'mb-1 block text-xs text-zinc-500 dark:text-zinc-400',
+      clearButton:
+        'px-2 py-1 text-xs font-medium rounded text-zinc-500 hover:text-zinc-700 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:text-zinc-200 dark:hover:bg-zinc-800 disabled:opacity-50 disabled:cursor-not-allowed',
+      iconButton:
+        'inline-flex shrink-0 items-center justify-center rounded p-1.5 min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 text-zinc-400 hover:text-zinc-600 hover:bg-zinc-100 dark:hover:text-zinc-300 dark:hover:bg-zinc-800 disabled:opacity-30 disabled:cursor-not-allowed',
+      removeButton:
+        'inline-flex shrink-0 items-center justify-center rounded p-1.5 min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 disabled:opacity-50 disabled:cursor-not-allowed',
       input:
         'px-2 py-1.5 text-sm rounded border bg-white text-zinc-900 placeholder:text-zinc-400 dark:bg-zinc-900 dark:text-white dark:placeholder:text-zinc-500 border-zinc-200 dark:border-zinc-700 focus:border-teal-500 focus:ring-1 focus:ring-teal-500 disabled:opacity-50 disabled:cursor-not-allowed',
       select:

@@ -752,7 +752,7 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({
     <div className="space-y-4">
       <h3 className={cn('text-lg font-semibold', theme.text.strong)}>{serviceName}</h3>
 
-      <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6">
         <ImageField image={currentImage} onChange={handleImageChange} disabled={disabled} />
 
         <RestartField restart={currentRestart} onChange={handleRestartChange} disabled={disabled} />
