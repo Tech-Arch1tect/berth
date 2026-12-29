@@ -176,7 +176,7 @@ func GetEventCategory(eventType string) string {
 		EventStackSecretSet, EventStackSecretGenerated, EventStackSecretDeleted,
 		EventStackComposeGrantsUpdated,
 		EventScheduledJobCreated, EventScheduledJobUpdated, EventScheduledJobDeleted,
-		EventScheduledJobPaused, EventScheduledJobResumed:
+		EventScheduledJobPaused, EventScheduledJobResumed, EventScheduledJobRunStarted:
 		return "stack"
 
 	case EventDockerPruneExecuted, EventDockerResourceDeleted:
