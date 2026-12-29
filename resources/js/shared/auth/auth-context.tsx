@@ -10,7 +10,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
-import { configureAuth, resetAuth } from '../../api/client';
+import { configureAuth, isApiError, resetAuth } from '../../api/client';
 import {
   postApiV1AuthLogin,
   postApiV1AuthLogout,
@@ -19,6 +19,7 @@ import {
 } from '../../api/generated/auth/auth';
 import { getApiV1Profile } from '../../api/generated/profile/profile';
 import type { ResponseAuthLoginData, UserInfo } from '../../api/generated/models';
+import { codeFromApiError } from '../utils/api-errors';
 
 let accessToken: string | null = null;
 
@@ -29,6 +30,10 @@ export function getAccessToken(): string | null {
 export function setAccessTokenForTests(token: string | null): void {
   accessToken = token;
 }
+
+const sessionEnded = (error: unknown) =>
+  (isApiError(error) && error.status === 401) ||
+  codeFromApiError(error) === 'missing_refresh_token';
 
 let refreshInFlight: Promise<string | null> | null = null;
 
@@ -41,6 +46,10 @@ async function refreshAccessTokenInternal(): Promise<string | null> {
         accessToken = resp.data.access_token;
         return accessToken;
       }
+      accessToken = null;
+      return null;
+    } catch (error) {
+      if (!sessionEnded(error)) throw error;
       accessToken = null;
       return null;
     } finally {
@@ -105,8 +114,9 @@ export function AuthProvider({ children, onAuthFailed }: AuthProviderProps) {
     configureAuth({
       getAccessToken,
       onUnauthorized: async () => {
+        const wasSignedIn = accessToken !== null;
         const newTok = await refreshAccessTokenInternal();
-        if (!newTok) handleAuthFailed();
+        if (!newTok && wasSignedIn) handleAuthFailed();
         return newTok;
       },
     });

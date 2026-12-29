@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useCallback, useEffect, use
 import { StreamMessage } from '../types';
 import { streamOperation, type OperationStream } from '../api/operationStream';
 import StorageManager from '../../../shared/utils/storage';
+import { useAuth } from '../../../shared/auth/auth-context';
 import { getApiV1RunningOperations } from '../../../api/generated/operation-logs/operation-logs';
 import type { OperationLogInfo } from '../../../api/generated/models';
 
@@ -82,6 +83,7 @@ const persistOperations = (states: Map<string, OperationState>) => {
 };
 
 export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated } = useAuth();
   const [operationStates, setOperationStates] = useState<Map<string, OperationState>>(() =>
     loadPersistedOperations()
   );
@@ -176,6 +178,7 @@ export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
   }, [openOperationStream]);
 
   useEffect(() => {
+    if (!isAuthenticated) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchRunningOperations();
 
@@ -188,7 +191,7 @@ export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         state.stream?.close();
       });
     };
-  }, [fetchRunningOperations]);
+  }, [fetchRunningOperations, isAuthenticated]);
 
   const addOperation = useCallback(
     (input: NewOperationInput) => {

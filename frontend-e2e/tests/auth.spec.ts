@@ -51,6 +51,21 @@ test.describe('auth', () => {
     await expect(page).toHaveURL('/');
   });
 
+  test('a session that ends while a page is open returns to login', async ({ page, api, auth }) => {
+    const user = await api.seedAdmin();
+    await auth.loginViaUI(user);
+    await expect(page.getByRole('button', { name: 'Log out' })).toBeVisible();
+
+    await page.context().clearCookies();
+    await page.route('**/api/v1/api-keys', (route) =>
+      route.fulfill({ status: 401, json: { success: false, error: { message: 'expired' } } })
+    );
+    await page.getByRole('link', { name: 'API Keys' }).click();
+
+    await expect(page).toHaveURL(/\/auth\/login/);
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  });
+
   test('protected route redirects unauthenticated user to login', async ({ page, api }) => {
     void api;
     await page.goto('/');
