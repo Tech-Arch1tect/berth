@@ -176,9 +176,10 @@ test.describe('admin pages render', () => {
 
     await page.goto('/admin/roles');
     await page.getByRole('button', { name: 'Add Role' }).click();
-    await page.locator('#role-name').fill('auditor');
-    await page.locator('#role-description').fill('Read-only reviewer');
-    await page.locator('form').getByRole('button', { name: 'Add Role' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add Role' });
+    await dialog.getByLabel('Name').fill('auditor');
+    await dialog.getByLabel('Description').fill('Read-only reviewer');
+    await dialog.getByRole('button', { name: 'Add Role' }).click();
     await expect(page.getByText('Read-only reviewer')).toBeVisible();
 
     await page.getByRole('button', { name: 'Delete role auditor' }).click();

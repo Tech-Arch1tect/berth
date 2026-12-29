@@ -2,21 +2,23 @@ import { useState } from 'react';
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import { fieldErrorsFromApiError, messageFromApiError } from '../utils/api-errors';
 
-interface FormModalOptions<Form, Row> {
+interface FormModalOptions<Form, Row, Saved> {
   empty: Form;
   toForm?: (row: Row) => Form;
-  save: (form: Form, editing: Row | null) => Promise<unknown>;
+  save: (form: Form, editing: Row | null) => Promise<Saved>;
+  onSaved?: (saved: Saved) => void;
   invalidate: QueryKey[];
   failure: string;
 }
 
-export function useFormModal<Form extends object, Row = never>({
+export function useFormModal<Form extends object, Row = never, Saved = unknown>({
   empty,
   toForm,
   save,
+  onSaved,
   invalidate,
   failure,
-}: FormModalOptions<Form, Row>) {
+}: FormModalOptions<Form, Row, Saved>) {
   const queryClient = useQueryClient();
   const [isOpen, setIsOpen] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
@@ -30,8 +32,9 @@ export function useFormModal<Form extends object, Row = never>({
 
   const mutation = useMutation({
     mutationFn: () => save(form, editing),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       close();
+      onSaved?.(saved);
       invalidate.forEach((queryKey) => void queryClient.invalidateQueries({ queryKey }));
     },
   });

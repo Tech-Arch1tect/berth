@@ -5,6 +5,7 @@ import { messageFromApiError } from '../utils/api-errors';
 interface DeleteConfirmOptions<Item> {
   title: string;
   message: (item: Item) => string;
+  confirmText?: string;
   remove: (item: Item) => Promise<unknown>;
   invalidate: QueryKey[];
   failure: string;
@@ -13,6 +14,7 @@ interface DeleteConfirmOptions<Item> {
 export function useDeleteConfirm<Item>({
   title,
   message,
+  confirmText = 'Delete',
   remove,
   invalidate,
   failure,
@@ -39,7 +41,7 @@ export function useDeleteConfirm<Item>({
       onConfirm: () => target && mutation.mutate(target),
       title,
       message: target ? message(target) : '',
-      confirmText: 'Delete',
+      confirmText,
       variant: 'danger' as const,
       isLoading: mutation.isPending,
     },

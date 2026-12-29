@@ -50,6 +50,7 @@ export function NewKeyResultModal({
       title="API Key Created Successfully"
       subtitle={newKeyData?.name}
       size="lg"
+      closeOnOverlayClick={false}
       footer={
         <button onClick={onClose} className={theme.buttons.primary}>
           Done

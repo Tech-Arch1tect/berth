@@ -8,11 +8,13 @@ interface BannerProps {
   children: ReactNode;
 }
 
+const ROLES = { danger: 'alert', success: 'status', warning: undefined, info: undefined };
+
 export function Banner({ tone, className, children }: BannerProps) {
   const { surface, border, textStrong } = theme.intent[tone];
   return (
     <div
-      role={tone === 'danger' ? 'alert' : undefined}
+      role={ROLES[tone]}
       className={cn('rounded-md border p-4 text-sm', surface, border, textStrong, className)}
     >
       {children}

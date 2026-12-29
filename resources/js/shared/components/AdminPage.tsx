@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { Banner } from './Banner';
+import { Breadcrumb, type BreadcrumbItem } from './Breadcrumb';
 import { Button } from './Button';
 import { EmptyState } from './EmptyState';
 import { LoadingSpinner } from './LoadingSpinner';
@@ -11,19 +12,34 @@ import { theme } from '../theme';
 
 interface AdminPageProps {
   title: string;
+  description?: ReactNode;
+  breadcrumb?: BreadcrumbItem[];
   action?: { label: string; onClick: () => void };
   query: { isLoading: boolean; error: unknown; data: unknown; refetch: () => unknown };
   error?: string | null;
   children: ReactNode;
 }
 
-export function AdminPage({ title, action, query, error, children }: AdminPageProps) {
+export function AdminPage({
+  title,
+  description,
+  breadcrumb,
+  action,
+  query,
+  error,
+  children,
+}: AdminPageProps) {
   useDocumentTitle(title);
-  const failed = Boolean(query.error) && query.data === undefined;
   return (
     <div className="h-full overflow-auto">
       <div className="px-4 py-6 sm:px-6 lg:px-8">
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        {breadcrumb && <Breadcrumb items={breadcrumb} homeHref={breadcrumb[0].href} />}
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-between gap-3',
+            description ? 'mb-2' : 'mb-6'
+          )}
+        >
           <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>{title}</h1>
           {action && (
             <Button tone="primary" icon={PlusIcon} onClick={action.onClick}>
@@ -31,6 +47,7 @@ export function AdminPage({ title, action, query, error, children }: AdminPagePr
             </Button>
           )}
         </div>
+        {description && <p className={cn('mb-4 text-sm', theme.text.muted)}>{description}</p>}
         {error && (
           <Banner tone="danger" className="mb-4">
             {error}
@@ -38,7 +55,7 @@ export function AdminPage({ title, action, query, error, children }: AdminPagePr
         )}
         {query.isLoading ? (
           <LoadingSpinner size="lg" text="Loading..." />
-        ) : failed ? (
+        ) : query.data === undefined ? (
           <EmptyState
             variant="error"
             title={`${title} could not be loaded`}

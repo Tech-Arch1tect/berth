@@ -1,17 +1,30 @@
-import { useId, type InputHTMLAttributes } from 'react';
+import {
+  useId,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from 'react';
 import { cn } from '../utils/cn';
 import { theme } from '../theme';
 
-interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
+interface FieldProps {
   label: string;
-  value: string;
-  onChange: (value: string) => void;
   error?: string;
   hint?: string;
-  mono?: boolean;
 }
 
-export function TextField({ label, onChange, error, hint, mono, ...input }: TextFieldProps) {
+interface ControlProps {
+  id: string;
+  'aria-invalid'?: true;
+  'aria-describedby'?: string;
+}
+
+function Field({
+  label,
+  error,
+  hint,
+  children,
+}: FieldProps & { children: (control: ControlProps) => ReactNode }) {
   const id = useId();
   const noteId = `${id}-note`;
   const note = error ?? hint;
@@ -20,15 +33,11 @@ export function TextField({ label, onChange, error, hint, mono, ...input }: Text
       <label htmlFor={id} className={theme.forms.label}>
         {label}
       </label>
-      <input
-        type="text"
-        {...input}
-        id={id}
-        onChange={(event) => onChange(event.target.value)}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={note ? noteId : undefined}
-        className={cn('mt-1', mono && 'font-mono text-sm', theme.forms.input)}
-      />
+      {children({
+        id,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': note ? noteId : undefined,
+      })}
       {note && (
         <p
           id={noteId}
@@ -42,5 +51,49 @@ export function TextField({ label, onChange, error, hint, mono, ...input }: Text
         </p>
       )}
     </div>
+  );
+}
+
+interface TextValue {
+  value: string;
+  onChange: (value: string) => void;
+}
+
+type TextFieldProps = FieldProps &
+  TextValue & { mono?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, keyof TextValue>;
+
+export function TextField({ label, error, hint, mono, onChange, ...input }: TextFieldProps) {
+  return (
+    <Field label={label} error={error} hint={hint}>
+      {(control) => (
+        <input
+          type="text"
+          {...input}
+          {...control}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn('mt-1', mono && 'font-mono text-sm', theme.forms.input)}
+        />
+      )}
+    </Field>
+  );
+}
+
+type TextAreaFieldProps = FieldProps &
+  TextValue &
+  Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, keyof TextValue>;
+
+export function TextAreaField({ label, error, hint, onChange, ...textarea }: TextAreaFieldProps) {
+  return (
+    <Field label={label} error={error} hint={hint}>
+      {(control) => (
+        <textarea
+          rows={3}
+          {...textarea}
+          {...control}
+          onChange={(event) => onChange(event.target.value)}
+          className={cn('mt-1', theme.forms.textarea)}
+        />
+      )}
+    </Field>
   );
 }

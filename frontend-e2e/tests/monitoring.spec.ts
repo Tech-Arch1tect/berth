@@ -13,7 +13,7 @@ test.describe('monitoring', () => {
 
     await page.getByRole('button', { name: 'Create Token' }).click();
     await page.getByLabel('Name').fill('uptime kuma');
-    await page.locator('form button[type="submit"]').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Create Token' }).click();
 
     const request = await page.getByRole('textbox', { name: 'Example request' }).inputValue();
     const token = request.match(/Bearer (brthmon_\S+)"/)?.[1];

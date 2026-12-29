@@ -1,115 +1,70 @@
-import { useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
-import { Breadcrumb } from '../../../../shared/components/Breadcrumb';
+import { AdminPage } from '../../../../shared/components/AdminPage';
+import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
-import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
-import { useDocumentTitle } from '../../../../shared/hooks/useDocumentTitle';
+import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
+import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { CheckCircleIcon } from '@heroicons/react/24/outline';
 import {
   useGetApiV1AdminUsersIdRoles,
-  usePostApiV1AdminUsersAssignRole,
-  usePostApiV1AdminUsersRevokeRole,
+  postApiV1AdminUsersAssignRole,
+  postApiV1AdminUsersRevokeRole,
   getGetApiV1AdminUsersIdRolesQueryKey,
+  getGetApiV1AdminUsersQueryKey,
 } from '../../../../api/generated/admin/admin';
 import type { RoleInfo } from '../../../../api/generated/models';
 
 export default function UserRoles() {
-  useDocumentTitle('User Roles');
   const queryClient = useQueryClient();
   const params = useParams({ strict: false }) as { userid?: string };
   const userid = Number(params.userid);
-  const [error, setError] = useState<string | null>(null);
-  const [roleToRemove, setRoleToRemove] = useState<RoleInfo | null>(null);
+  const invalidate = [
+    getGetApiV1AdminUsersIdRolesQueryKey(userid),
+    getGetApiV1AdminUsersQueryKey(),
+  ];
 
-  const { data: rolesResponse, isLoading: rolesLoading } = useGetApiV1AdminUsersIdRoles(userid, {
+  const rolesQuery = useGetApiV1AdminUsersIdRoles(userid, {
     query: { enabled: Number.isFinite(userid) && userid > 0 },
   });
-  const user = rolesResponse?.data?.user;
-  const allRoles = rolesResponse?.data?.all_roles ?? [];
+  const user = rolesQuery.data?.data?.user;
+  const allRoles = rolesQuery.data?.data?.all_roles ?? [];
+  const assignedRoleIds = (user?.roles ?? []).map((role) => role.id);
 
-  const invalidateUserRoles = () =>
-    queryClient.invalidateQueries({ queryKey: getGetApiV1AdminUsersIdRolesQueryKey(userid) });
+  const assignment = useMutation({
+    mutationFn: (role: RoleInfo) =>
+      postApiV1AdminUsersAssignRole({ user_id: userid, role_id: role.id }),
+    onSuccess: () =>
+      invalidate.forEach((queryKey) => void queryClient.invalidateQueries({ queryKey })),
+  });
+  const removal = useDeleteConfirm<RoleInfo>({
+    title: 'Remove Role',
+    message: (role) =>
+      `Remove the role "${role.name}" from ${user?.username}? They will lose the access this role grants.`,
+    confirmText: 'Remove',
+    remove: (role) => postApiV1AdminUsersRevokeRole({ user_id: userid, role_id: role.id }),
+    invalidate,
+    failure: 'Failed to remove the role',
+  });
 
-  const assignRoleMutation = usePostApiV1AdminUsersAssignRole();
-  const revokeRoleMutation = usePostApiV1AdminUsersRevokeRole();
-
-  const processing = assignRoleMutation.isPending || revokeRoleMutation.isPending;
-
-  const assignRole = (roleId: number) => {
-    if (processing || !user) return;
-    setError(null);
-
-    assignRoleMutation.mutate(
-      { data: { user_id: user.id, role_id: roleId } },
-      {
-        onSuccess: () => {
-          invalidateUserRoles();
-        },
-        onError: (err) => {
-          const errorData = err as { message?: string };
-          setError(errorData.message || 'Failed to assign role');
-        },
-      }
-    );
-  };
-
-  const confirmRemoveRole = () => {
-    if (!roleToRemove || !user) return;
-    setError(null);
-
-    revokeRoleMutation.mutate(
-      { data: { user_id: user.id, role_id: roleToRemove.id } },
-      {
-        onSuccess: () => {
-          invalidateUserRoles();
-          setRoleToRemove(null);
-        },
-        onError: (err) => {
-          const errorData = err as { message?: string };
-          setError(errorData.message || 'Failed to remove role');
-          setRoleToRemove(null);
-        },
-      }
-    );
-  };
-
-  if (rolesLoading || !user) {
-    return <LoadingSpinner size="lg" text="Loading user..." fullScreen />;
-  }
-
-  const assignedRoleIds = (user.roles ?? []).map((role) => role.id);
+  const processing = assignment.isPending || removal.dialog.isLoading;
 
   return (
-    <div className="h-full overflow-auto">
-      <div className="max-w-3xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
-        <Breadcrumb
-          homeHref="/admin/users"
-          items={[{ label: 'Users', href: '/admin/users' }, { label: user.username }]}
-        />
-
-        <div className="mb-6">
-          <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>User Roles</h1>
-          <p className={cn('mt-1 text-sm', theme.text.subtle)}>
-            Roles assigned to {user.username} ({user.email})
-          </p>
-        </div>
-
-        {error && (
-          <div
-            className={cn(
-              'mb-4 p-4 rounded-md border',
-              theme.intent.danger.surface,
-              theme.intent.danger.border
-            )}
-          >
-            <p className={cn('text-sm', theme.intent.danger.textStrong)}>{error}</p>
-          </div>
-        )}
-
-        <div className={cn(theme.surface.panel, 'shadow overflow-hidden rounded-md')}>
+    <>
+      <AdminPage
+        title="User Roles"
+        breadcrumb={[{ label: 'Users', href: '/admin/users' }, { label: user?.username ?? 'User' }]}
+        description={user && `Roles assigned to ${user.username} (${user.email})`}
+        query={rolesQuery}
+        error={
+          assignment.error
+            ? messageFromApiError(assignment.error, 'Failed to assign the role')
+            : removal.error
+        }
+      >
+        <div className={cn(theme.surface.panel, 'max-w-3xl overflow-hidden rounded-md shadow')}>
           <ul className="divide-y divide-slate-200 dark:divide-slate-700">
             {allRoles.map((role) => {
               const assigned = assignedRoleIds.includes(role.id);
@@ -141,29 +96,25 @@ export default function UserRoles() {
                       )}
                     </div>
                     {assigned ? (
-                      <button
-                        onClick={() => setRoleToRemove(role)}
+                      <Button
+                        tone="danger"
+                        onClick={() => {
+                          assignment.reset();
+                          removal.ask(role);
+                        }}
                         disabled={processing}
-                        aria-label={`Remove role ${role.name} from ${user.username}`}
-                        className={cn(
-                          'inline-flex min-h-[44px] items-center text-sm disabled:opacity-50',
-                          theme.buttons.danger
-                        )}
+                        aria-label={`Remove role ${role.name} from ${user?.username}`}
                       >
                         Remove
-                      </button>
+                      </Button>
                     ) : (
-                      <button
-                        onClick={() => assignRole(role.id)}
+                      <Button
+                        onClick={() => assignment.mutate(role)}
                         disabled={processing}
-                        aria-label={`Assign role ${role.name} to ${user.username}`}
-                        className={cn(
-                          'inline-flex min-h-[44px] items-center text-sm disabled:opacity-50',
-                          theme.buttons.secondary
-                        )}
+                        aria-label={`Assign role ${role.name} to ${user?.username}`}
                       >
                         Assign
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </li>
@@ -176,18 +127,9 @@ export default function UserRoles() {
             )}
           </ul>
         </div>
-      </div>
+      </AdminPage>
 
-      <ConfirmationModal
-        isOpen={roleToRemove !== null}
-        onClose={() => setRoleToRemove(null)}
-        onConfirm={confirmRemoveRole}
-        title="Remove Role"
-        message={`Remove the role "${roleToRemove?.name}" from ${user.username}? They will lose the access this role grants.`}
-        confirmText="Remove"
-        variant="danger"
-        isLoading={revokeRoleMutation.isPending}
-      />
-    </div>
+      <ConfirmationModal {...removal.dialog} showWarning={false} />
+    </>
   );
 }
