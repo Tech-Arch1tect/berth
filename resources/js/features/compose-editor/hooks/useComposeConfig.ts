@@ -5,18 +5,13 @@ import { RawComposeConfig } from '../types';
 interface UseComposeConfigOptions {
   serverId: number;
   stackName: string;
-  enabled?: boolean;
 }
 
-export const useComposeConfig = ({
-  serverId,
-  stackName,
-  enabled = true,
-}: UseComposeConfigOptions) => {
+export const useComposeConfig = ({ serverId, stackName }: UseComposeConfigOptions) => {
   return useQuery<RawComposeConfig, Error>({
     queryKey: ['composeConfig', serverId, stackName],
     queryFn: () => StackService.getComposeConfig(serverId, stackName),
-    enabled: enabled && !!serverId && !!stackName,
+    refetchOnReconnect: false,
     staleTime: 30000,
     gcTime: 300000,
   });

@@ -13,7 +13,7 @@ import {
   generateStackDocumentation,
   downloadMarkdown,
   copyToClipboard,
-} from '../../compose-editor/utils/generateStackDocumentation';
+} from '../utils/generateStackDocumentation';
 
 export type StackTab = 'services' | 'stats';
 

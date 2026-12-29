@@ -1,10 +1,10 @@
 import type {
   ComposePort,
   ComposeVolumeMount,
-  ComposeDependsOn,
-  ComposeBuild,
-  ComposeHealthcheck,
-  ComposeDeploy,
+  BuildChange,
+  DependsOnChange,
+  DeployChange,
+  HealthcheckChange,
   ComposeServiceConfig,
   ComposeConfig,
   ComposeNetworkConfig,
@@ -225,11 +225,11 @@ export function normaliseEnvironment(env: unknown): Record<string, string> {
   return {};
 }
 
-export function normaliseDependsOn(deps: unknown): Record<string, ComposeDependsOn> {
+export function normaliseDependsOn(deps: unknown): Record<string, DependsOnChange> {
   if (!deps) return {};
 
   if (Array.isArray(deps)) {
-    const result: Record<string, ComposeDependsOn> = {};
+    const result: Record<string, DependsOnChange> = {};
     for (const dep of deps) {
       if (typeof dep === 'string') {
         result[dep] = { condition: 'service_started' };
@@ -239,7 +239,7 @@ export function normaliseDependsOn(deps: unknown): Record<string, ComposeDepends
   }
 
   if (typeof deps === 'object') {
-    const result: Record<string, ComposeDependsOn> = {};
+    const result: Record<string, DependsOnChange> = {};
     for (const [name, config] of Object.entries(deps as Record<string, unknown>)) {
       if (typeof config === 'object' && config !== null) {
         const c = config as Record<string, unknown>;
@@ -275,24 +275,24 @@ function withTextMaps(config: RawConfig, ...keys: string[]): RawConfig {
   };
 }
 
-function normaliseBuild(build: unknown): ComposeBuild | undefined {
+function normaliseBuild(build: unknown): BuildChange | undefined {
   if (!build) return undefined;
   if (typeof build === 'string') return { context: build };
   return withTextMaps(asRecord(build), 'args');
 }
 
-function normaliseHealthcheck(healthcheck: unknown): ComposeHealthcheck | undefined {
+function normaliseHealthcheck(healthcheck: unknown): HealthcheckChange | undefined {
   if (!healthcheck) return undefined;
   const config = asRecord(healthcheck);
   return typeof config.test === 'string'
     ? { ...config, test: ['CMD-SHELL', config.test] }
-    : (config as ComposeHealthcheck);
+    : (config as HealthcheckChange);
 }
 
-function normaliseDeploy(deploy: unknown): ComposeDeploy | undefined {
+function normaliseDeploy(deploy: unknown): DeployChange | undefined {
   if (!deploy) return undefined;
   const config = asRecord(deploy);
-  if (!config.resources) return config as ComposeDeploy;
+  if (!config.resources) return config as DeployChange;
   const resources = { ...asRecord(config.resources) };
   for (const key of ['limits', 'reservations']) {
     if (!resources[key]) continue;
@@ -303,7 +303,7 @@ function normaliseDeploy(deploy: unknown): ComposeDeploy | undefined {
       ...(memory !== undefined && { memory: String(memory) }),
     };
   }
-  return { ...config, resources } as ComposeDeploy;
+  return { ...config, resources } as DeployChange;
 }
 
 function normaliseServiceNetworks(networks: unknown): ComposeServiceConfig['networks'] {

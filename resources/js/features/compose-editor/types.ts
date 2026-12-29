@@ -9,10 +9,6 @@ export type {
   ServiceNetworkConfig,
 } from '../../api/generated/models';
 
-export type { VolumeMount2 as VolumeMountChange } from '../../api/generated/models';
-
-export type { PortMapping as PortMappingChange } from '../../api/generated/models';
-
 export interface ComposePort {
   mode: string;
   protocol: string;
@@ -33,66 +29,20 @@ export interface ComposeVolumeMount {
   rawValue?: string;
 }
 
-export interface ComposeHealthcheck {
-  test?: string[];
-  interval?: string;
-  timeout?: string;
-  retries?: number;
-  start_period?: string;
-  start_interval?: string;
-  disable?: boolean;
-}
-
-export interface ComposeDependsOn {
-  condition: string;
-  required?: boolean;
-  restart?: boolean;
-}
-
-export interface ComposeDeploy {
-  mode?: string;
-  replicas?: number;
-  resources?: {
-    limits?: { cpus?: string; memory?: string };
-    reservations?: { cpus?: string; memory?: string };
-  };
-  restart_policy?: {
-    condition?: string;
-    delay?: string;
-    max_attempts?: number;
-    window?: string;
-  };
-  placement?: {
-    constraints?: string[];
-    preferences?: Array<{ spread: string }>;
-  };
-}
-
-export interface ComposeBuild {
-  context?: string;
-  dockerfile?: string;
-  args?: Record<string, string>;
-  target?: string;
-  cache_from?: string[];
-  cache_to?: string[];
-  platforms?: string[];
-  labels?: Record<string, string>;
-}
-
 export interface ComposeServiceConfig {
   image?: string;
-  build?: ComposeBuild;
+  build?: BuildChange;
   command?: string[] | null;
   entrypoint?: string[] | null;
   ports?: ComposePort[];
   volumes?: ComposeVolumeMount[];
   environment?: Record<string, string>;
   env_file?: string[];
-  depends_on?: Record<string, ComposeDependsOn>;
-  healthcheck?: ComposeHealthcheck;
+  depends_on?: Record<string, DependsOnChange>;
+  healthcheck?: HealthcheckChange;
   init?: boolean;
   secrets?: ServiceSecretEntry[];
-  deploy?: ComposeDeploy;
+  deploy?: DeployChange;
   networks?: Record<string, ServiceNetworkConfig | null>;
   labels?: Record<string, string>;
   restart?: string;

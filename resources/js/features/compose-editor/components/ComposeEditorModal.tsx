@@ -1,47 +1,25 @@
-import React, { useState, useCallback } from 'react';
-import { PlusIcon, PencilIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { Modal } from '../../../shared/components/Modal';
+import { useMemo, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { useBlocker } from '@tanstack/react-router';
+import { Banner } from '../../../shared/components/Banner';
+import { Button } from '../../../shared/components/Button';
+import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
+import { EmptyState } from '../../../shared/components/EmptyState';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
-import { ComposeEditorProvider, useComposeEditor, EditorSection } from './ComposeEditorProvider';
-import { useComposeEditorData } from '../hooks/useComposeEditorData';
+import { Modal } from '../../../shared/components/Modal';
+import { SectionTabs } from '../../../shared/components/SectionTabs';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { PortsField } from './fields/PortsField';
-import { VolumeMountsField } from './fields/VolumeMountsField';
-import { HealthcheckField } from './fields/HealthcheckField';
-import { InitField } from './fields/InitField';
-import { ServiceSecrets } from './ServiceSecrets';
-import { DependsOnField } from './fields/DependsOnField';
-import { CommandField } from './fields/CommandField';
-import { DeployField } from './fields/DeployField';
-import { BuildField } from './fields/BuildField';
-import { ImageField } from './fields/ImageField';
-import { EnvironmentField } from './fields/EnvironmentField';
-import { LabelsField } from './fields/LabelsField';
-import { RestartField } from './fields/RestartField';
-import { NetworksField } from './fields/NetworksField';
-import { ResourceTab } from './sections/ResourceTab';
-import { AddServiceDialog } from './dialogs/AddServiceDialog';
-import { RemoveServiceDialog } from './dialogs/RemoveServiceDialog';
-import { RenameServiceDialog } from './dialogs/RenameServiceDialog';
-import { DiffPreviewView } from './views/DiffPreviewView';
-import {
-  ComposePort,
-  ComposeVolumeMount,
-  PortMappingChange,
-  VolumeMountChange,
-  HealthcheckChange,
-  DependsOnChange,
-  DeployChange,
-  BuildChange,
-  NewServiceConfig,
-  ServiceNetworkConfig,
-} from '../types';
 import { StackService } from '../../stacks/services/stackService';
-import { changedEntries } from '../utils/entryChanges';
+import { useComposeConfig } from '../hooks/useComposeConfig';
+import type { ResourceKind } from '../types';
+import { normaliseComposeConfig } from '../utils/composeNormaliser';
+import { ComposeEditorProvider, useComposeEditor } from './ComposeEditorProvider';
+import { ServicesTab } from './ServicesTab';
+import { ResourceTab } from './sections/ResourceTab';
+import { DiffPreviewView } from './views/DiffPreviewView';
 
-interface ComposeEditorModalProps {
-  isOpen: boolean;
+interface EditorProps {
   onClose: () => void;
   serverId: number;
   stackName: string;
@@ -49,702 +27,175 @@ interface ComposeEditorModalProps {
   canManageSecrets: boolean;
 }
 
-const SECTION_TABS: { key: EditorSection; label: string }[] = [
-  { key: 'services', label: 'Services' },
-  { key: 'networks', label: 'Networks' },
-  { key: 'volumes', label: 'Volumes' },
-  { key: 'secrets', label: 'Secrets' },
-  { key: 'configs', label: 'Configs' },
-  { key: 'preview', label: 'Preview' },
-];
-
-const ComposeEditorContent: React.FC<{
-  serverId: number;
-  stackName: string;
-  canManageSecrets: boolean;
-}> = ({ serverId, stackName, canManageSecrets }) => {
-  const {
-    state,
-    isDirty,
-    apiChanges,
-    selectSection,
-    selectService,
-    addService,
-    deleteService,
-    renameService,
-    resetChanges,
-    getServiceConfig,
-  } = useComposeEditor();
-  const { refetch } = useComposeEditorData({ serverId, stackName });
-
-  const [showAddDialog, setShowAddDialog] = useState(false);
-  const [showRemoveDialog, setShowRemoveDialog] = useState(false);
-  const [showRenameDialog, setShowRenameDialog] = useState(false);
-  const [serviceToModify, setServiceToModify] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const getEffectiveServiceNames = useCallback((): string[] => {
-    const original = state.composeData ? Object.keys(state.composeData.services) : [];
-    const added = Object.keys(state.pendingChanges.addServices);
-    const deleted = state.pendingChanges.deleteServices;
-    const renamed = state.pendingChanges.renameServices;
-
-    let services = original.filter((name) => !deleted.includes(name));
-
-    services = services.map((name) => renamed[name] || name);
-
-    services = [...services, ...added];
-
-    return services.sort();
-  }, [state.composeData, state.pendingChanges]);
-
-  const serviceNames = getEffectiveServiceNames();
-  const { renameServices, deleteServices } = state.pendingChanges;
-  const renamedFrom = Object.keys(renameServices);
-  const dialogServices = Object.fromEntries(
-    [
-      ...deleteServices,
-      ...renamedFrom.filter((name) => renameServices[name] !== serviceToModify),
-      ...serviceNames,
-    ].map((name) => [name, getServiceConfig(name) ?? {}])
-  );
-
-  const handleAddService = useCallback(
-    async (name: string, config: NewServiceConfig) => {
-      addService(name, config);
-      selectService(name);
-      setShowAddDialog(false);
-    },
-    [addService, selectService]
-  );
-
-  const handleRemoveService = useCallback(
-    async (name: string) => {
-      deleteService(name);
-      if (state.selectedService === name) {
-        const remaining = serviceNames.filter((n) => n !== name);
-        selectService(remaining.length > 0 ? remaining[0] : null);
-      }
-      setShowRemoveDialog(false);
-      setServiceToModify(null);
-    },
-    [deleteService, selectService, state.selectedService, serviceNames]
-  );
-
-  const handleRenameService = useCallback(
-    async (oldName: string, newName: string) => {
-      renameService(oldName, newName);
-      if (state.selectedService === oldName) {
-        selectService(newName);
-      }
-      setShowRenameDialog(false);
-      setServiceToModify(null);
-    },
-    [renameService, selectService, state.selectedService]
-  );
-
-  const handleSaveAll = useCallback(async () => {
-    if (!isDirty) return;
-
-    setSaving(true);
-    setError(null);
-
-    try {
-      await StackService.updateCompose(serverId, stackName, { changes: apiChanges });
-      resetChanges();
-      refetch();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save changes');
-    } finally {
-      setSaving(false);
-    }
-  }, [serverId, stackName, apiChanges, isDirty, resetChanges, refetch]);
-
-  const handleDiscardAll = useCallback(() => {
-    resetChanges();
-    setError(null);
-  }, [resetChanges]);
-
-  const openRemoveDialog = (name: string) => {
-    setServiceToModify(name);
-    setShowRemoveDialog(true);
-  };
-
-  const openRenameDialog = (name: string) => {
-    setServiceToModify(name);
-    setShowRenameDialog(true);
-  };
-
-  if (state.isLoading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <LoadingSpinner size="lg" />
-      </div>
-    );
-  }
-
-  if (state.error) {
-    return (
-      <div className="text-center py-12">
-        <p className={theme.text.danger}>{state.error}</p>
-      </div>
-    );
-  }
-
-  if (!state.composeData) {
-    return (
-      <div className="text-center py-12">
-        <p className={theme.text.muted}>No compose configuration found</p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col flex-1 min-h-0">
-      {/* Header with tabs and global save/discard */}
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-4 border-b border-zinc-200 dark:border-zinc-700 shrink-0">
-        <div className="flex max-w-full gap-1 overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-          {SECTION_TABS.map((tab) => (
-            <button
-              key={tab.key}
-              onClick={() => selectSection(tab.key)}
-              className={cn(
-                'px-4 py-2 text-sm font-medium rounded-lg transition-colors flex-shrink-0 min-h-[44px] lg:min-h-0',
-                state.selectedSection === tab.key
-                  ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400'
-                  : 'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800'
-              )}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {/* Global Save/Discard controls */}
-        <div className="flex items-center gap-2">
-          {isDirty && (
-            <>
-              <span className={cn('text-xs', theme.text.muted)}>Unsaved changes</span>
-              <button
-                onClick={handleDiscardAll}
-                disabled={saving}
-                className={cn(theme.buttons.secondary, 'text-sm py-1.5 px-3')}
-              >
-                Discard All
-              </button>
-            </>
-          )}
-          {isDirty && !state.previewViewed ? (
-            <button
-              onClick={() => selectSection('preview')}
-              disabled={saving}
-              className={cn(theme.buttons.primary, 'text-sm py-1.5 px-3')}
-            >
-              Preview Changes
-            </button>
-          ) : (
-            <button
-              onClick={handleSaveAll}
-              disabled={saving || !isDirty}
-              className={cn(theme.buttons.primary, 'text-sm py-1.5 px-3')}
-            >
-              {saving ? 'Saving...' : 'Save All Changes'}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Error display */}
-      {error && (
-        <div className={cn('mb-4 p-3 rounded-lg text-sm', theme.alerts.variants.error)}>
-          {error}
-        </div>
-      )}
-
-      <div className="flex flex-col lg:flex-row flex-1 gap-4 min-h-0">
-        {state.selectedSection === 'services' && (
-          <>
-            <div className="w-full lg:w-56 shrink-0 overflow-y-auto max-h-48 lg:max-h-none">
-              <div className="flex items-center justify-between mb-2">
-                <h4 className={cn('text-sm font-medium', theme.text.muted)}>Services</h4>
-                <button
-                  type="button"
-                  onClick={() => setShowAddDialog(true)}
-                  aria-label="Add service"
-                  className={cn(
-                    'flex h-9 w-9 lg:h-6 lg:w-6 items-center justify-center rounded',
-                    'text-teal-600 hover:bg-teal-50 dark:text-teal-400 dark:hover:bg-teal-900/20'
-                  )}
-                >
-                  <PlusIcon className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="space-y-1">
-                {serviceNames.map((name) => {
-                  const isAdded = name in state.pendingChanges.addServices;
-                  const isRenamed = Object.values(state.pendingChanges.renameServices).includes(
-                    name
-                  );
-
-                  return (
-                    <div
-                      key={name}
-                      className={cn(
-                        'group flex items-center rounded-lg transition-colors',
-                        state.selectedService === name
-                          ? 'bg-teal-100 dark:bg-teal-900/30'
-                          : 'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                      )}
-                    >
-                      <button
-                        onClick={() => selectService(name)}
-                        className={cn(
-                          'flex-1 text-left px-3 py-2 text-sm',
-                          state.selectedService === name
-                            ? 'text-teal-700 dark:text-teal-400'
-                            : 'text-zinc-600 dark:text-zinc-400'
-                        )}
-                      >
-                        {name}
-                        {isAdded && (
-                          <span className="ml-1 text-xs text-teal-500 dark:text-teal-400">
-                            (new)
-                          </span>
-                        )}
-                        {isRenamed && (
-                          <span className="ml-1 text-xs text-amber-500 dark:text-amber-400">
-                            (renamed)
-                          </span>
-                        )}
-                      </button>
-                      <div className="flex items-center pr-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openRenameDialog(name);
-                          }}
-                          aria-label={`Rename service ${name}`}
-                          className={cn(
-                            'flex h-9 w-9 lg:h-6 lg:w-6 items-center justify-center rounded',
-                            'text-zinc-400 hover:text-teal-600 hover:bg-teal-50',
-                            'dark:hover:text-teal-400 dark:hover:bg-teal-900/30'
-                          )}
-                        >
-                          <PencilIcon className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openRemoveDialog(name);
-                          }}
-                          aria-label={`Remove service ${name}`}
-                          className={cn(
-                            'flex h-9 w-9 lg:h-6 lg:w-6 items-center justify-center rounded',
-                            'text-zinc-400 hover:text-rose-500 hover:bg-rose-50',
-                            'dark:hover:bg-rose-900/20'
-                          )}
-                        >
-                          <TrashIcon className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="flex-1 border-t pt-4 lg:border-t-0 lg:pt-0 lg:border-l border-zinc-200 dark:border-zinc-700 lg:pl-4 overflow-y-auto">
-              {state.selectedService ? (
-                <ServiceEditor
-                  key={state.selectedService}
-                  serviceName={state.selectedService}
-                  disabled={saving}
-                  serverId={serverId}
-                  stackName={stackName}
-                  canManageSecrets={canManageSecrets}
-                />
-              ) : (
-                <p className={theme.text.muted}>Select a service to edit</p>
-              )}
-            </div>
-          </>
-        )}
-
-        {state.selectedSection !== 'services' && state.selectedSection !== 'preview' && (
-          <div className="flex-1 overflow-y-auto">
-            <ResourceTab
-              key={state.selectedSection}
-              kind={state.selectedSection}
-              disabled={saving}
-            />
-          </div>
-        )}
-
-        {state.selectedSection === 'preview' && (
-          <div className="flex-1 overflow-y-auto">
-            <DiffPreviewView
-              serverId={serverId}
-              stackName={stackName}
-              changes={apiChanges}
-              hasChanges={isDirty}
-            />
-          </div>
-        )}
-      </div>
-
-      {/* Service lifecycle dialogs */}
-      <AddServiceDialog
-        isOpen={showAddDialog}
-        onClose={() => setShowAddDialog(false)}
-        onAdd={handleAddService}
-        existingServices={[...serviceNames, ...renamedFrom]}
-      />
-
-      {serviceToModify && (
-        <>
-          <RemoveServiceDialog
-            isOpen={showRemoveDialog}
-            onClose={() => {
-              setShowRemoveDialog(false);
-              setServiceToModify(null);
-            }}
-            onRemove={handleRemoveService}
-            serviceName={serviceToModify}
-            services={dialogServices}
-          />
-          <RenameServiceDialog
-            isOpen={showRenameDialog}
-            onClose={() => {
-              setShowRenameDialog(false);
-              setServiceToModify(null);
-            }}
-            onRename={handleRenameService}
-            serviceName={serviceToModify}
-            services={dialogServices}
-          />
-        </>
-      )}
-    </div>
-  );
-};
-
-interface ServiceEditorProps {
-  serviceName: string;
-  disabled: boolean;
-  serverId: number;
-  stackName: string;
-  canManageSecrets: boolean;
+export function ComposeEditorModal({ isOpen, ...props }: EditorProps & { isOpen: boolean }) {
+  return isOpen ? <ComposeEditor {...props} /> : null;
 }
 
-const ServiceEditor: React.FC<ServiceEditorProps> = ({
-  serviceName,
-  disabled,
-  serverId,
-  stackName,
-  canManageSecrets,
-}) => {
-  const { state, getOriginalService, getServiceConfig, updateService, getResources } =
-    useComposeEditor();
-  const original = getOriginalService(serviceName);
-  const config = getServiceConfig(serviceName);
-
-  const availableServices = [
-    ...Object.keys(state.composeData?.services ?? {}).filter(
-      (name) => !state.pendingChanges.deleteServices.includes(name)
-    ),
-    ...Object.keys(state.pendingChanges.addServices),
-  ];
-  const availableNetworks = Object.keys(getResources('networks'));
-  const availableVolumes = Object.keys(getResources('volumes'));
-
-  const currentPorts: ComposePort[] = config?.ports || [];
-
-  const currentVolumes: ComposeVolumeMount[] = config?.volumes || [];
-
-  const currentHealthcheck: HealthcheckChange | null = config?.healthcheck
-    ? {
-        test: config.healthcheck.test,
-        interval: config.healthcheck.interval,
-        timeout: config.healthcheck.timeout,
-        retries: config.healthcheck.retries,
-        start_period: config.healthcheck.start_period,
-        start_interval: config.healthcheck.start_interval,
-        disable: config.healthcheck.disable,
-      }
-    : null;
-
-  const currentDependsOn: Record<string, DependsOnChange> = config?.depends_on
-    ? Object.fromEntries(
-        Object.entries(config.depends_on).map(([name, dep]) => [
-          name,
-          { condition: dep.condition, restart: dep.restart, required: dep.required },
-        ])
-      )
-    : {};
-
-  const currentCommand: string[] | null = config?.command ?? null;
-  const currentEntrypoint: string[] | null = config?.entrypoint ?? null;
-  const currentDeploy: DeployChange | null = config?.deploy ?? null;
-  const currentBuild: BuildChange | null = config?.build ?? null;
-  const currentImage: string | undefined = config?.image;
-  const currentEnvironment: Record<string, string> = config?.environment || {};
-  const currentLabels: Record<string, string> = config?.labels || {};
-  const currentRestart: string | undefined = config?.restart;
-  const currentInit = config?.init === true;
-
-  const currentNetworks = config?.networks ?? {};
-
-  const handleImageChange = useCallback(
-    (image: string | undefined) => {
-      if (image !== undefined) {
-        updateService(serviceName, { image });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handlePortsChange = useCallback(
-    (ports: ComposePort[] | null) => {
-      if (ports !== null) {
-        const portChanges: PortMappingChange[] = ports.map((p) => ({
-          target: p.target,
-          published: p.published,
-          host_ip: p.host_ip,
-          protocol: p.protocol,
-        }));
-        updateService(serviceName, { ports: portChanges });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleVolumesChange = useCallback(
-    (volumes: ComposeVolumeMount[] | null) => {
-      if (volumes !== null) {
-        const volumeChanges: VolumeMountChange[] = volumes.map((v) => ({
-          type: v.type || 'bind',
-          source: v.source,
-          target: v.target,
-          read_only: v.read_only,
-        }));
-        updateService(serviceName, { volumes: volumeChanges });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleEnvironmentChange = useCallback(
-    (environment: Record<string, string> | null) => {
-      if (environment !== null) {
-        updateService(serviceName, {
-          environment: changedEntries(original?.environment, environment),
-        });
-      }
-    },
-    [serviceName, updateService, original]
-  );
-
-  const handleLabelsChange = useCallback(
-    (labels: Record<string, string> | null) => {
-      if (labels !== null) {
-        updateService(serviceName, { labels: changedEntries(original?.labels, labels) });
-      }
-    },
-    [serviceName, updateService, original]
-  );
-
-  const handleRestartChange = useCallback(
-    (restart: string | undefined) => {
-      if (restart !== undefined) {
-        updateService(serviceName, { restart });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleNetworksChange = useCallback(
-    (networks: Record<string, ServiceNetworkConfig | null> | null) => {
-      if (networks !== null) {
-        updateService(serviceName, { networks });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleHealthcheckChange = useCallback(
-    (healthcheck: HealthcheckChange | null | undefined) => {
-      if (healthcheck !== undefined) {
-        updateService(serviceName, { healthcheck: healthcheck ?? {} });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleDependsOnChange = useCallback(
-    (dependsOn: Record<string, DependsOnChange> | null) => {
-      if (dependsOn !== null) {
-        updateService(serviceName, { depends_on: dependsOn });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleCommandChange = useCallback(
-    (command: string[] | null | undefined) => {
-      if (command !== undefined) {
-        updateService(serviceName, { command: { values: command || [] } });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleEntrypointChange = useCallback(
-    (entrypoint: string[] | null | undefined) => {
-      if (entrypoint !== undefined) {
-        updateService(serviceName, { entrypoint: { values: entrypoint || [] } });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleDeployChange = useCallback(
-    (deploy: DeployChange | null | undefined) => {
-      if (deploy !== undefined) {
-        updateService(serviceName, { deploy: deploy ?? {} });
-      }
-    },
-    [serviceName, updateService]
-  );
-
-  const handleBuildChange = useCallback(
-    (build: BuildChange | null | undefined) => {
-      if (build !== undefined) {
-        updateService(serviceName, { build: build ?? { context: original?.build?.context } });
-      }
-    },
-    [serviceName, updateService, original]
-  );
-
-  if (!config) {
-    return <p className={theme.text.muted}>Service not found</p>;
-  }
-
+function ComposeEditor(props: EditorProps) {
+  const query = useComposeConfig(props);
+  const config = useMemo(() => normaliseComposeConfig(query.data), [query.data]);
   return (
-    <div className="space-y-4">
-      <h3 className={cn('text-lg font-semibold', theme.text.strong)}>{serviceName}</h3>
-
-      <div className="grid grid-cols-1 gap-6">
-        <ImageField image={currentImage} onChange={handleImageChange} disabled={disabled} />
-
-        <RestartField restart={currentRestart} onChange={handleRestartChange} disabled={disabled} />
-
-        <InitField
-          init={currentInit}
-          onChange={(init) => updateService(serviceName, { init })}
-          disabled={disabled}
-        />
-
-        <PortsField ports={currentPorts} onChange={handlePortsChange} disabled={disabled} />
-
-        <VolumeMountsField
-          volumes={currentVolumes}
-          availableVolumes={availableVolumes}
-          onChange={handleVolumesChange}
-          disabled={disabled}
-        />
-
-        <EnvironmentField
-          environment={currentEnvironment}
-          onChange={handleEnvironmentChange}
-          disabled={disabled}
-        />
-
-        {canManageSecrets && (
-          <ServiceSecrets
-            serverId={serverId}
-            stackName={stackName}
-            serviceName={serviceName}
-            environment={currentEnvironment}
-            onEnvironmentChange={handleEnvironmentChange}
-            disabled={disabled}
-          />
-        )}
-
-        <LabelsField labels={currentLabels} onChange={handleLabelsChange} disabled={disabled} />
-
-        <NetworksField
-          networks={currentNetworks}
-          availableNetworks={availableNetworks}
-          onChange={handleNetworksChange}
-          disabled={disabled}
-        />
-
-        <HealthcheckField
-          healthcheck={currentHealthcheck}
-          onChange={handleHealthcheckChange}
-          disabled={disabled}
-        />
-
-        <DependsOnField
-          dependsOn={currentDependsOn}
-          availableServices={availableServices}
-          currentService={serviceName}
-          onChange={handleDependsOnChange}
-          disabled={disabled}
-        />
-
-        <CommandField
-          label="Command"
-          values={currentCommand}
-          onChange={handleCommandChange}
-          disabled={disabled}
-          placeholder="e.g., npm start"
-        />
-
-        <CommandField
-          label="Entrypoint"
-          values={currentEntrypoint}
-          onChange={handleEntrypointChange}
-          disabled={disabled}
-          placeholder="e.g., /docker-entrypoint.sh"
-        />
-
-        <DeployField deploy={currentDeploy} onChange={handleDeployChange} disabled={disabled} />
-
-        <BuildField build={currentBuild} onChange={handleBuildChange} disabled={disabled} />
-      </div>
-    </div>
+    <ComposeEditorProvider config={config}>
+      <EditorWindow {...props} query={query} />
+    </ComposeEditorProvider>
   );
-};
+}
 
-export const ComposeEditorModal: React.FC<ComposeEditorModalProps> = ({
-  isOpen,
+const TABS = [
+  { id: 'services', label: 'Services' },
+  { id: 'networks', label: 'Networks' },
+  { id: 'volumes', label: 'Volumes' },
+  { id: 'secrets', label: 'Secrets' },
+  { id: 'configs', label: 'Configs' },
+  { id: 'preview', label: 'Preview' },
+];
+
+type Tab = 'services' | ResourceKind | 'preview';
+
+function EditorWindow({
   onClose,
   serverId,
   stackName,
   composeFile,
   canManageSecrets,
-}) => {
+  query,
+}: EditorProps & { query: ReturnType<typeof useComposeConfig> }) {
+  const { isDirty, apiChanges, resetChanges } = useComposeEditor();
+  const [tab, setTab] = useState<Tab>('services');
+  const [selectedService, setSelectedService] = useState<string | null>(null);
+  const [previewed, setPreviewed] = useState<typeof apiChanges | null>(null);
+  const [closing, setClosing] = useState(false);
+
+  const save = useMutation({
+    mutationFn: async () => {
+      await StackService.updateCompose(serverId, stackName, { changes: apiChanges });
+      await query.refetch();
+    },
+    onSuccess: resetChanges,
+  });
+  const saving = save.isPending;
+
+  const blocker = useBlocker({
+    shouldBlockFn: () => isDirty,
+    enableBeforeUnload: () => isDirty,
+    withResolver: true,
+  });
+  const leaving = blocker.status === 'blocked';
+
+  const showTab = (next: Tab) => {
+    setTab(next);
+    if (next === 'preview') setPreviewed(apiChanges);
+  };
+
   return (
     <Modal
-      isOpen={isOpen}
-      onClose={onClose}
+      isOpen
+      onClose={() => (isDirty ? setClosing(true) : onClose())}
       title="Compose Editor"
       subtitle={composeFile}
       size="2xl"
       closeOnOverlayClick={false}
+      showCloseButton={!saving}
       childrenHandleScroll
       fullScreenOnMobile
     >
-      <ComposeEditorProvider>
-        <ComposeEditorContent
-          serverId={serverId}
-          stackName={stackName}
-          canManageSecrets={canManageSecrets}
+      {query.data ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="mb-4 flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <SectionTabs
+              tabs={TABS}
+              activeTab={tab}
+              onTabChange={(id) => showTab(id as Tab)}
+              aria-label="Compose sections"
+              className="w-full min-w-0 lg:w-auto lg:flex-1"
+            />
+            <div className="ml-auto flex items-center gap-2">
+              {isDirty && (
+                <>
+                  <span className={cn('text-xs', theme.text.muted)}>Unsaved changes</span>
+                  <Button
+                    onClick={() => {
+                      resetChanges();
+                      save.reset();
+                    }}
+                    disabled={saving}
+                  >
+                    Discard All
+                  </Button>
+                </>
+              )}
+              {isDirty && previewed !== apiChanges ? (
+                <Button tone="primary" onClick={() => showTab('preview')}>
+                  Preview Changes
+                </Button>
+              ) : (
+                <Button
+                  tone="primary"
+                  onClick={() => save.mutate()}
+                  disabled={!isDirty}
+                  pending={saving}
+                >
+                  Save All Changes
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {save.error && (
+            <Banner tone="danger" className="mb-4 shrink-0">
+              {save.error.message}
+            </Banner>
+          )}
+
+          {tab === 'services' ? (
+            <ServicesTab
+              serverId={serverId}
+              stackName={stackName}
+              canManageSecrets={canManageSecrets}
+              disabled={saving}
+              selected={selectedService}
+              onSelect={setSelectedService}
+            />
+          ) : (
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {tab === 'preview' ? (
+                <DiffPreviewView
+                  serverId={serverId}
+                  stackName={stackName}
+                  changes={apiChanges}
+                  hasChanges={isDirty}
+                />
+              ) : (
+                <ResourceTab key={tab} kind={tab} disabled={saving} />
+              )}
+            </div>
+          )}
+        </div>
+      ) : query.error ? (
+        <EmptyState
+          variant="error"
+          title="Could not load the compose file"
+          description={query.error.message}
+          action={{ label: 'Try again', onClick: () => query.refetch() }}
         />
-      </ComposeEditorProvider>
+      ) : (
+        <div className="flex justify-center py-12">
+          <LoadingSpinner size="lg" />
+        </div>
+      )}
+
+      <ConfirmationModal
+        isOpen={closing || leaving}
+        onClose={() => {
+          setClosing(false);
+          blocker.reset?.();
+        }}
+        onConfirm={() => (leaving ? blocker.proceed?.() : onClose())}
+        title="Unsaved changes"
+        message="Close the editor and discard your changes to the compose file?"
+        confirmText="Discard changes"
+        cancelText="Keep editing"
+      />
     </Modal>
   );
-};
+}

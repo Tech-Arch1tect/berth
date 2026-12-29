@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ComposeEditorProvider, useComposeEditor } from './ComposeEditorProvider';
 import { ServiceSecrets } from './ServiceSecrets';
-import type { RawComposeConfig } from '../types';
+import { normaliseComposeConfig } from '../utils/composeNormaliser';
 
 vi.mock('../../../api/generated/secrets/secrets', () => ({
   useGetApiV1ServersServeridStacksStacknameSecrets: () => ({
@@ -30,20 +30,12 @@ afterEach(cleanup);
 
 const handle: { editor?: ReturnType<typeof useComposeEditor> } = {};
 
-function Harness({ db }: { db: Record<string, unknown> }) {
+function Harness() {
   const current = useComposeEditor();
-  const { setComposeData, state, getServiceConfig, updateService } = current;
+  const { getServiceConfig, updateService } = current;
   useEffect(() => {
     handle.editor = current;
   });
-  useEffect(() => {
-    setComposeData({
-      compose_file: 'compose.yml',
-      services: { db },
-      secrets: { clash: { file: './clash.txt' } },
-    } as unknown as RawComposeConfig);
-  }, [setComposeData, db]);
-  if (!state.composeData) return null;
   const environment = (getServiceConfig('db')?.environment ?? {}) as Record<string, string>;
   return (
     <ServiceSecrets
@@ -62,12 +54,17 @@ function Harness({ db }: { db: Record<string, unknown> }) {
 
 const renderField = (db: Record<string, unknown> = { image: 'postgres' }) =>
   render(
-    <ComposeEditorProvider>
-      <Harness db={db} />
+    <ComposeEditorProvider
+      config={normaliseComposeConfig({
+        services: { db },
+        secrets: { clash: { file: './clash.txt' } },
+      })}
+    >
+      <Harness />
     </ComposeEditorProvider>
   );
 
-const editorState = () => handle.editor!.state;
+const pending = () => handle.editor!.pending;
 
 const attach = (name: string) =>
   act(() => {
@@ -78,7 +75,7 @@ describe('service secrets in the compose editor', () => {
   it('attaches a stored secret, declares it with the stored path and sets the variable', () => {
     renderField();
     attach('db_password');
-    expect(editorState().pendingChanges.serviceChanges.db.secrets).toEqual(['db_password']);
+    expect(pending().serviceChanges.db.secrets).toEqual(['db_password']);
     expect(handle.editor!.apiChanges.secret_changes).toEqual({
       db_password: { file: '/var/lib/berth/secrets/app/db_password' },
     });
@@ -86,7 +83,7 @@ describe('service secrets in the compose editor', () => {
     const variable = screen.getByLabelText('Environment variable with the path (optional)');
     fireEvent.change(variable, { target: { value: 'POSTGRES_PASSWORD_FILE' } });
     fireEvent.blur(variable);
-    expect(editorState().pendingChanges.serviceChanges.db.environment).toEqual({
+    expect(pending().serviceChanges.db.environment).toEqual({
       POSTGRES_PASSWORD_FILE: '/run/secrets/db_password',
     });
   });
@@ -122,7 +119,7 @@ describe('service secrets in the compose editor', () => {
     act(() => {
       fireEvent.click(screen.getByLabelText('Detach db_password'));
     });
-    const changes = editorState().pendingChanges.serviceChanges.db;
+    const changes = pending().serviceChanges.db;
     expect(changes.secrets).toEqual(['other']);
     expect(changes.environment).toEqual({ KEEP: 'x', POSTGRES_PASSWORD_FILE: null });
   });
@@ -131,7 +128,7 @@ describe('service secrets in the compose editor', () => {
     renderField();
     attach('clash');
     expect(screen.getByText(/already declares clash with a different source/)).toBeTruthy();
-    expect(editorState().pendingChanges.serviceChanges.db).toBeUndefined();
+    expect(pending().serviceChanges.db).toBeUndefined();
     expect(handle.editor!.apiChanges.secret_changes).toBeUndefined();
   });
 

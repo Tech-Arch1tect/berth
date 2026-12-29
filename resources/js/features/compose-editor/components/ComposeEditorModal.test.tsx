@@ -1,32 +1,50 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { renderWithApi } from '../../../shared/testing/renderWithApi';
+import {
+  renderWithApi,
+  serverError,
+  type ApiReply,
+  type ApiRoutes,
+} from '../../../shared/testing/renderWithApi';
 import type { ComposeChanges } from '../types';
 import { ComposeEditorModal } from './ComposeEditorModal';
 
 vi.mock('react-diff-viewer-continued', () => ({ default: () => null }));
+vi.mock('@tanstack/react-router', () => ({ useBlocker: () => ({ status: 'idle' }) }));
+
+window.ResizeObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;
+Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, value: 1000 });
 
 afterEach(cleanup);
 
 const url = '/api/v1/servers/1/stacks/demo/compose';
 
-async function openEditor(compose: Record<string, unknown>) {
-  const { sent } = renderWithApi(
+const onClose = vi.fn();
+const composeReply = (compose: Record<string, unknown>): ApiReply => ({
+  body: { success: true, data: { compose_file: 'compose.yml', ...compose } },
+});
+
+function renderEditor(routes: ApiRoutes) {
+  onClose.mockClear();
+  return renderWithApi(
     <ComposeEditorModal
       isOpen
-      onClose={() => {}}
+      onClose={onClose}
       serverId={1}
       stackName="demo"
       composeFile="compose.yml"
       canManageSecrets={false}
     />,
-    {
-      [`GET ${url}`]: {
-        body: { success: true, data: { compose_file: 'compose.yml', ...compose } },
-      },
-      [`PATCH ${url}`]: { body: { success: true, data: { success: true } } },
-    }
+    { [`PATCH ${url}`]: { body: { success: true, data: { success: true } } }, ...routes }
   );
+}
+
+async function openEditor(compose: Record<string, unknown>) {
+  const { sent } = renderEditor({ [`GET ${url}`]: composeReply(compose) });
   await screen.findByRole('button', { name: 'Add service' });
   return async () => {
     fireEvent.click(screen.getByRole('button', { name: 'Preview Changes' }));
@@ -38,6 +56,7 @@ async function openEditor(compose: Record<string, unknown>) {
 const type = (element: HTMLElement, value: string) =>
   fireEvent.change(element, { target: { value } });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
 const valueInput = (value: string) => screen.getByDisplayValue(value) as HTMLInputElement;
 const removeRow = (name: string) => press(`Remove ${name}`);
 const group = (name: string) => within(screen.getByRole('group', { name }));
@@ -77,6 +96,160 @@ describe('secret values', () => {
   });
 });
 
+describe('opening, saving and closing', () => {
+  it('offers to try again when the file could not be loaded', async () => {
+    let failed = false;
+    renderEditor({
+      [`GET ${url}`]: () => {
+        if (failed) return composeReply({ services: { api: { image: 'a' } } });
+        failed = true;
+        return serverError(500, 'agent is offline');
+      },
+    });
+    expect(await screen.findByText('agent is offline')).toBeTruthy();
+    press('Try again');
+    expect(await screen.findByRole('button', { name: 'Add service' })).toBeTruthy();
+  });
+
+  it('stays on the renamed service and shows the saved file', async () => {
+    let saved = false;
+    renderEditor({
+      [`GET ${url}`]: () =>
+        composeReply({
+          services: saved
+            ? { api: { image: 'a' }, store: { image: 'b:2' } }
+            : { api: { image: 'a' }, db: { image: 'b:1' } },
+        }),
+      [`PATCH ${url}`]: () => {
+        saved = true;
+        return { body: { success: true, data: { success: true } } };
+      },
+    });
+    await screen.findByRole('button', { name: 'Add service' });
+    press('db');
+    press('Rename service db');
+    type(screen.getByLabelText('New Service Name'), 'store');
+    press('Rename Service');
+    type(valueInput('b:1'), 'b:2');
+    press('Preview Changes');
+    press('Save All Changes');
+    await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
+    openTab('Services');
+    expect(screen.getByRole('heading', { name: 'store' })).toBeTruthy();
+    expect(valueInput('b:2')).toBeTruthy();
+    expect(screen.queryByText('(renamed)')).toBeNull();
+  });
+
+  it('keeps the edits and says why when saving is refused', async () => {
+    renderEditor({
+      [`GET ${url}`]: composeReply({ services: { api: { image: 'a' } } }),
+      [`PATCH ${url}`]: serverError(422, 'invalid compose change'),
+    });
+    await screen.findByRole('button', { name: 'Add service' });
+    type(valueInput('a'), 'b');
+    press('Preview Changes');
+    press('Save All Changes');
+    expect((await screen.findByRole('alert')).textContent).toBe('invalid compose change');
+    openTab('Services');
+    expect(valueInput('b')).toBeTruthy();
+  });
+
+  it('asks for a new preview after another edit', async () => {
+    await openEditor({ services: { api: { image: 'a' } } });
+    type(valueInput('a'), 'b');
+    press('Preview Changes');
+    expect(screen.getByRole('button', { name: 'Save All Changes' })).toBeTruthy();
+    openTab('Services');
+    type(valueInput('b'), 'c');
+    expect(screen.queryByRole('button', { name: 'Save All Changes' })).toBeNull();
+    press('Preview Changes');
+    expect(screen.getByRole('button', { name: 'Save All Changes' })).toBeTruthy();
+  });
+
+  it('asks before closing with unsaved changes only', async () => {
+    await openEditor({ services: { api: { image: 'a' } } });
+    press('Close modal');
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    type(valueInput('a'), 'b');
+    press('Close modal');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    press('Keep editing');
+    expect(valueInput('b')).toBeTruthy();
+    press('Close modal');
+    press('Discard changes');
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('adding, renaming and removing services', () => {
+  const services = {
+    api: { image: 'a', depends_on: ['db'] },
+    db: { image: 'b' },
+  };
+
+  it('adds a service from one form', async () => {
+    const changes = await openEditor({ services });
+    press('Add service');
+    const dialog = within(screen.getByRole('dialog', { name: 'Add Service' }));
+    const submit = () => fireEvent.click(dialog.getByRole('button', { name: 'Add Service' }));
+    submit();
+    expect(dialog.getByText('Enter a name')).toBeTruthy();
+    type(dialog.getByLabelText('Name'), 'db');
+    submit();
+    expect(dialog.getByText('A service with this name already exists')).toBeTruthy();
+    type(dialog.getByLabelText('Name'), 'cache');
+    submit();
+    expect(dialog.getByRole('alert').textContent).toBe('Enter an image');
+
+    type(dialog.getByLabelText('Image'), 'redis:7');
+    fireEvent.click(dialog.getByRole('button', { name: 'Add Port' }));
+    type(dialog.getByLabelText('Published'), '6379');
+    type(dialog.getByLabelText('Target'), '6379');
+    const variables = within(dialog.getByRole('group', { name: 'Environment Variables' }));
+    fireEvent.click(variables.getByRole('button', { name: 'Add' }));
+    type(variables.getByPlaceholderText('KEY'), 'REDIS_PASSWORD');
+    type(variables.getByPlaceholderText('value'), 'x');
+    expect((variables.getByPlaceholderText('value') as HTMLInputElement).type).toBe('password');
+    submit();
+
+    expect(screen.getByRole('heading', { name: 'cache' })).toBeTruthy();
+    const { add_services } = await changes();
+    expect(add_services).toMatchObject({
+      cache: {
+        image: 'redis:7',
+        ports: [{ target: '6379', published: '6379' }],
+        environment: { REDIS_PASSWORD: 'x' },
+      },
+    });
+  });
+
+  it('starts a rename from the current name each time', async () => {
+    await openEditor({ services });
+    press('Rename service db');
+    type(screen.getByLabelText('New Service Name'), 'api');
+    press('Rename Service');
+    expect(screen.getByText('A service with this name already exists')).toBeTruthy();
+    press('Cancel');
+    press('Rename service db');
+    expect((screen.getByLabelText('New Service Name') as HTMLInputElement).value).toBe('db');
+    expect(screen.queryByText('A service with this name already exists')).toBeNull();
+    expect(screen.getByText(/in api will be updated/)).toBeTruthy();
+    press('Rename Service');
+    expect(screen.queryByText('(renamed)')).toBeNull();
+  });
+
+  it('says a removal waits for the save and what blocks it', async () => {
+    const changes = await openEditor({ services });
+    press('Remove service db');
+    expect(screen.getByText(/api still depends on it/)).toBeTruthy();
+    expect(screen.queryByText(/cannot be undone/)).toBeNull();
+    press('Remove');
+    expect(screen.queryByRole('button', { name: 'db' })).toBeNull();
+    expect((await changes()).delete_services).toEqual(['db']);
+  });
+});
+
 describe('variables', () => {
   it('disappear when removed and send only what changed', async () => {
     const changes = await openEditor({
@@ -95,7 +268,7 @@ describe('variables', () => {
       services: { api: { image: 'a', environment: { GONE: '2' } } },
     });
     press('Rename service api');
-    type(screen.getByPlaceholderText('my-service'), 'site');
+    type(screen.getByLabelText('New Service Name'), 'site');
     press('Rename Service');
     await screen.findByText('(renamed)');
     removeRow('GONE');
@@ -213,7 +386,7 @@ describe('compose files written in short forms', () => {
       services: { api: { image: 'a' } },
       volumes: { data: null, tuned: { driver_opts: { size: 5 } } },
     });
-    press('Volumes');
+    openTab('Volumes');
     expect(screen.getByText('data')).toBeTruthy();
     type(screen.getByPlaceholderText('New volume name'), 'cache');
     press('Add Volume');
@@ -225,7 +398,7 @@ describe('compose files written in short forms', () => {
       services: { api: { image: 'a' } },
       volumes: { tuned: { driver_opts: { size: 5 }, labels: ['a=b'] } },
     });
-    press('Volumes');
+    openTab('Volumes');
     fireEvent.click(screen.getByText('tuned'));
     type(valueInput('5'), '6');
     expect((await changes()).volume_changes).toEqual({
@@ -290,7 +463,7 @@ describe('networks, volumes, secrets and configs', () => {
       services: { api: { image: 'a' } },
       secrets: { token: { file: './token.txt' } },
     });
-    press('Secrets');
+    openTab('Secrets');
     fireEvent.click(screen.getByText('token'));
     type(screen.getByLabelText('Source Type'), 'environment');
     type(screen.getByLabelText('Environment Variable Name'), 'TOKEN');
@@ -302,7 +475,7 @@ describe('networks, volumes, secrets and configs', () => {
       services: { api: { image: 'a' } },
       secrets: { token: { environment: 'TOKEN' } },
     });
-    press('Secrets');
+    openTab('Secrets');
     fireEvent.click(screen.getByText('token'));
     type(screen.getByLabelText('Environment Variable Name'), '');
     expect(screen.getByLabelText('Environment Variable Name')).toBeTruthy();
@@ -313,7 +486,7 @@ describe('networks, volumes, secrets and configs', () => {
       services: { api: { image: 'a' } },
       configs: { site: { content: 'hello' } },
     });
-    press('Configs');
+    openTab('Configs');
     fireEvent.click(screen.getByText('site'));
     expect(screen.getByText(/written in the compose file/)).toBeTruthy();
     expect(screen.queryByLabelText('Source Type')).toBeNull();
@@ -324,7 +497,7 @@ describe('networks, volumes, secrets and configs', () => {
       services: { api: { image: 'a' } },
       networks: { back: { driver: 'overlay', labels: { a: 'b' }, name: 'real' } },
     });
-    press('Networks');
+    openTab('Networks');
     fireEvent.click(screen.getByText('back'));
     fireEvent.click(screen.getByLabelText('External network'));
     expect(valueInput('real')).toBeTruthy();
@@ -336,7 +509,7 @@ describe('networks, volumes, secrets and configs', () => {
       services: { api: { image: 'a' } },
       volumes: { media: { driver: 'rclone' } },
     });
-    press('Volumes');
+    openTab('Volumes');
     fireEvent.click(screen.getByText('media'));
     expect((screen.getByLabelText('Driver') as HTMLSelectElement).value).toBe('rclone');
   });
@@ -349,7 +522,7 @@ describe('networks, volumes, secrets and configs', () => {
         front: null,
       },
     });
-    press('Networks');
+    openTab('Networks');
     fireEvent.click(screen.getByText('back'));
     type(screen.getAllByLabelText('Gateway')[1], '10.2.0.1');
     expect((await changes()).network_changes).toEqual({
@@ -363,7 +536,7 @@ describe('networks, volumes, secrets and configs', () => {
 
   it('explains why a name cannot be added', async () => {
     await openEditor({ services: { api: { image: 'a' } }, networks: { back: null } });
-    press('Networks');
+    openTab('Networks');
     type(screen.getByPlaceholderText('New network name'), 'back');
     press('Add Network');
     expect(screen.getByText('back already exists')).toBeTruthy();
@@ -378,7 +551,7 @@ describe('networks, volumes, secrets and configs', () => {
       services: { api: { image: 'a' } },
       configs: { one: { file: './1' }, two: { file: './2' } },
     });
-    press('Configs');
+    openTab('Configs');
     press('Remove two');
     expect(screen.queryByText('two')).toBeNull();
     expect((await changes()).config_changes).toEqual({ two: null });

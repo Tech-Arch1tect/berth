@@ -1,25 +1,14 @@
-import React, {
-  createContext,
-  useContext,
-  useReducer,
-  ReactNode,
-  useCallback,
-  useMemo,
-} from 'react';
-import {
+import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
+import type {
+  ComposeChanges,
   ComposeConfig,
   ComposeServiceConfig,
+  NewServiceConfig,
   ResourceConfigs,
   ResourceKind,
   ServiceChanges,
-  NewServiceConfig,
-  ComposeChanges as ApiComposeChanges,
-  RawComposeConfig,
 } from '../types';
-import { normaliseComposeConfig } from '../utils/composeNormaliser';
 import { applyEntryChanges, changedEntries } from '../utils/entryChanges';
-
-export type EditorSection = 'services' | ResourceKind | 'preview';
 
 type ResourceChanges = { [K in ResourceKind]: Record<string, ResourceConfigs[K] | null> };
 
@@ -31,7 +20,7 @@ interface PendingChanges {
   renameServices: Record<string, string>;
 }
 
-const emptyChanges: PendingChanges = {
+const noChanges: PendingChanges = {
   serviceChanges: {},
   resourceChanges: { networks: {}, volumes: {}, secrets: {}, configs: {} },
   addServices: {},
@@ -39,358 +28,204 @@ const emptyChanges: PendingChanges = {
   renameServices: {},
 };
 
-interface ComposeEditorState {
-  composeData: ComposeConfig | null;
-  pendingChanges: PendingChanges;
-  selectedService: string | null;
-  selectedSection: EditorSection;
-  isLoading: boolean;
-  error: string | null;
-  previewViewed: boolean;
-}
-
 type Action =
-  | { type: 'SET_COMPOSE_DATA'; payload: ComposeConfig }
-  | { type: 'SET_LOADING'; payload: boolean }
-  | { type: 'SET_ERROR'; payload: string | null }
-  | { type: 'SELECT_SERVICE'; payload: string | null }
-  | { type: 'SELECT_SECTION'; payload: EditorSection }
-  | { type: 'UPDATE_SERVICE'; payload: { serviceName: string; changes: ServiceChanges } }
-  | { type: 'ADD_SERVICE'; payload: { serviceName: string; config: NewServiceConfig } }
-  | { type: 'DELETE_SERVICE'; payload: string }
-  | { type: 'RENAME_SERVICE'; payload: { oldName: string; newName: string } }
-  | { type: 'SET_RESOURCES'; payload: Partial<ResourceChanges> }
-  | { type: 'RESET_CHANGES' };
-
-const initialState: ComposeEditorState = {
-  composeData: null,
-  pendingChanges: { ...emptyChanges },
-  selectedService: null,
-  selectedSection: 'services',
-  isLoading: false,
-  error: null,
-  previewViewed: false,
-};
+  | { type: 'UPDATE_SERVICE'; name: string; changes: ServiceChanges }
+  | { type: 'ADD_SERVICE'; name: string; config: NewServiceConfig }
+  | { type: 'DELETE_SERVICE'; name: string }
+  | { type: 'RENAME_SERVICE'; name: string; newName: string }
+  | { type: 'SET_RESOURCES'; changes: Partial<ResourceChanges> }
+  | { type: 'RESET' };
 
 function originalServiceName(renames: Record<string, string>, name: string): string {
   return Object.keys(renames).find((original) => renames[original] === name) ?? name;
 }
 
-function reducer(state: ComposeEditorState, action: Action): ComposeEditorState {
-  switch (action.type) {
-    case 'SET_COMPOSE_DATA': {
-      const serviceNames = Object.keys(action.payload.services || {});
-      return {
-        ...state,
-        composeData: action.payload,
-        selectedService: serviceNames.length > 0 ? serviceNames[0] : null,
-        isLoading: false,
-        error: null,
-        pendingChanges: { ...emptyChanges },
-      };
-    }
-    case 'SET_LOADING':
-      return { ...state, isLoading: action.payload };
-    case 'SET_ERROR':
-      return { ...state, error: action.payload, isLoading: false };
-    case 'SELECT_SERVICE':
-      return { ...state, selectedService: action.payload };
-    case 'SELECT_SECTION':
-      return {
-        ...state,
-        selectedSection: action.payload,
-        previewViewed: action.payload === 'preview' ? true : state.previewViewed,
-      };
+function without<T>(entries: Record<string, T>, name: string): Record<string, T> {
+  const { [name]: _, ...rest } = entries;
+  return rest;
+}
 
-    case 'UPDATE_SERVICE': {
-      const { changes } = action.payload;
-      const serviceName = originalServiceName(
-        state.pendingChanges.renameServices,
-        action.payload.serviceName
+function renameDependencies(
+  serviceChanges: Record<string, ServiceChanges>,
+  renames: Record<string, string>,
+  appliesTo: (name: string) => boolean = () => true
+): Record<string, ServiceChanges> {
+  return Object.fromEntries(
+    Object.entries(serviceChanges).map(([name, changes]) => {
+      if (!changes.depends_on || !appliesTo(name)) return [name, changes];
+      const dependencies = Object.entries(changes.depends_on);
+      const depends_on = Object.fromEntries(
+        dependencies.map(([other, settings]) => [renames[other] ?? other, settings])
       );
-      const existingChanges = state.pendingChanges.serviceChanges[serviceName] || {};
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          serviceChanges: {
-            ...state.pendingChanges.serviceChanges,
-            [serviceName]: { ...existingChanges, ...changes },
-          },
-        },
-      };
-    }
+      return [name, { ...changes, depends_on }];
+    })
+  );
+}
 
-    case 'ADD_SERVICE': {
-      const { serviceName, config } = action.payload;
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          addServices: {
-            ...state.pendingChanges.addServices,
-            [serviceName]: config,
-          },
-        },
-      };
-    }
+function reducer(pending: PendingChanges, action: Action): PendingChanges {
+  const { serviceChanges, resourceChanges, addServices, deleteServices, renameServices } = pending;
 
+  switch (action.type) {
+    case 'UPDATE_SERVICE': {
+      const name = originalServiceName(renameServices, action.name);
+      const changes = { ...serviceChanges[name], ...action.changes };
+      return { ...pending, serviceChanges: { ...serviceChanges, [name]: changes } };
+    }
+    case 'ADD_SERVICE':
+      return { ...pending, addServices: { ...addServices, [action.name]: action.config } };
     case 'DELETE_SERVICE': {
-      const serviceName = originalServiceName(state.pendingChanges.renameServices, action.payload);
-      const { [serviceName]: _renamed, ...remainingRenames } = state.pendingChanges.renameServices;
-      const { [serviceName]: _changes, ...serviceChanges } = state.pendingChanges.serviceChanges;
-
-      if (state.pendingChanges.addServices[serviceName]) {
-        const { [serviceName]: _, ...remainingAdded } = state.pendingChanges.addServices;
-        return {
-          ...state,
-          previewViewed: false,
-          pendingChanges: {
-            ...state.pendingChanges,
-            addServices: remainingAdded,
-            serviceChanges,
-          },
-        };
-      }
-
+      const name = originalServiceName(renameServices, action.name);
       return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          deleteServices: [...state.pendingChanges.deleteServices, serviceName],
-          renameServices: remainingRenames,
-          serviceChanges,
-        },
+        ...pending,
+        serviceChanges: without(serviceChanges, name),
+        addServices: without(addServices, name),
+        renameServices: without(renameServices, name),
+        deleteServices: name in addServices ? deleteServices : [...deleteServices, name],
       };
     }
-
     case 'RENAME_SERVICE': {
-      const { oldName, newName } = action.payload;
-      const { [oldName]: added, ...addServices } = state.pendingChanges.addServices;
-      if (added) {
-        const { [oldName]: changes, ...serviceChanges } = state.pendingChanges.serviceChanges;
+      const { name, newName } = action;
+      if (name in addServices) {
+        const changes = serviceChanges[name];
         return {
-          ...state,
-          previewViewed: false,
-          pendingChanges: {
-            ...state.pendingChanges,
-            addServices: { ...addServices, [newName]: added },
-            serviceChanges: changes ? { ...serviceChanges, [newName]: changes } : serviceChanges,
-          },
+          ...pending,
+          addServices: { ...without(addServices, name), [newName]: addServices[name] },
+          serviceChanges: renameDependencies(
+            { ...without(serviceChanges, name), ...(changes && { [newName]: changes }) },
+            { [name]: newName }
+          ),
         };
       }
-      const original = originalServiceName(state.pendingChanges.renameServices, oldName);
-      const { [original]: _previous, ...otherRenames } = state.pendingChanges.renameServices;
+      const original = originalServiceName(renameServices, name);
+      const others = without(renameServices, original);
       return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          renameServices:
-            newName === original ? otherRenames : { ...otherRenames, [original]: newName },
-        },
+        ...pending,
+        renameServices: newName === original ? others : { ...others, [original]: newName },
       };
     }
-
     case 'SET_RESOURCES':
-      return {
-        ...state,
-        previewViewed: false,
-        pendingChanges: {
-          ...state.pendingChanges,
-          resourceChanges: { ...state.pendingChanges.resourceChanges, ...action.payload },
-        },
-      };
-
-    case 'RESET_CHANGES':
-      return {
-        ...state,
-        pendingChanges: { ...emptyChanges },
-        previewViewed: false,
-      };
-    default:
-      return state;
+      return { ...pending, resourceChanges: { ...resourceChanges, ...action.changes } };
+    case 'RESET':
+      return noChanges;
   }
 }
 
-function toApiChanges(changes: PendingChanges): ApiComposeChanges {
-  const { networks, volumes, secrets, configs } = changes.resourceChanges;
-  const all: ApiComposeChanges = {
-    service_changes: changes.serviceChanges,
+function toApiChanges(pending: PendingChanges): ComposeChanges {
+  const { networks, volumes, secrets, configs } = pending.resourceChanges;
+  const all: ComposeChanges = {
+    service_changes: renameDependencies(
+      pending.serviceChanges,
+      pending.renameServices,
+      (name) => name in pending.addServices
+    ),
     network_changes: networks,
     volume_changes: volumes,
     secret_changes: secrets,
     config_changes: configs,
-    add_services: changes.addServices,
-    delete_services: changes.deleteServices,
-    rename_services: changes.renameServices,
+    add_services: pending.addServices,
+    delete_services: pending.deleteServices,
+    rename_services: pending.renameServices,
   };
   return Object.fromEntries(
     Object.entries(all).filter(([, change]) => Object.keys(change).length > 0)
   );
 }
 
-interface ComposeEditorContextType {
-  state: ComposeEditorState;
-  isDirty: boolean;
-  apiChanges: ApiComposeChanges;
-  setComposeData: (data: RawComposeConfig | ComposeConfig) => void;
-  setLoading: (loading: boolean) => void;
-  setError: (error: string | null) => void;
-  selectService: (serviceName: string | null) => void;
-  selectSection: (section: EditorSection) => void;
-  updateService: (serviceName: string, changes: ServiceChanges) => void;
-  addService: (serviceName: string, config: NewServiceConfig) => void;
-  deleteService: (serviceName: string) => void;
-  renameService: (oldName: string, newName: string) => void;
-  setResources: <K extends ResourceKind>(
-    kind: K,
-    resources: Record<string, ResourceConfigs[K]>
-  ) => void;
-  resetChanges: () => void;
-  getOriginalService: (serviceName: string) => ComposeServiceConfig | undefined;
-  getServiceConfig: (serviceName: string) => ComposeServiceConfig | undefined;
-  getResources: <K extends ResourceKind>(kind: K) => Record<string, ResourceConfigs[K]>;
+function useEditorState(config: ComposeConfig) {
+  const [pending, dispatch] = useReducer(reducer, noChanges);
+  const apiChanges = useMemo(() => toApiChanges(pending), [pending]);
+
+  const getOriginalService = (shownName: string): ComposeServiceConfig | undefined => {
+    const name = originalServiceName(pending.renameServices, shownName);
+    if (pending.addServices[name]) return pending.addServices[name] as ComposeServiceConfig;
+    return pending.deleteServices.includes(name) ? undefined : config.services[name];
+  };
+
+  const getServiceConfig = (shownName: string): ComposeServiceConfig | undefined => {
+    const original = getOriginalService(shownName);
+    const changes = pending.serviceChanges[originalServiceName(pending.renameServices, shownName)];
+    if (!original || !changes) return original;
+
+    const { environment, labels, command, entrypoint, healthcheck, init, ...replaced } = changes;
+    return {
+      ...original,
+      ...replaced,
+      environment: applyEntryChanges(original.environment, environment),
+      labels: applyEntryChanges(original.labels, labels),
+      ...(healthcheck && {
+        healthcheck: Object.keys(healthcheck).length === 0 ? undefined : healthcheck,
+      }),
+      ...(typeof init === 'boolean' && { init: init || undefined }),
+      ...(command && { command: command.values }),
+      ...(entrypoint && { entrypoint: entrypoint.values }),
+    } as ComposeServiceConfig;
+  };
+
+  const kept = Object.keys(config.services).filter(
+    (name) => !pending.deleteServices.includes(name)
+  );
+  const added = Object.keys(pending.addServices);
+  const originalOf = <K extends ResourceKind>(kind: K) =>
+    config[kind] as Record<string, ResourceConfigs[K]> | undefined;
+
+  return {
+    pending,
+    apiChanges,
+    isDirty: Object.keys(apiChanges).length > 0,
+    serviceNames: [
+      ...new Set([...kept.map((name) => pending.renameServices[name] ?? name), ...added]),
+    ].sort(),
+    dependencyNames: [...new Set([...kept, ...added])],
+    getOriginalService,
+    getServiceConfig,
+    getDependents: (shownName: string) => {
+      const name = originalServiceName(pending.renameServices, shownName);
+      return [...kept, ...added]
+        .map((other) => pending.renameServices[other] ?? other)
+        .filter((other) => other !== shownName && getServiceConfig(other)?.depends_on?.[name]);
+    },
+    getResources: <K extends ResourceKind>(kind: K) =>
+      applyEntryChanges(originalOf(kind), pending.resourceChanges[kind]),
+    setResources: <K extends ResourceKind>(
+      kind: K,
+      resources: Record<string, ResourceConfigs[K]>
+    ) =>
+      dispatch({
+        type: 'SET_RESOURCES',
+        changes: { [kind]: changedEntries(originalOf(kind), resources) },
+      }),
+    updateService: (name: string, changes: ServiceChanges) =>
+      dispatch({ type: 'UPDATE_SERVICE', name, changes }),
+    addService: (name: string, config: NewServiceConfig) =>
+      dispatch({ type: 'ADD_SERVICE', name, config }),
+    deleteService: (name: string) => dispatch({ type: 'DELETE_SERVICE', name }),
+    renameService: (name: string, newName: string) =>
+      dispatch({ type: 'RENAME_SERVICE', name, newName }),
+    resetChanges: () => dispatch({ type: 'RESET' }),
+  };
 }
 
-const ComposeEditorContext = createContext<ComposeEditorContextType | undefined>(undefined);
+const ComposeEditorContext = createContext<ReturnType<typeof useEditorState> | undefined>(
+  undefined
+);
 
-export interface ComposeEditorProviderProps {
+interface ComposeEditorProviderProps {
+  config: ComposeConfig;
   children: ReactNode;
 }
 
-export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ children }) => {
-  const [state, dispatch] = useReducer(reducer, initialState);
-
-  const apiChanges = useMemo(() => toApiChanges(state.pendingChanges), [state.pendingChanges]);
-  const isDirty = Object.keys(apiChanges).length > 0;
-
-  const setComposeData = useCallback((data: RawComposeConfig | ComposeConfig) => {
-    const normalised = normaliseComposeConfig(data);
-    dispatch({ type: 'SET_COMPOSE_DATA', payload: normalised });
-  }, []);
-
-  const setLoading = useCallback((loading: boolean) => {
-    dispatch({ type: 'SET_LOADING', payload: loading });
-  }, []);
-
-  const setError = useCallback((error: string | null) => {
-    dispatch({ type: 'SET_ERROR', payload: error });
-  }, []);
-
-  const selectService = useCallback((serviceName: string | null) => {
-    dispatch({ type: 'SELECT_SERVICE', payload: serviceName });
-  }, []);
-
-  const selectSection = useCallback((section: EditorSection) => {
-    dispatch({ type: 'SELECT_SECTION', payload: section });
-  }, []);
-
-  const updateService = useCallback((serviceName: string, changes: ServiceChanges) => {
-    dispatch({ type: 'UPDATE_SERVICE', payload: { serviceName, changes } });
-  }, []);
-
-  const addService = useCallback((serviceName: string, config: NewServiceConfig) => {
-    dispatch({ type: 'ADD_SERVICE', payload: { serviceName, config } });
-  }, []);
-
-  const deleteService = useCallback((serviceName: string) => {
-    dispatch({ type: 'DELETE_SERVICE', payload: serviceName });
-  }, []);
-
-  const renameService = useCallback((oldName: string, newName: string) => {
-    dispatch({ type: 'RENAME_SERVICE', payload: { oldName, newName } });
-  }, []);
-
-  const setResources = useCallback(
-    <K extends ResourceKind>(kind: K, resources: Record<string, ResourceConfigs[K]>) => {
-      const original = state.composeData?.[kind] as Record<string, ResourceConfigs[K]> | undefined;
-      dispatch({
-        type: 'SET_RESOURCES',
-        payload: { [kind]: changedEntries(original, resources) },
-      });
-    },
-    [state.composeData]
+export function ComposeEditorProvider({ config, children }: ComposeEditorProviderProps) {
+  return (
+    <ComposeEditorContext.Provider value={useEditorState(config)}>
+      {children}
+    </ComposeEditorContext.Provider>
   );
+}
 
-  const resetChanges = useCallback(() => {
-    dispatch({ type: 'RESET_CHANGES' });
-  }, []);
-
-  const getOriginalService = useCallback(
-    (shownName: string): ComposeServiceConfig | undefined => {
-      const { renameServices, addServices, deleteServices } = state.pendingChanges;
-      const serviceName = originalServiceName(renameServices, shownName);
-      if (addServices[serviceName]) return addServices[serviceName] as ComposeServiceConfig;
-      if (deleteServices.includes(serviceName)) return undefined;
-      return state.composeData?.services[serviceName];
-    },
-    [state.composeData, state.pendingChanges]
-  );
-
-  const getServiceConfig = useCallback(
-    (shownName: string): ComposeServiceConfig | undefined => {
-      const { renameServices, serviceChanges } = state.pendingChanges;
-      const original = getOriginalService(shownName);
-      const changes = serviceChanges[originalServiceName(renameServices, shownName)];
-      if (!original || !changes) return original;
-
-      const { environment, labels, command, entrypoint, healthcheck, init, ...replaced } = changes;
-      return {
-        ...original,
-        ...replaced,
-        environment: applyEntryChanges(original.environment, environment),
-        labels: applyEntryChanges(original.labels, labels),
-        ...(healthcheck && {
-          healthcheck: Object.keys(healthcheck).length === 0 ? undefined : healthcheck,
-        }),
-        ...(typeof init === 'boolean' && { init: init || undefined }),
-        ...(command && { command: command.values }),
-        ...(entrypoint && { entrypoint: entrypoint.values }),
-      } as ComposeServiceConfig;
-    },
-    [state.pendingChanges, getOriginalService]
-  );
-
-  const getResources = useCallback(
-    <K extends ResourceKind>(kind: K) =>
-      applyEntryChanges(
-        state.composeData?.[kind] as Record<string, ResourceConfigs[K]> | undefined,
-        state.pendingChanges.resourceChanges[kind]
-      ),
-    [state.composeData, state.pendingChanges.resourceChanges]
-  );
-
-  const value: ComposeEditorContextType = {
-    state,
-    isDirty,
-    apiChanges,
-    setComposeData,
-    setLoading,
-    setError,
-    selectService,
-    selectSection,
-    updateService,
-    addService,
-    deleteService,
-    renameService,
-    setResources,
-    resetChanges,
-    getOriginalService,
-    getServiceConfig,
-    getResources,
-  };
-
-  return <ComposeEditorContext.Provider value={value}>{children}</ComposeEditorContext.Provider>;
-};
-
-export const useComposeEditor = (): ComposeEditorContextType => {
+export function useComposeEditor() {
   const context = useContext(ComposeEditorContext);
   if (!context) {
     throw new Error('useComposeEditor must be used within ComposeEditorProvider');
   }
   return context;
-};
+}
