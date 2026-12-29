@@ -72,9 +72,8 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby={label ? undefined : titleId}
         tabIndex={-1}
         className={cn(
-          'w-full mx-4 flex flex-col rounded-2xl border bg-white shadow-2xl outline-none dark:bg-zinc-900',
-          'max-h-[90vh]',
-          theme.containers.panel.split(' ').slice(1).join(' '),
+          'w-full mx-4 flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border shadow-2xl outline-none',
+          'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900',
           sizeClasses[size],
           fullScreenOnMobile &&
             'max-lg:mx-0 max-lg:h-full max-lg:max-h-full max-lg:max-w-full max-lg:rounded-none max-lg:border-0'
