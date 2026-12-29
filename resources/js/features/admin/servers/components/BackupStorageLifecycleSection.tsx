@@ -535,11 +535,9 @@ export function BackupStorageLifecycleSection({
           </div>
         }
       >
-        <div role="dialog" aria-label="Delete all backups result">
-          {resultModal?.action === 'delete' && (
-            <DeleteAllResultContent result={resultModal.result as DeleteAllResult} />
-          )}
-        </div>
+        {resultModal?.action === 'delete' && (
+          <DeleteAllResultContent result={resultModal.result as DeleteAllResult} />
+        )}
       </Modal>
 
       <Modal
@@ -561,11 +559,9 @@ export function BackupStorageLifecycleSection({
           </div>
         }
       >
-        <div role="dialog" aria-label="Abandon backup storage result">
-          {resultModal?.action === 'abandon' && (
-            <AbandonResultContent result={resultModal.result as AbandonBackupStorageResult} />
-          )}
-        </div>
+        {resultModal?.action === 'abandon' && (
+          <AbandonResultContent result={resultModal.result as AbandonBackupStorageResult} />
+        )}
       </Modal>
     </section>
   );

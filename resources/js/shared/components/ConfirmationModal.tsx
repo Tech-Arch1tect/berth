@@ -47,6 +47,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       title=""
+      label={title}
       size="sm"
       showCloseButton={!isLoading}
       closeOnOverlayClick={!isLoading}

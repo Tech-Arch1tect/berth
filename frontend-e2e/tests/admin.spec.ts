@@ -46,11 +46,12 @@ test.describe('admin users page', () => {
     await page.goto('/admin/users');
 
     await page.getByRole('button', { name: 'Create User' }).click();
-    await page.locator('#username').fill('new-recruit');
-    await page.locator('#email').fill('recruit@berth.test');
-    await page.locator('#password').fill('password123');
-    await page.locator('#password_confirm').fill('password123');
-    await page.locator('form').getByRole('button', { name: 'Create User' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Create User' });
+    await dialog.getByLabel('Username').fill('new-recruit');
+    await dialog.getByLabel('Email').fill('recruit@berth.test');
+    await dialog.getByLabel('Password', { exact: true }).fill('password123');
+    await dialog.getByLabel('Confirm Password').fill('password123');
+    await dialog.getByRole('button', { name: 'Create User' }).click();
 
     await expect(page.getByText('recruit@berth.test')).toBeVisible();
   });
