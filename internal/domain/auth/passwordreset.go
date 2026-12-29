@@ -169,7 +169,8 @@ func (s *Service) CompletePasswordReset(token, newPassword string) error {
 	}
 
 	if err := s.sendPasswordResetSuccessEmail(resetToken.Email); err != nil {
-		return fmt.Errorf("password was reset but failed to send confirmation email: %w", err)
+		s.logger.Error("send password reset confirmation email failed",
+			zap.String("email", resetToken.Email), zap.Error(err))
 	}
 	return nil
 }

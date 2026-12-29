@@ -10,17 +10,31 @@ type SentMail struct {
 }
 
 type CapturingMailService struct {
-	mu   sync.Mutex
-	sent []SentMail
+	mu       sync.Mutex
+	sent     []SentMail
+	failures map[string]error
 }
 
 func NewCapturingMailService() *CapturingMailService {
 	return &CapturingMailService{}
 }
 
+func (c *CapturingMailService) FailTemplate(name string, err error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.failures == nil {
+		c.failures = map[string]error{}
+	}
+	c.failures[name] = err
+}
+
 func (c *CapturingMailService) SendTemplate(templateName string, to []string, subject string, data map[string]any) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+
+	if err := c.failures[templateName]; err != nil {
+		return err
+	}
 
 	toCopy := append([]string(nil), to...)
 	dataCopy := make(map[string]any, len(data))

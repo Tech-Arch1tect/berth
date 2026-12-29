@@ -1,10 +1,12 @@
 package e2e
 
 import (
+	"errors"
 	"testing"
 	"time"
 
 	"berth/internal/domain/auth"
+	"berth/internal/domain/security"
 	"berth/internal/pkg/config"
 	"berth/internal/pkg/response"
 
@@ -524,6 +526,42 @@ func TestAPIPasswordResetSessionInvalidation(t *testing.T) {
 	var errBody response.ErrorResponseBody
 	require.NoError(t, refreshResp.GetJSON(&errBody))
 	assert.False(t, errBody.Success)
+}
+
+func TestAPIPasswordResetSucceedsWhenConfirmationMailFails(t *testing.T) {
+	t.Parallel()
+	app := SetupTestApp(t)
+
+	TagTest(t, "POST", "/api/v1/auth/password-reset/confirm", e2etesting.CategoryErrorHandler, e2etesting.ValueHigh)
+
+	user := &e2etesting.TestUser{
+		Username: "api_pwreset_mailfail",
+		Email:    "api_pwreset_mailfail@example.com",
+		Password: "oldpassword123",
+	}
+	app.AuthHelper.CreateTestUser(t, user)
+	verifyUser(t, app, user)
+
+	_, err := app.HTTPClient.Post("/api/v1/auth/password-reset", auth.AuthPasswordResetRequest{Email: user.Email})
+	require.NoError(t, err)
+	token := extractTokenFromCapturedMail(t, app)
+	app.Mail.FailTemplate("password_reset_success", errors.New("mail server unreachable"))
+
+	resp, err := app.HTTPClient.Post("/api/v1/auth/password-reset/confirm", auth.AuthPasswordResetConfirmRequest{
+		Token:                token,
+		Password:             "newpassword456",
+		PasswordConfirmation: "newpassword456",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 200, resp.StatusCode, "the password was changed, so the reset must be reported as done")
+
+	app.AuthHelper.JWTLogin(t, user.Username, "newpassword456")
+
+	var recorded int64
+	require.NoError(t, app.DB.Model(&security.SecurityAuditLog{}).
+		Where("event_type = ?", security.EventAuthPasswordResetCompleted).
+		Count(&recorded).Error)
+	assert.Equal(t, int64(1), recorded, "the reset must be in the audit log")
 }
 
 func TestAPIPasswordResetTokenReuse(t *testing.T) {
