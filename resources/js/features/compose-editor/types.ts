@@ -1,3 +1,5 @@
+import type { ServiceNetworkConfig } from '../../api/generated/models';
+
 export type {
   RawComposeConfig,
   ComposeChanges,
@@ -72,6 +74,8 @@ export interface ComposeBuild {
   args?: Record<string, string>;
   target?: string;
   cache_from?: string[];
+  cache_to?: string[];
+  platforms?: string[];
   labels?: Record<string, string>;
 }
 
@@ -89,7 +93,7 @@ export interface ComposeServiceConfig {
   init?: boolean;
   secrets?: ServiceSecretEntry[];
   deploy?: ComposeDeploy;
-  networks?: Record<string, { aliases?: string[]; ipv4_address?: string } | null>;
+  networks?: Record<string, ServiceNetworkConfig | null>;
   labels?: Record<string, string>;
   restart?: string;
   working_dir?: string;

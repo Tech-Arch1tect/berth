@@ -63,6 +63,51 @@ describe('renaming a service in the compose editor', () => {
   });
 });
 
+describe('editing a service before it is saved', () => {
+  it('shows the edit and sends it with the new service', () => {
+    const editor = renderEditor();
+    act(() => editor.current.addService('cache', { image: 'redis:7', environment: { A: '1' } }));
+    act(() =>
+      editor.current.updateService('cache', {
+        image: 'redis:8',
+        init: true,
+        environment: { A: null },
+      })
+    );
+
+    expect(editor.current.getServiceConfig('cache')).toMatchObject({
+      image: 'redis:8',
+      init: true,
+      environment: {},
+    });
+    expect(editor.current.apiChanges).toEqual({
+      add_services: { cache: { image: 'redis:7', environment: { A: '1' } } },
+      service_changes: { cache: { image: 'redis:8', init: true, environment: { A: null } } },
+    });
+  });
+
+  it('renames it without asking the server to rename anything', () => {
+    const editor = renderEditor();
+    act(() => editor.current.addService('cache', { image: 'redis:7' }));
+    act(() => editor.current.updateService('cache', { init: true }));
+    act(() => editor.current.renameService('cache', 'store'));
+
+    expect(editor.current.apiChanges).toEqual({
+      add_services: { store: { image: 'redis:7' } },
+      service_changes: { store: { init: true } },
+    });
+  });
+
+  it('forgets it entirely when it is removed', () => {
+    const editor = renderEditor();
+    act(() => editor.current.addService('cache', { image: 'redis:7' }));
+    act(() => editor.current.updateService('cache', { init: true }));
+    act(() => editor.current.deleteService('cache'));
+
+    expect(editor.current.isDirty).toBe(false);
+  });
+});
+
 describe('removing ordering and process settings in the compose editor', () => {
   it('sends removals the agent understands and shows them as gone', () => {
     const editor = renderEditor();

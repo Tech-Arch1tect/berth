@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { PlusIcon, TrashIcon, ArrowUpIcon, ArrowDownIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import { quoteArg } from '../../utils/quoteArg';
 
 interface CommandFieldProps {
   label: string;
@@ -231,7 +232,7 @@ export const CommandField: React.FC<CommandFieldProps> = ({
       {values && values.length > 0 && (
         <div className={cn('p-2 rounded text-xs font-mono', 'bg-zinc-100 dark:bg-zinc-800')}>
           <span className={theme.text.subtle}>Preview: </span>
-          <span className={theme.text.standard}>{values.map(escapeArg).join(' ')}</span>
+          <span className={theme.text.standard}>{values.map(quoteArg).join(' ')}</span>
         </div>
       )}
     </div>
@@ -284,11 +285,4 @@ function parseShellCommand(input: string): string[] {
   }
 
   return result;
-}
-
-function escapeArg(arg: string): string {
-  if (!arg) return '""';
-  if (/^[a-zA-Z0-9_./=-]+$/.test(arg)) return arg;
-  if (!arg.includes("'")) return `'${arg}'`;
-  return `"${arg.replace(/"/g, '\\"')}"`;
 }

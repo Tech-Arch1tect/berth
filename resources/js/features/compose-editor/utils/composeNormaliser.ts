@@ -22,10 +22,10 @@ function splitByColonRespectingVars(str: string): string[] {
   for (let i = 0; i < str.length; i++) {
     const char = str[i];
 
-    if (char === '$' && str[i + 1] === '{') {
+    if ((char === '$' && str[i + 1] === '{') || char === '[') {
       braceDepth++;
       current += char;
-    } else if (char === '}' && braceDepth > 0) {
+    } else if ((char === '}' || char === ']') && braceDepth > 0) {
       braceDepth--;
       current += char;
     } else if (char === ':' && braceDepth === 0) {
@@ -149,7 +149,7 @@ export function normaliseVolume(volume: unknown): ComposeVolumeMount {
     if (parts.length >= 2) {
       const source = parts[0];
       const target = parts[1];
-      const options = parts.slice(2).join(':');
+      const options = parts.slice(2).join(':').split(',');
 
       const isBindMount =
         source.startsWith('/') ||
@@ -170,9 +170,9 @@ export function normaliseVolume(volume: unknown): ComposeVolumeMount {
     }
 
     return {
-      type: 'bind',
-      source: volumeStr,
-      target: '',
+      type: 'volume',
+      source: '',
+      target: volumeStr,
       read_only: false,
       rawValue: volumeStr,
     };
@@ -261,6 +261,68 @@ export function normaliseLabels(labels: unknown): Record<string, string> {
   return normaliseEnvironment(labels);
 }
 
+type RawConfig = Record<string, unknown>;
+
+const asRecord = (value: unknown): RawConfig =>
+  value && typeof value === 'object' && !Array.isArray(value) ? (value as RawConfig) : {};
+
+function withTextMaps(config: RawConfig, ...keys: string[]): RawConfig {
+  const maps = keys.filter((key) => config[key]);
+  return {
+    ...config,
+    ...Object.fromEntries(maps.map((key) => [key, normaliseEnvironment(config[key])])),
+  };
+}
+
+function normaliseBuild(build: unknown): ComposeBuild | undefined {
+  if (!build) return undefined;
+  if (typeof build === 'string') return { context: build };
+  return withTextMaps(asRecord(build), 'args');
+}
+
+function normaliseHealthcheck(healthcheck: unknown): ComposeHealthcheck | undefined {
+  if (!healthcheck) return undefined;
+  const config = asRecord(healthcheck);
+  return typeof config.test === 'string'
+    ? { ...config, test: ['CMD-SHELL', config.test] }
+    : (config as ComposeHealthcheck);
+}
+
+function normaliseDeploy(deploy: unknown): ComposeDeploy | undefined {
+  if (!deploy) return undefined;
+  const config = asRecord(deploy);
+  if (!config.resources) return config as ComposeDeploy;
+  const resources = { ...asRecord(config.resources) };
+  for (const key of ['limits', 'reservations']) {
+    if (!resources[key]) continue;
+    const { cpus, memory, ...rest } = asRecord(resources[key]);
+    resources[key] = {
+      ...rest,
+      ...(cpus !== undefined && { cpus: String(cpus) }),
+      ...(memory !== undefined && { memory: String(memory) }),
+    };
+  }
+  return { ...config, resources } as ComposeDeploy;
+}
+
+function normaliseServiceNetworks(networks: unknown): ComposeServiceConfig['networks'] {
+  if (Array.isArray(networks)) {
+    return Object.fromEntries(networks.map((name) => [String(name), null]));
+  }
+  return networks ? (networks as ComposeServiceConfig['networks']) : undefined;
+}
+
+function normaliseResources<T>(resources: unknown): Record<string, T> | undefined {
+  if (!resources) return undefined;
+  return Object.fromEntries(
+    Object.entries(asRecord(resources)).map(([name, raw]) => {
+      const config = withTextMaps(asRecord(raw), 'driver_opts', 'labels');
+      if (config.external !== undefined) config.external = Boolean(config.external);
+      return [name, config as T];
+    })
+  );
+}
+
 export function normaliseCommand(command: unknown): string[] | null {
   if (command === null || command === undefined) return null;
 
@@ -302,7 +364,7 @@ export function normaliseServiceConfig(service: unknown): ComposeServiceConfig {
 
   return {
     image: s.image ? String(s.image) : undefined,
-    build: s.build as ComposeBuild | undefined,
+    build: normaliseBuild(s.build),
     command: normaliseCommand(s.command),
     entrypoint: normaliseCommand(s.entrypoint),
     ports: normalisePorts(s.ports),
@@ -310,12 +372,11 @@ export function normaliseServiceConfig(service: unknown): ComposeServiceConfig {
     environment: normaliseEnvironment(s.environment),
     env_file: normaliseEnvFile(s.env_file),
     depends_on: normaliseDependsOn(s.depends_on),
-    healthcheck: s.healthcheck as ComposeHealthcheck | undefined,
+    healthcheck: normaliseHealthcheck(s.healthcheck),
     init: s.init === true ? true : undefined,
     secrets: Array.isArray(s.secrets) ? (s.secrets as ServiceSecretEntry[]) : undefined,
-    deploy: s.deploy as ComposeDeploy | undefined,
-    networks: s.networks as
-      Record<string, { aliases?: string[]; ipv4_address?: string } | null> | undefined,
+    deploy: normaliseDeploy(s.deploy),
+    networks: normaliseServiceNetworks(s.networks),
     labels: normaliseLabels(s.labels),
     restart: s.restart ? String(s.restart) : undefined,
     working_dir: s.working_dir ? String(s.working_dir) : undefined,
@@ -350,9 +411,9 @@ export function normaliseComposeConfig(config: unknown): ComposeConfig {
   return {
     compose_file: c.compose_file ? String(c.compose_file) : '',
     services: normalisedServices,
-    networks: c.networks as Record<string, ComposeNetworkConfig> | undefined,
-    volumes: c.volumes as Record<string, ComposeVolumeConfig> | undefined,
-    secrets: c.secrets as Record<string, ComposeSecretConfig> | undefined,
-    configs: c.configs as Record<string, ComposeConfigConfig> | undefined,
+    networks: normaliseResources<ComposeNetworkConfig>(c.networks),
+    volumes: normaliseResources<ComposeVolumeConfig>(c.volumes),
+    secrets: normaliseResources<ComposeSecretConfig>(c.secrets),
+    configs: normaliseResources<ComposeConfigConfig>(c.configs),
   };
 }

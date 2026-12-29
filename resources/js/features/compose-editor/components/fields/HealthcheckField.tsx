@@ -2,6 +2,7 @@ import React from 'react';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import { HealthcheckChange } from '../../types';
+import { quoteArg } from '../../utils/quoteArg';
 
 interface HealthcheckFieldProps {
   healthcheck: HealthcheckChange | null;
@@ -10,7 +11,6 @@ interface HealthcheckFieldProps {
 }
 
 const DEFAULT_HEALTHCHECK: HealthcheckChange = {
-  test: ['CMD', 'echo', 'ok'],
   interval: '30s',
   timeout: '10s',
   retries: 3,
@@ -27,7 +27,7 @@ export const HealthcheckField: React.FC<HealthcheckFieldProps> = ({
 
   const handleToggle = (enabled: boolean) => {
     if (enabled) {
-      onChange(DEFAULT_HEALTHCHECK);
+      onChange({ ...DEFAULT_HEALTHCHECK, ...healthcheck, disable: undefined });
     } else if (healthcheck) {
       onChange({ ...healthcheck, disable: true });
     } else {
@@ -46,12 +46,7 @@ export const HealthcheckField: React.FC<HealthcheckFieldProps> = ({
   };
 
   const handleTestChange = (value: string) => {
-    const parts = value.split(' ').filter((p) => p.length > 0);
-    if (parts.length === 0) {
-      handleUpdate({ test: ['CMD', 'echo', 'ok'] });
-    } else {
-      handleUpdate({ test: ['CMD-SHELL', value] });
-    }
+    handleUpdate({ test: value.trim() ? ['CMD-SHELL', value] : undefined });
   };
 
   const testCommand =
@@ -59,7 +54,7 @@ export const HealthcheckField: React.FC<HealthcheckFieldProps> = ({
       ? healthcheck.test[0] === 'CMD-SHELL'
         ? healthcheck.test.slice(1).join(' ')
         : healthcheck.test[0] === 'CMD'
-          ? healthcheck.test.slice(1).join(' ')
+          ? healthcheck.test.slice(1).map(quoteArg).join(' ')
           : healthcheck.test.join(' ')
       : '';
 

@@ -28,15 +28,8 @@ export const EnvironmentField: React.FC<EnvironmentFieldProps> = ({
   onChange,
   disabled,
 }) => {
-  const [maskedKeys, setMaskedKeys] = useState<Set<string>>(() => {
-    const secretKeys = new Set<string>();
-    for (const key of Object.keys(environment)) {
-      if (isSecretLike(key)) {
-        secretKeys.add(key);
-      }
-    }
-    return secretKeys;
-  });
+  const [maskChoices, setMaskChoices] = useState<Record<string, boolean>>({});
+  const isMasked = (key: string) => maskChoices[key] ?? isSecretLike(key);
 
   const entries = Object.entries(environment);
 
@@ -60,36 +53,17 @@ export const EnvironmentField: React.FC<EnvironmentFieldProps> = ({
     }
     onChange(updated);
 
-    if (oldKey !== newKey && maskedKeys.has(oldKey)) {
-      const next = new Set(maskedKeys);
-      next.delete(oldKey);
-      if (isSecretLike(newKey)) {
-        next.add(newKey);
-      }
-      setMaskedKeys(next);
-    } else if (isSecretLike(newKey) && !maskedKeys.has(newKey)) {
-      setMaskedKeys(new Set([...maskedKeys, newKey]));
+    if (oldKey !== newKey) {
+      const { [oldKey]: _, ...rest } = maskChoices;
+      setMaskChoices(isMasked(oldKey) ? { ...rest, [newKey]: true } : rest);
     }
   };
 
   const handleRemove = (key: string) => {
     const { [key]: _, ...rest } = environment;
     onChange(rest);
-    if (maskedKeys.has(key)) {
-      const next = new Set(maskedKeys);
-      next.delete(key);
-      setMaskedKeys(next);
-    }
-  };
-
-  const toggleMask = (key: string) => {
-    const next = new Set(maskedKeys);
-    if (next.has(key)) {
-      next.delete(key);
-    } else {
-      next.add(key);
-    }
-    setMaskedKeys(next);
+    const { [key]: _choice, ...choices } = maskChoices;
+    setMaskChoices(choices);
   };
 
   return (
@@ -114,7 +88,7 @@ export const EnvironmentField: React.FC<EnvironmentFieldProps> = ({
       ) : (
         <div className="space-y-2">
           {entries.map(([key, value]) => {
-            const isMasked = maskedKeys.has(key);
+            const masked = isMasked(key);
             return (
               <div key={key} className="flex items-center gap-2">
                 <input
@@ -128,7 +102,7 @@ export const EnvironmentField: React.FC<EnvironmentFieldProps> = ({
                 <span className={theme.text.muted}>=</span>
                 <div className="flex-1 relative">
                   <input
-                    type={isMasked ? 'password' : 'text'}
+                    type={masked ? 'password' : 'text'}
                     value={value}
                     onChange={(e) => handleUpdate(key, key, e.target.value)}
                     disabled={disabled}
@@ -137,16 +111,16 @@ export const EnvironmentField: React.FC<EnvironmentFieldProps> = ({
                   />
                   <button
                     type="button"
-                    onClick={() => toggleMask(key)}
+                    onClick={() => setMaskChoices({ ...maskChoices, [key]: !masked })}
                     disabled={disabled}
                     className={cn(
                       'absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded',
                       'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300',
                       'disabled:opacity-50'
                     )}
-                    title={isMasked ? 'Show value' : 'Hide value'}
+                    title={masked ? 'Show value' : 'Hide value'}
                   >
-                    {isMasked ? (
+                    {masked ? (
                       <EyeIcon className="w-4 h-4" />
                     ) : (
                       <EyeSlashIcon className="w-4 h-4" />

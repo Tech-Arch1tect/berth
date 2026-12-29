@@ -38,8 +38,13 @@ import {
   BuildChange,
   NewServiceConfig,
   ServiceNetworkConfig,
+  ComposeNetworkConfig,
+  ComposeVolumeConfig,
+  ComposeSecretConfig,
+  ComposeConfigConfig,
 } from '../types';
 import { StackService } from '../../stacks/services/stackService';
+import { changedEntries } from '../utils/entryChanges';
 
 interface ComposeEditorModalProps {
   isOpen: boolean;
@@ -75,6 +80,7 @@ const ComposeEditorContent: React.FC<{
     renameService,
     resetChanges,
     clearChangesAfterSave,
+    getServiceConfig,
   } = useComposeEditor();
   const { refetch } = useComposeEditorData({ serverId, stackName });
 
@@ -101,6 +107,15 @@ const ComposeEditorContent: React.FC<{
   }, [state.composeData, state.pendingChanges]);
 
   const serviceNames = getEffectiveServiceNames();
+  const { renameServices, deleteServices } = state.pendingChanges;
+  const renamedFrom = Object.keys(renameServices);
+  const dialogServices = Object.fromEntries(
+    [
+      ...deleteServices,
+      ...renamedFrom.filter((name) => renameServices[name] !== serviceToModify),
+      ...serviceNames,
+    ].map((name) => [name, getServiceConfig(name) ?? {}])
+  );
 
   const handleAddService = useCallback(
     async (name: string, config: NewServiceConfig) => {
@@ -274,13 +289,10 @@ const ComposeEditorContent: React.FC<{
               </div>
               <div className="space-y-1">
                 {serviceNames.map((name) => {
-                  const isDeleted = state.pendingChanges.deleteServices.includes(name);
                   const isAdded = name in state.pendingChanges.addServices;
                   const isRenamed = Object.values(state.pendingChanges.renameServices).includes(
                     name
                   );
-
-                  if (isDeleted) return null;
 
                   return (
                     <div
@@ -353,6 +365,7 @@ const ComposeEditorContent: React.FC<{
             <div className="flex-1 border-t pt-4 lg:border-t-0 lg:pt-0 lg:border-l border-zinc-200 dark:border-zinc-700 lg:pl-4 overflow-y-auto">
               {state.selectedService ? (
                 <ServiceEditor
+                  key={state.selectedService}
                   serviceName={state.selectedService}
                   disabled={saving}
                   serverId={serverId}
@@ -407,7 +420,7 @@ const ComposeEditorContent: React.FC<{
         isOpen={showAddDialog}
         onClose={() => setShowAddDialog(false)}
         onAdd={handleAddService}
-        existingServices={serviceNames}
+        existingServices={[...serviceNames, ...renamedFrom]}
       />
 
       {serviceToModify && (
@@ -420,7 +433,7 @@ const ComposeEditorContent: React.FC<{
             }}
             onRemove={handleRemoveService}
             serviceName={serviceToModify}
-            services={state.composeData?.services || {}}
+            services={dialogServices}
           />
           <RenameServiceDialog
             isOpen={showRenameDialog}
@@ -430,7 +443,7 @@ const ComposeEditorContent: React.FC<{
             }}
             onRename={handleRenameService}
             serviceName={serviceToModify}
-            services={state.composeData?.services || {}}
+            services={dialogServices}
           />
         </>
       )}
@@ -448,22 +461,8 @@ const NetworksSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
   const currentNetworks = getEffectiveNetworks();
 
   const handleChange = useCallback(
-    (networks: Record<string, unknown>) => {
-      const original = state.composeData?.networks || {};
-      const changes: Record<string, unknown | null> = {};
-
-      for (const [name, config] of Object.entries(networks)) {
-        changes[name] = config;
-      }
-
-      for (const name of Object.keys(original)) {
-        if (!(name in networks)) {
-          changes[name] = null;
-        }
-      }
-
-      setNetworks(changes as Parameters<typeof setNetworks>[0]);
-    },
+    (networks: Record<string, ComposeNetworkConfig>) =>
+      setNetworks(changedEntries(state.composeData?.networks, networks)),
     [setNetworks, state.composeData?.networks]
   );
 
@@ -481,22 +480,8 @@ const VolumesSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
   const currentVolumes = getEffectiveVolumes();
 
   const handleChange = useCallback(
-    (volumes: Record<string, unknown>) => {
-      const original = state.composeData?.volumes || {};
-      const changes: Record<string, unknown | null> = {};
-
-      for (const [name, config] of Object.entries(volumes)) {
-        changes[name] = config;
-      }
-
-      for (const name of Object.keys(original)) {
-        if (!(name in volumes)) {
-          changes[name] = null;
-        }
-      }
-
-      setVolumes(changes as Parameters<typeof setVolumes>[0]);
-    },
+    (volumes: Record<string, ComposeVolumeConfig>) =>
+      setVolumes(changedEntries(state.composeData?.volumes, volumes)),
     [setVolumes, state.composeData?.volumes]
   );
 
@@ -514,22 +499,8 @@ const SecretsSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
   const currentSecrets = getEffectiveSecrets();
 
   const handleChange = useCallback(
-    (secrets: Record<string, unknown>) => {
-      const original = state.composeData?.secrets || {};
-      const changes: Record<string, unknown | null> = {};
-
-      for (const [name, config] of Object.entries(secrets)) {
-        changes[name] = config;
-      }
-
-      for (const name of Object.keys(original)) {
-        if (!(name in secrets)) {
-          changes[name] = null;
-        }
-      }
-
-      setSecrets(changes as Parameters<typeof setSecrets>[0]);
-    },
+    (secrets: Record<string, ComposeSecretConfig>) =>
+      setSecrets(changedEntries(state.composeData?.secrets, secrets)),
     [setSecrets, state.composeData?.secrets]
   );
 
@@ -552,22 +523,8 @@ const ConfigsSectionEditor: React.FC<SectionEditorProps> = ({ disabled }) => {
   const currentConfigs = getEffectiveConfigs();
 
   const handleChange = useCallback(
-    (configs: Record<string, unknown>) => {
-      const original = state.composeData?.configs || {};
-      const changes: Record<string, unknown | null> = {};
-
-      for (const [name, config] of Object.entries(configs)) {
-        changes[name] = config;
-      }
-
-      for (const name of Object.keys(original)) {
-        if (!(name in configs)) {
-          changes[name] = null;
-        }
-      }
-
-      setConfigs(changes as Parameters<typeof setConfigs>[0]);
-    },
+    (configs: Record<string, ComposeConfigConfig>) =>
+      setConfigs(changedEntries(state.composeData?.configs, configs)),
     [setConfigs, state.composeData?.configs]
   );
 
@@ -599,11 +556,23 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({
   stackName,
   canManageSecrets,
 }) => {
-  const { state, getServiceConfig, updateService, getEffectiveNetworks, getEffectiveVolumes } =
-    useComposeEditor();
+  const {
+    state,
+    getOriginalService,
+    getServiceConfig,
+    updateService,
+    getEffectiveNetworks,
+    getEffectiveVolumes,
+  } = useComposeEditor();
+  const original = getOriginalService(serviceName);
   const config = getServiceConfig(serviceName);
 
-  const availableServices = state.composeData ? Object.keys(state.composeData.services) : [];
+  const availableServices = [
+    ...Object.keys(state.composeData?.services ?? {}).filter(
+      (name) => !state.pendingChanges.deleteServices.includes(name)
+    ),
+    ...Object.keys(state.pendingChanges.addServices),
+  ];
   const availableNetworks = Object.keys(getEffectiveNetworks());
   const availableVolumes = Object.keys(getEffectiveVolumes());
 
@@ -635,29 +604,14 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({
   const currentCommand: string[] | null = config?.command ?? null;
   const currentEntrypoint: string[] | null = config?.entrypoint ?? null;
   const currentDeploy: DeployChange | null = config?.deploy ?? null;
-  const currentBuild: BuildChange | null = config?.build
-    ? {
-        context: config.build.context,
-        dockerfile: config.build.dockerfile,
-        args: config.build.args,
-        target: config.build.target,
-        cache_from: config.build.cache_from,
-      }
-    : null;
+  const currentBuild: BuildChange | null = config?.build ?? null;
   const currentImage: string | undefined = config?.image;
   const currentEnvironment: Record<string, string> = config?.environment || {};
   const currentLabels: Record<string, string> = config?.labels || {};
   const currentRestart: string | undefined = config?.restart;
   const currentInit = config?.init === true;
 
-  const currentNetworks: Record<string, ServiceNetworkConfig | null> = config?.networks
-    ? Object.fromEntries(
-        Object.entries(config.networks).map(([name, net]) => [
-          name,
-          net ? { aliases: net.aliases, ipv4_address: net.ipv4_address } : null,
-        ])
-      )
-    : {};
+  const currentNetworks = config?.networks ?? {};
 
   const handleImageChange = useCallback(
     (image: string | undefined) => {
@@ -701,45 +655,21 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({
   const handleEnvironmentChange = useCallback(
     (environment: Record<string, string> | null) => {
       if (environment !== null) {
-        const originalEnv = state.composeData?.services[serviceName]?.environment || {};
-        const envChanges: Record<string, string | null> = {};
-
-        for (const [key, value] of Object.entries(environment)) {
-          envChanges[key] = value;
-        }
-
-        for (const key of Object.keys(originalEnv)) {
-          if (!(key in environment)) {
-            envChanges[key] = null;
-          }
-        }
-
-        updateService(serviceName, { environment: envChanges });
+        updateService(serviceName, {
+          environment: changedEntries(original?.environment, environment),
+        });
       }
     },
-    [serviceName, updateService, state.composeData?.services]
+    [serviceName, updateService, original]
   );
 
   const handleLabelsChange = useCallback(
     (labels: Record<string, string> | null) => {
       if (labels !== null) {
-        const originalLabels = state.composeData?.services[serviceName]?.labels || {};
-        const labelChanges: Record<string, string | null> = {};
-
-        for (const [key, value] of Object.entries(labels)) {
-          labelChanges[key] = value;
-        }
-
-        for (const key of Object.keys(originalLabels)) {
-          if (!(key in labels)) {
-            labelChanges[key] = null;
-          }
-        }
-
-        updateService(serviceName, { labels: labelChanges });
+        updateService(serviceName, { labels: changedEntries(original?.labels, labels) });
       }
     },
-    [serviceName, updateService, state.composeData?.services]
+    [serviceName, updateService, original]
   );
 
   const handleRestartChange = useCallback(
@@ -799,7 +729,7 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({
   const handleDeployChange = useCallback(
     (deploy: DeployChange | null | undefined) => {
       if (deploy !== undefined) {
-        updateService(serviceName, { deploy: deploy ?? undefined });
+        updateService(serviceName, { deploy: deploy ?? {} });
       }
     },
     [serviceName, updateService]
@@ -808,10 +738,10 @@ const ServiceEditor: React.FC<ServiceEditorProps> = ({
   const handleBuildChange = useCallback(
     (build: BuildChange | null | undefined) => {
       if (build !== undefined) {
-        updateService(serviceName, { build: build ?? undefined });
+        updateService(serviceName, { build: build ?? { context: original?.build?.context } });
       }
     },
-    [serviceName, updateService]
+    [serviceName, updateService, original]
   );
 
   if (!config) {

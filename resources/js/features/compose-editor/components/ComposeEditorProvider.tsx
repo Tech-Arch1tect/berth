@@ -19,6 +19,7 @@ import {
   RawComposeConfig,
 } from '../types';
 import { normaliseComposeConfig } from '../utils/composeNormaliser';
+import { applyEntryChanges } from '../utils/entryChanges';
 
 export type EditorSection = 'services' | 'networks' | 'volumes' | 'secrets' | 'configs' | 'preview';
 
@@ -149,6 +150,7 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
     case 'DELETE_SERVICE': {
       const serviceName = originalServiceName(state.pendingChanges.renameServices, action.payload);
       const { [serviceName]: _renamed, ...remainingRenames } = state.pendingChanges.renameServices;
+      const { [serviceName]: _changes, ...serviceChanges } = state.pendingChanges.serviceChanges;
 
       if (state.pendingChanges.addServices[serviceName]) {
         const { [serviceName]: _, ...remainingAdded } = state.pendingChanges.addServices;
@@ -158,6 +160,7 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
           pendingChanges: {
             ...state.pendingChanges,
             addServices: remainingAdded,
+            serviceChanges,
           },
         };
       }
@@ -169,20 +172,27 @@ function reducer(state: ComposeEditorState, action: Action): ComposeEditorState 
           ...state.pendingChanges,
           deleteServices: [...state.pendingChanges.deleteServices, serviceName],
           renameServices: remainingRenames,
-
-          serviceChanges: Object.fromEntries(
-            Object.entries(state.pendingChanges.serviceChanges).filter(([k]) => k !== serviceName)
-          ),
+          serviceChanges,
         },
       };
     }
 
     case 'RENAME_SERVICE': {
-      const { newName } = action.payload;
-      const original = originalServiceName(
-        state.pendingChanges.renameServices,
-        action.payload.oldName
-      );
+      const { oldName, newName } = action.payload;
+      const { [oldName]: added, ...addServices } = state.pendingChanges.addServices;
+      if (added) {
+        const { [oldName]: changes, ...serviceChanges } = state.pendingChanges.serviceChanges;
+        return {
+          ...state,
+          previewViewed: false,
+          pendingChanges: {
+            ...state.pendingChanges,
+            addServices: { ...addServices, [newName]: added },
+            serviceChanges: changes ? { ...serviceChanges, [newName]: changes } : serviceChanges,
+          },
+        };
+      }
+      const original = originalServiceName(state.pendingChanges.renameServices, oldName);
       const { [original]: _previous, ...otherRenames } = state.pendingChanges.renameServices;
       return {
         ...state,
@@ -319,6 +329,7 @@ interface ComposeEditorContextType {
   setConfigs: (configs: Record<string, ComposeConfigConfig | null>) => void;
   resetChanges: () => void;
   clearChangesAfterSave: () => void;
+  getOriginalService: (serviceName: string) => ComposeServiceConfig | undefined;
   getServiceConfig: (serviceName: string) => ComposeServiceConfig | undefined;
   getEffectiveNetworks: () => Record<string, ComposeNetworkConfig>;
   getEffectiveVolumes: () => Record<string, ComposeVolumeConfig>;
@@ -399,118 +410,60 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
     dispatch({ type: 'CLEAR_CHANGES_AFTER_SAVE' });
   }, []);
 
-  const getServiceConfig = useCallback(
+  const getOriginalService = useCallback(
     (shownName: string): ComposeServiceConfig | undefined => {
-      if (!state.composeData?.services) return undefined;
-      const serviceName = originalServiceName(state.pendingChanges.renameServices, shownName);
-
-      const addedService = state.pendingChanges.addServices[serviceName];
-      if (addedService) {
-        return addedService as ComposeServiceConfig;
-      }
-
-      if (state.pendingChanges.deleteServices.includes(serviceName)) {
-        return undefined;
-      }
-
-      const baseConfig = state.composeData.services[serviceName];
-      if (!baseConfig) return undefined;
-
-      const changes = state.pendingChanges.serviceChanges[serviceName];
-      if (!changes) return baseConfig;
-
-      return {
-        ...baseConfig,
-        ...(changes.image && { image: changes.image }),
-        ...(changes.ports && { ports: changes.ports }),
-        ...(changes.volumes && { volumes: changes.volumes }),
-        ...(changes.environment && { environment: changes.environment }),
-        ...(changes.labels && { labels: changes.labels }),
-        ...(changes.restart && { restart: changes.restart }),
-        ...(changes.networks && { networks: changes.networks }),
-        ...(changes.healthcheck && {
-          healthcheck:
-            Object.keys(changes.healthcheck).length === 0 ? undefined : changes.healthcheck,
-        }),
-        ...(typeof changes.init === 'boolean' && { init: changes.init || undefined }),
-        ...(changes.secrets && { secrets: changes.secrets }),
-        ...(changes.depends_on && { depends_on: changes.depends_on }),
-        ...(changes.command && { command: changes.command.values }),
-        ...(changes.entrypoint && { entrypoint: changes.entrypoint.values }),
-        ...(changes.deploy && { deploy: changes.deploy }),
-        ...(changes.build && { build: changes.build }),
-      } as ComposeServiceConfig;
+      const { renameServices, addServices, deleteServices } = state.pendingChanges;
+      const serviceName = originalServiceName(renameServices, shownName);
+      if (addServices[serviceName]) return addServices[serviceName] as ComposeServiceConfig;
+      if (deleteServices.includes(serviceName)) return undefined;
+      return state.composeData?.services[serviceName];
     },
     [state.composeData, state.pendingChanges]
   );
 
-  const getEffectiveNetworks = useCallback((): Record<string, ComposeNetworkConfig> => {
-    const original = state.composeData?.networks || {};
-    const changes = state.pendingChanges.networkChanges;
+  const getServiceConfig = useCallback(
+    (shownName: string): ComposeServiceConfig | undefined => {
+      const { renameServices, serviceChanges } = state.pendingChanges;
+      const original = getOriginalService(shownName);
+      const changes = serviceChanges[originalServiceName(renameServices, shownName)];
+      if (!original || !changes) return original;
 
-    const result: Record<string, ComposeNetworkConfig> = { ...original };
+      const { environment, labels, command, entrypoint, healthcheck, init, ...replaced } = changes;
+      return {
+        ...original,
+        ...replaced,
+        environment: applyEntryChanges(original.environment, environment),
+        labels: applyEntryChanges(original.labels, labels),
+        ...(healthcheck && {
+          healthcheck: Object.keys(healthcheck).length === 0 ? undefined : healthcheck,
+        }),
+        ...(typeof init === 'boolean' && { init: init || undefined }),
+        ...(command && { command: command.values }),
+        ...(entrypoint && { entrypoint: entrypoint.values }),
+      } as ComposeServiceConfig;
+    },
+    [state.pendingChanges, getOriginalService]
+  );
 
-    for (const [name, config] of Object.entries(changes)) {
-      if (config === null) {
-        delete result[name];
-      } else {
-        result[name] = config;
-      }
-    }
+  const getEffectiveNetworks = useCallback(
+    () => applyEntryChanges(state.composeData?.networks, state.pendingChanges.networkChanges),
+    [state.composeData, state.pendingChanges.networkChanges]
+  );
 
-    return result;
-  }, [state.composeData, state.pendingChanges.networkChanges]);
+  const getEffectiveVolumes = useCallback(
+    () => applyEntryChanges(state.composeData?.volumes, state.pendingChanges.volumeChanges),
+    [state.composeData, state.pendingChanges.volumeChanges]
+  );
 
-  const getEffectiveVolumes = useCallback((): Record<string, ComposeVolumeConfig> => {
-    const original = state.composeData?.volumes || {};
-    const changes = state.pendingChanges.volumeChanges;
+  const getEffectiveSecrets = useCallback(
+    () => applyEntryChanges(state.composeData?.secrets, state.pendingChanges.secretChanges),
+    [state.composeData, state.pendingChanges.secretChanges]
+  );
 
-    const result: Record<string, ComposeVolumeConfig> = { ...original };
-
-    for (const [name, config] of Object.entries(changes)) {
-      if (config === null) {
-        delete result[name];
-      } else {
-        result[name] = config;
-      }
-    }
-
-    return result;
-  }, [state.composeData, state.pendingChanges.volumeChanges]);
-
-  const getEffectiveSecrets = useCallback((): Record<string, ComposeSecretConfig> => {
-    const original = state.composeData?.secrets || {};
-    const changes = state.pendingChanges.secretChanges;
-
-    const result: Record<string, ComposeSecretConfig> = { ...original };
-
-    for (const [name, config] of Object.entries(changes)) {
-      if (config === null) {
-        delete result[name];
-      } else {
-        result[name] = config;
-      }
-    }
-
-    return result;
-  }, [state.composeData, state.pendingChanges.secretChanges]);
-
-  const getEffectiveConfigs = useCallback((): Record<string, ComposeConfigConfig> => {
-    const original = state.composeData?.configs || {};
-    const changes = state.pendingChanges.configChanges;
-
-    const result: Record<string, ComposeConfigConfig> = { ...original };
-
-    for (const [name, config] of Object.entries(changes)) {
-      if (config === null) {
-        delete result[name];
-      } else {
-        result[name] = config;
-      }
-    }
-
-    return result;
-  }, [state.composeData, state.pendingChanges.configChanges]);
+  const getEffectiveConfigs = useCallback(
+    () => applyEntryChanges(state.composeData?.configs, state.pendingChanges.configChanges),
+    [state.composeData, state.pendingChanges.configChanges]
+  );
 
   const value: ComposeEditorContextType = {
     state,
@@ -531,6 +484,7 @@ export const ComposeEditorProvider: React.FC<ComposeEditorProviderProps> = ({ ch
     setConfigs,
     resetChanges,
     clearChangesAfterSave,
+    getOriginalService,
     getServiceConfig,
     getEffectiveNetworks,
     getEffectiveVolumes,

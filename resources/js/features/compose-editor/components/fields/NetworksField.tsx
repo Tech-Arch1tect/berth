@@ -24,7 +24,7 @@ export const NetworksField: React.FC<NetworksFieldProps> = ({
 }) => {
   const [expandedNetworks, setExpandedNetworks] = useState<Set<string>>(new Set());
 
-  const connectedNetworks = Object.keys(networks).filter((n) => networks[n] !== null);
+  const connectedNetworks = Object.keys(networks);
   const disconnectedNetworks = availableNetworks.filter((n) => !connectedNetworks.includes(n));
 
   const toggleExpand = (name: string) => {
