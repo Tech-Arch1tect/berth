@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { CheckIcon, ClipboardDocumentIcon } from '@heroicons/react/24/outline';
 import { cn } from '../utils/cn';
-import { showToast } from '../utils/toast';
+import { copyToClipboard } from '../utils/clipboard';
 import { theme } from '../theme';
 
 interface CopyButtonProps {
@@ -13,12 +13,7 @@ export function CopyButton({ text, label }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text);
-    } catch {
-      showToast.error('The browser refused to copy. Select the text and copy it by hand.');
-      return;
-    }
+    if (!(await copyToClipboard(text))) return;
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

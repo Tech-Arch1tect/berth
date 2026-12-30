@@ -244,6 +244,7 @@ export const FileTreeNode: React.FC<FileTreeNodeProps> = ({
             onContextMenu(e, entry);
           }}
           aria-label={`Actions for ${entry.name}`}
+          aria-haspopup="menu"
           className={cn(
             'mr-1 flex h-11 w-11 lg:h-6 lg:w-6 flex-shrink-0 items-center justify-center rounded',
             theme.text.subtle,

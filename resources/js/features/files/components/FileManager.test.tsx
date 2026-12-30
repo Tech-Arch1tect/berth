@@ -127,9 +127,10 @@ async function edit(path: string, text = 'edited') {
   await open(path);
   type(text);
 }
+const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }));
 const menu = (name: string, item: string) => {
   fireEvent.click(actions(name)[0]);
-  press(item);
+  choose(item);
 };
 const closeButton = (path: string) =>
   within(tab(path) as HTMLElement).getByRole('button', { name: 'Close' });
@@ -181,7 +182,7 @@ describe('unsaved edits', () => {
     await edit('notes.txt');
     await open('other.txt');
     fireEvent.contextMenu(screen.getAllByTitle('notes.txt').pop() as HTMLElement);
-    press('Close Others');
+    choose('Close Others');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(tabs()).toEqual(['notes.txt']);
     expect(editor().value).toBe('edited');
@@ -278,7 +279,7 @@ it('renames only the last part of a path', async () => {
   fireEvent.click(row('site'));
   await waitFor(() => expect(screen.getAllByTitle('site')).toHaveLength(2));
   fireEvent.click(actions('site')[1]);
-  press('Rename');
+  choose('Rename');
   fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'public' } });
   press('Rename');
   await waitFor(() => expect(sent('POST')).toHaveLength(1));

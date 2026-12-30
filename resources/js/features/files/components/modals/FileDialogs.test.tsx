@@ -67,7 +67,7 @@ const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull
 const problem = async () => (await dialog().findByRole('alert')).textContent;
 const menu = (name: string, item: string) => {
   press(`Actions for ${name}`);
-  fireEvent.click(screen.getAllByRole('button', { name: item }).pop() as HTMLElement);
+  fireEvent.click(screen.getByRole('menuitem', { name: item }));
 };
 const enabled = (name: string | RegExp) =>
   !(dialog().getByRole('button', { name }) as HTMLButtonElement).disabled;
@@ -100,6 +100,57 @@ const showAttributes = async () => {
   pressIn('Permissions and owner');
   await waitFor(() => expect(field('Group ID').value).toBe('34'));
 };
+
+describe('menus', () => {
+  const items = (name: string) => {
+    press(`Actions for ${name}`);
+    const labels = screen.getAllByRole('menuitem').map((item) => item.textContent);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    return labels;
+  };
+
+  it('offer extracting only for archives the agent can open', async () => {
+    const yes = ['a.zip', 'a.tar', 'a.tar.gz', 'a.tgz', 'A.ZIP'];
+    const no = ['a.gz', 'a.7z', 'a.rar', 'a.bz2', 'a.tar.xz', 'zip', 'notes.txt'];
+    await openFiles({ [list('')]: listing(...[...yes, ...no].map((name) => entry(name))) });
+    expect([...yes, ...no].filter((name) => items(name).includes('Extract Archive'))).toEqual(yes);
+  });
+
+  it('offer duplicating and copying the path of a folder', async () => {
+    const { posted } = await openFiles();
+    expect(items('site')).toEqual([
+      ...['New File', 'New Folder', 'Upload', 'Rename', 'Move to...', 'Duplicate', 'Copy Path'],
+      ...['Permissions', 'Ownership', 'Create Archive', 'Delete'],
+    ]);
+    menu('site', 'Duplicate');
+    pressIn('Duplicate');
+    await closed();
+    expect(posted()[0][1]).toEqual({ source_path: 'site', target_path: 'site_copy' });
+  });
+
+  it('never claim a copied path the browser refused', async () => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    await openFiles();
+    menu('notes.txt', 'Copy Path');
+    await waitFor(() => expect(toasts).toHaveLength(1));
+    expect(showToast.success).not.toHaveBeenCalled();
+  });
+
+  it('leave changes greyed out without write access', async () => {
+    renderWithApi(
+      <ServerStackProvider serverId={1} stackName="web">
+        <FileManager canRead canWrite={false} />
+      </ServerStackProvider>,
+      { [list('')]: listing(entry('notes.txt')) }
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Actions for notes.txt' }));
+    const usable = screen
+      .getAllByRole('menuitem')
+      .filter((item) => !(item as HTMLButtonElement).disabled)
+      .map((item) => item.textContent);
+    expect(usable).toEqual(['Open', 'Copy Path', 'Download']);
+  });
+});
 
 describe('creating', () => {
   it('a file takes over the usual permissions of its folder and is sent on Enter', async () => {

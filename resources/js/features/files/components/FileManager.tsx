@@ -4,17 +4,19 @@ import { FileManagerLayout } from './layout';
 import { FileTree, FileDetailsPanel } from './tree';
 import { TabBar } from './tabs';
 import { EditorArea } from './editor';
-import { FileContextMenu, FolderContextMenu, TabContextMenu, TreeContextMenu } from './menus';
 import { StatusBar } from './StatusBar';
 import { FileManagerToolbar } from './FileManagerToolbar';
 import { FileDialogs } from './modals/FileDialogs';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
+import { ContextMenu } from '../../../shared/components/ContextMenu';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { useFiles } from '../hooks/useFiles';
 import { useNestedFileTree } from '../hooks/useNestedFileTree';
 import { useTabs } from '../hooks/useTabs';
-import { useContextMenu } from '../../../shared/hooks/useContextMenu';
+import { menuGroups, menuLabel, type MenuTarget } from '../utils/fileMenus';
+import { copyToClipboard } from '../../../shared/utils/clipboard';
+import { menuPosition, type MenuPosition } from '../../../shared/utils/menuPosition';
 import { cn } from '../../../shared/utils/cn';
 import { ExclamationTriangleIcon, LockClosedIcon } from '@heroicons/react/24/outline';
 import { useServerStack } from '../../../shared/contexts/ServerStackContext';
@@ -48,10 +50,9 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
     markTabSaved,
   } = useTabs();
 
-  const fileMenu = useContextMenu<FileEntry>();
-  const folderMenu = useContextMenu<FileEntry>();
-  const tabMenu = useContextMenu<OpenTab>();
-  const treeMenu = useContextMenu<null>();
+  const [menu, setMenu] = React.useState<{ target: MenuTarget; position: MenuPosition } | null>(
+    null
+  );
 
   const [isSaving, setIsSaving] = React.useState(false);
   const [mobilePane, setMobilePane] = React.useState<'explorer' | 'editor'>('explorer');
@@ -109,7 +110,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
       showToast.error('You do not have permission to modify files in this stack');
     }
   };
-  const openInRoot = (operation: 'create' | 'mkdir' | 'upload' | 'create_archive') => () =>
+  const openInRoot = (operation: 'create' | 'mkdir' | 'upload') => () =>
     openDialog({ operation, directory: '' });
 
   const handleMove = useCallback(
@@ -131,30 +132,11 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
     [mutations, followMove]
   );
 
-  const handleFileContextMenu = useCallback(
-    (e: React.MouseEvent, entry: FileEntry) => {
-      if (entry.is_directory) {
-        folderMenu.open(e, entry);
-      } else {
-        fileMenu.open(e, entry);
-      }
-    },
-    [fileMenu, folderMenu]
-  );
-
-  const handleTabContextMenu = useCallback(
-    (e: React.MouseEvent, tab: OpenTab) => {
-      tabMenu.open(e, tab);
-    },
-    [tabMenu]
-  );
-
-  const handleTreeBackgroundContextMenu = useCallback(
-    (e: React.MouseEvent) => {
-      treeMenu.open(e, null);
-    },
-    [treeMenu]
-  );
+  const openMenu = (event: React.MouseEvent, target: MenuTarget) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setMenu({ target, position: menuPosition(event) });
+  };
 
   const handleContentChange = useCallback(
     (content: string) => {
@@ -191,9 +173,8 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
     }
   };
 
-  const copyPath = ({ path }: { path: string }) => {
-    navigator.clipboard.writeText(path);
-    showToast.success('Path copied to clipboard');
+  const copyPath = async (path: string) => {
+    if (await copyToClipboard(path)) showToast.success('Path copied to clipboard');
   };
 
   const handleDownload = async (file: FileEntry) => {
@@ -239,8 +220,8 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
             entries={fileTree.rootEntries}
             rootPath={fileTree.rootPath}
             onSelect={fileTree.selectEntry}
-            onContextMenu={handleFileContextMenu}
-            onBackgroundContextMenu={handleTreeBackgroundContextMenu}
+            onContextMenu={(event, entry) => openMenu(event, { entry })}
+            onBackgroundContextMenu={(event) => openMenu(event, 'root')}
             onMove={handleMove}
             canWrite={canWrite}
             isExpanded={fileTree.isExpanded}
@@ -263,7 +244,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         activeTabId={activeTabId}
         onSelectTab={setActiveTab}
         onCloseTab={(tabId) => requestClose(tabs.filter((tab) => tab.id === tabId))}
-        onContextMenu={handleTabContextMenu}
+        onContextMenu={(event, tab) => openMenu(event, { tab })}
       />
 
       <EditorArea
@@ -297,62 +278,22 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         onShowExplorer={() => setMobilePane('explorer')}
       />
 
-      <FileContextMenu
-        isOpen={fileMenu.isOpen}
-        position={fileMenu.position}
-        file={fileMenu.data}
-        canWrite={canWrite}
-        onClose={fileMenu.close}
-        onOpen={handleOpenFile}
-        onRename={(entry) => openDialog({ operation: 'rename', entry })}
-        onMove={(entry) => openDialog({ operation: 'move', entry })}
-        onCopy={(entry) => openDialog({ operation: 'copy', entry })}
-        onCopyPath={copyPath}
-        onDownload={handleDownload}
-        onChmod={(entry) => openDialog({ operation: 'chmod', entry })}
-        onChown={(entry) => openDialog({ operation: 'chown', entry })}
-        onExtractArchive={(entry) => openDialog({ operation: 'extract_archive', entry })}
-        onDelete={(entry) => openDialog({ operation: 'delete', entry })}
-      />
-
-      <FolderContextMenu
-        isOpen={folderMenu.isOpen}
-        position={folderMenu.position}
-        folder={folderMenu.data}
-        canWrite={canWrite}
-        onClose={folderMenu.close}
-        onNewFile={({ path }) => openDialog({ operation: 'create', directory: path })}
-        onNewFolder={({ path }) => openDialog({ operation: 'mkdir', directory: path })}
-        onUpload={({ path }) => openDialog({ operation: 'upload', directory: path })}
-        onRename={(entry) => openDialog({ operation: 'rename', entry })}
-        onMove={(entry) => openDialog({ operation: 'move', entry })}
-        onChmod={(entry) => openDialog({ operation: 'chmod', entry })}
-        onChown={(entry) => openDialog({ operation: 'chown', entry })}
-        onCreateArchive={({ path }) => openDialog({ operation: 'create_archive', directory: path })}
-        onDelete={(entry) => openDialog({ operation: 'delete', entry })}
-      />
-
-      <TabContextMenu
-        isOpen={tabMenu.isOpen}
-        position={tabMenu.position}
-        tab={tabMenu.data}
-        onClose={tabMenu.close}
-        onCloseTab={(tab) => requestClose([tab])}
-        onCloseOthers={(tab) => requestClose(tabs.filter((other) => other.id !== tab.id))}
-        onCloseAll={() => requestClose(tabs)}
-        onCopyPath={copyPath}
-      />
-
-      <TreeContextMenu
-        isOpen={treeMenu.isOpen}
-        position={treeMenu.position}
-        canWrite={canWrite}
-        onClose={treeMenu.close}
-        onNewFile={openInRoot('create')}
-        onNewFolder={openInRoot('mkdir')}
-        onUpload={openInRoot('upload')}
-        onCreateArchive={openInRoot('create_archive')}
-      />
+      {menu && (
+        <ContextMenu
+          label={menuLabel(menu.target)}
+          position={menu.position}
+          groups={menuGroups(menu.target, {
+            canWrite,
+            tabs,
+            openFile: handleOpenFile,
+            download: handleDownload,
+            copyPath,
+            openDialog,
+            closeTabs: requestClose,
+          })}
+          onClose={() => setMenu(null)}
+        />
+      )}
 
       <FileDialogs
         dialog={dialog}
