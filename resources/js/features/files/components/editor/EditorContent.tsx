@@ -43,6 +43,7 @@ export const EditorContent: React.FC<EditorContentProps> = ({
     <div className="flex-1 flex flex-col overflow-hidden">
       <div className="flex-1 min-h-0">
         <MonacoEditor
+          key={tab.id}
           value={tab.content}
           path={tab.path}
           readOnly={!canWrite}

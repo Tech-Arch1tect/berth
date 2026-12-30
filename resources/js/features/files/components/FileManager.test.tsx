@@ -208,6 +208,16 @@ describe('unsaved edits', () => {
 });
 
 describe('open tabs', () => {
+  it('each have their own editor, so undo cannot bring in text from another file', async () => {
+    await openFiles();
+    await edit('notes.txt');
+    const notesEditor = editor();
+    await open('other.txt');
+    expect(notesEditor.isConnected).toBe(false);
+    expect(editor().value).toBe('old');
+    fireEvent.click(tab('notes.txt')?.firstElementChild as HTMLElement);
+    expect(editor().value).toBe('edited');
+  });
   it('follow a renamed file with its edits', async () => {
     const { sent } = await openFiles();
     await edit('notes.txt');
