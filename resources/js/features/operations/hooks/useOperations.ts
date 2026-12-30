@@ -1,130 +1,54 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { OperationRequest, OperationStatus } from '../types';
-import { useOperationsContext } from '../contexts/OperationsContext';
+import { useEffect, useRef, useState } from 'react';
 import { postApiV1ServersServeridStacksStacknameOperations } from '../../../api/generated/operations/operations';
-import { getApiV1OperationLogsByOperationIdOperationId } from '../../../api/generated/operation-logs/operation-logs';
+import { showToast } from '../../../shared/utils/toast';
+import { useOperationsContext } from '../contexts/OperationsContext';
+import type { OperationRequest } from '../types';
+import { outcomeOf, type OperationOutcome } from '../utils/operationText';
 
 interface UseOperationsOptions {
-  serverid: string;
+  serverid: number;
   stackname: string;
-  onOperationComplete?: (success: boolean, exitCode?: number, summary?: string) => void;
-  onError?: (error: string) => void;
+  onFinished?: (outcome: OperationOutcome) => void;
 }
 
-interface ActiveOperation {
-  operationId: string;
-  command: OperationRequest['command'];
-  startTime: Date;
+export function showOutcome({ succeeded, message }: OperationOutcome) {
+  if (succeeded === null) showToast.info(message);
+  else showToast[succeeded ? 'success' : 'error'](message);
 }
 
-export const useOperations = ({
-  serverid,
-  stackname,
-  onOperationComplete,
-  onError,
-}: UseOperationsOptions) => {
-  const [active, setActive] = useState<ActiveOperation | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const { operations, getOperationLogs, addOperation } = useOperationsContext();
+export function useOperations({ serverid, stackname, onFinished }: UseOperationsOptions) {
+  const { operations, trackOperation } = useOperationsContext();
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const active = operations.find((operation) => operation.id === activeId);
 
-  const onOperationCompleteRef = useRef(onOperationComplete);
-  const onErrorRef = useRef(onError);
-  const settledRef = useRef<string | null>(null);
-
+  const reportedId = useRef<string | null>(null);
+  const onFinishedRef = useRef(onFinished);
   useEffect(() => {
-    onOperationCompleteRef.current = onOperationComplete;
-    onErrorRef.current = onError;
+    onFinishedRef.current = onFinished;
   });
 
-  const activeLogs = useMemo(
-    () => (active ? getOperationLogs(active.operationId) : []),
-    [active, getOperationLogs]
-  );
-  const completeFrame = activeLogs.find((log) => log.type === 'complete');
-  const errorFrame = activeLogs.find((log) => log.type === 'error');
-  const serverSettled = active
-    ? operations.some((op) => op.operation_id === active.operationId && !op.is_incomplete)
-    : false;
-
-  const isRunning = !!active && !completeFrame && !errorFrame && !serverSettled;
-
-  const operationStatus: OperationStatus = useMemo(
-    () => ({
-      isRunning,
-      operationId: active?.operationId,
-      command: active?.command,
-      startTime: active?.startTime,
-    }),
-    [isRunning, active]
-  );
-
   useEffect(() => {
-    if (!active || settledRef.current === active.operationId) return;
+    if (!active || active.running || reportedId.current === active.id) return;
+    reportedId.current = active.id;
+    onFinishedRef.current?.(outcomeOf(active));
+  }, [active]);
 
-    if (completeFrame) {
-      settledRef.current = active.operationId;
-
-      const success = completeFrame.success ?? false;
-      const exitCode = completeFrame.exitCode ?? undefined;
-
-      if (onOperationCompleteRef.current) {
-        const complete = onOperationCompleteRef.current;
-        getApiV1OperationLogsByOperationIdOperationId(active.operationId)
-          .then((response) => {
-            complete(success, exitCode, response.data?.log?.summary || undefined);
-          })
-          .catch(() => {
-            complete(success, exitCode);
-          });
-      }
-      return;
-    }
-
-    if (errorFrame) {
-      settledRef.current = active.operationId;
-      onErrorRef.current?.(errorFrame.data || 'Operation failed');
-    }
-  }, [active, completeFrame, errorFrame]);
-
-  const startOperation = useCallback(
-    async (operation: OperationRequest) => {
-      setError(null);
-
-      const response = await postApiV1ServersServeridStacksStacknameOperations(
-        parseInt(serverid),
+  return {
+    runningCommand: active?.running ? active.command : undefined,
+    startOperation: async (operation: OperationRequest) => {
+      const { data } = await postApiV1ServersServeridStacksStacknameOperations(
+        serverid,
         stackname,
         operation
       );
-
-      const operationId = response.data?.operationId;
-      if (!operationId) {
-        const message = 'The server did not return an operation ID';
-        setError(message);
-        onErrorRef.current?.(message);
-        throw new Error(message);
-      }
-
-      addOperation({
-        server_id: parseInt(serverid),
-        stack_name: stackname,
-        operation_id: operationId,
+      trackOperation({
+        id: data.operationId,
+        serverId: serverid,
+        stackName: stackname,
         command: operation.command,
-        is_incomplete: true,
+        startTime: new Date().toISOString(),
       });
-
-      settledRef.current = null;
-      setActive({
-        operationId,
-        command: operation.command,
-        startTime: new Date(),
-      });
+      setActiveId(data.operationId);
     },
-    [serverid, stackname, addOperation]
-  );
-
-  return {
-    operationStatus,
-    error,
-    startOperation,
   };
-};
+}

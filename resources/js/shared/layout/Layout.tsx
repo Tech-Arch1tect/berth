@@ -174,7 +174,7 @@ export default function Layout({ children }: LayoutProps) {
   const terminalPanel = useTerminalPanel();
   const isDesktop = useIsDesktop();
   const { operations, dockState, setDockState } = useOperationsContext();
-  const runningCount = operations.filter((op) => op.is_incomplete).length;
+  const runningCount = operations.filter((op) => op.running).length;
   const completedCount = operations.length - runningCount;
   const opsBadge =
     runningCount > 0

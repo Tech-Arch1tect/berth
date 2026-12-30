@@ -1,6 +1,5 @@
 type StorageKey =
   | 'darkMode'
-  | 'berth_operations_state'
   | 'sidebar_collapsed'
   | 'stacks_layout'
   | 'stacks_sort'
@@ -8,7 +7,6 @@ type StorageKey =
 
 interface StorageValue {
   darkMode: 'true' | 'false';
-  berth_operations_state: string;
   sidebar_collapsed: 'true' | 'false';
   stacks_layout: 'compact' | 'normal';
   stacks_sort:
@@ -43,27 +41,6 @@ class StorageManagerClass {
     isDark: (): boolean => {
       const value = this.getItem('darkMode');
       return value === 'true';
-    },
-  };
-
-  operations = {
-    get: (): any => {
-      const data = this.getItem('berth_operations_state');
-      if (!data) return null;
-      try {
-        return JSON.parse(data);
-      } catch (error) {
-        console.error('[StorageManager] Failed to parse operations state:', error);
-        return null;
-      }
-    },
-
-    set: (value: any): void => {
-      try {
-        this.setItem('berth_operations_state', JSON.stringify(value));
-      } catch (error) {
-        console.error('[StorageManager] Failed to stringify operations state:', error);
-      }
     },
   };
 

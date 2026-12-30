@@ -1,15 +1,14 @@
 import React from 'react';
 import { ArrowPathIcon, Cog6ToothIcon } from '@heroicons/react/24/outline';
 import { useOperationsContext } from '../contexts/OperationsContext';
-import { OperationTracker } from './OperationTracker';
+import { OperationList } from './OperationTracker';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 
 export const RunningOperationsPanel: React.FC = () => {
-  const { operations, removeOperation, clearCompleted, dockState, setDockState } =
-    useOperationsContext();
-  const runningOps = operations.filter((op) => op.is_incomplete);
-  const completedOps = operations.filter((op) => !op.is_incomplete);
+  const { operations, clearCompleted, dockState, setDockState } = useOperationsContext();
+  const runningOps = operations.filter((op) => op.running);
+  const completedOps = operations.filter((op) => !op.running);
 
   if (operations.length === 0) {
     return null;
@@ -62,18 +61,7 @@ export const RunningOperationsPanel: React.FC = () => {
         )}
       </div>
       <div className="max-h-72 overflow-y-auto">
-        {operations.map((op) => (
-          <OperationTracker
-            key={op.operation_id}
-            stackname={op.stack_name}
-            operationId={op.operation_id}
-            command={op.command}
-            startTime={op.start_time ?? ''}
-            isIncomplete={op.is_incomplete}
-            summary={op.summary ?? null}
-            onDismiss={() => removeOperation(op.operation_id)}
-          />
-        ))}
+        <OperationList />
       </div>
     </div>
   );

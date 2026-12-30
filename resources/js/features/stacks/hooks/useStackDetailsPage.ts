@@ -5,10 +5,12 @@ import { useStackVolumes } from './useStackVolumes';
 import { useStackEnvironmentVariables } from './useStackEnvironmentVariables';
 import { useStackStats } from './useStackStats';
 import { useStackWebSocket } from './useStackWebSocket';
-import { useOperations } from '../../operations/hooks/useOperations';
+import { showOutcome, useOperations } from '../../operations/hooks/useOperations';
 import { useStackPermissions } from './useStackPermissions';
 import { showToast } from '../../../shared/utils/toast';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { OperationRequest } from '../../operations/types';
+import { startingText } from '../../operations/utils/operationText';
 import {
   generateStackDocumentation,
   downloadMarkdown,
@@ -25,11 +27,7 @@ export interface UseStackDetailsPageOptions {
 export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPageOptions) {
   const [activeTab, setActiveTab] = useState<StackTab>('services');
   const [advancedOperationsOpen, setAdvancedOperationsOpen] = useState(false);
-  const [quickOperationState, setQuickOperationState] = useState<{
-    isRunning: boolean;
-    operation?: string;
-  }>({ isRunning: false });
-  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [quickOperation, setQuickOperation] = useState<string>();
 
   const stackDetailsQuery = useStackDetails({ serverid, stackname });
   const networksQuery = useStackNetworks({ serverid, stackname });
@@ -39,95 +37,38 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
   const { connectionStatus } = useStackWebSocket({ serverid, stackname });
   const stackPermissionsQuery = useStackPermissions({ serverid, stackname });
 
-  const operations = useOperations({
-    serverid: String(serverid),
+  const handleRefreshAll = async () => {
+    const results = await Promise.all([
+      stackDetailsQuery.refetch(),
+      networksQuery.refetch(),
+      volumesQuery.refetch(),
+      environmentVariablesQuery.refetch(),
+    ]);
+    if (results.some((result) => result.isError)) showToast.error('Some data failed to refresh');
+  };
+
+  const { startOperation } = useOperations({
+    serverid,
     stackname,
-    onOperationComplete: (success, _exitCode, summary) => {
-      setQuickOperationState({ isRunning: false });
-
-      if (success) {
-        showToast.operation.completed(summary || 'Operation completed successfully');
-      } else {
-        showToast.error('Operation failed');
-      }
-
-      showToast.info('Refreshing stack data...');
-      setIsRefreshing(true);
-      stackDetailsQuery.refetch();
-      networksQuery.refetch();
-      volumesQuery.refetch();
-      environmentVariablesQuery.refetch();
-      stackStatsQuery.refetch();
-    },
-    onError: (error) => {
-      setQuickOperationState({ isRunning: false });
-      showToast.error(error || 'Operation failed to start');
+    onFinished: (outcome) => {
+      setQuickOperation(undefined);
+      showOutcome(outcome);
+      void handleRefreshAll();
     },
   });
 
-  const allFetchesComplete =
-    isRefreshing &&
-    !stackDetailsQuery.isFetching &&
-    !networksQuery.isFetching &&
-    !volumesQuery.isFetching &&
-    !environmentVariablesQuery.isFetching &&
-    !stackStatsQuery.isFetching;
-
-  const [prevAllFetchesComplete, setPrevAllFetchesComplete] = useState(false);
-
-  if (allFetchesComplete !== prevAllFetchesComplete) {
-    setPrevAllFetchesComplete(allFetchesComplete);
-    if (allFetchesComplete) {
-      const hasErrors =
-        stackDetailsQuery.error ||
-        networksQuery.error ||
-        volumesQuery.error ||
-        environmentVariablesQuery.error ||
-        stackStatsQuery.error;
-
-      if (hasErrors) {
-        showToast.error('Some data failed to refresh');
-      } else {
-        showToast.success('Stack data refreshed successfully');
-      }
-
-      setIsRefreshing(false);
+  const handleQuickOperation = async (operation: OperationRequest) => {
+    const { command, services } = operation;
+    const [service] = services;
+    setQuickOperation(service ? `${command}:${service}` : `stack:${command}`);
+    showToast.info(startingText(command, service ?? `stack ${stackname}`));
+    try {
+      await startOperation(operation);
+    } catch (error) {
+      setQuickOperation(undefined);
+      showToast.error(messageFromApiError(error, 'Failed to start operation'));
     }
-  }
-
-  const handleQuickOperation = useCallback(
-    async (operation: OperationRequest) => {
-      try {
-        const isStackOperation = operation.services.length === 0;
-        const operationKey = isStackOperation
-          ? `stack:${operation.command}`
-          : `${operation.command}:${operation.services[0]}`;
-
-        setQuickOperationState({ isRunning: true, operation: operationKey });
-
-        const targetName = isStackOperation ? `stack ${stackname}` : operation.services[0];
-        const action = operation.command.charAt(0).toUpperCase() + operation.command.slice(1);
-        showToast.operation.starting(`${action}ing ${targetName}...`);
-
-        await operations.startOperation(operation);
-      } catch (error) {
-        console.error('Failed to start quick operation:', error);
-        setQuickOperationState({ isRunning: false });
-        showToast.error('Failed to start operation');
-      }
-    },
-    [operations, stackname]
-  );
-
-  const handleRefreshAll = useCallback(() => {
-    showToast.info('Refreshing stack data...');
-    setIsRefreshing(true);
-    stackDetailsQuery.refetch();
-    networksQuery.refetch();
-    volumesQuery.refetch();
-    environmentVariablesQuery.refetch();
-    stackStatsQuery.refetch();
-  }, [stackDetailsQuery, networksQuery, volumesQuery, environmentVariablesQuery, stackStatsQuery]);
+  };
 
   const handleCopyDocumentation = useCallback(async () => {
     if (!stackDetailsQuery.data) return;
@@ -159,7 +100,7 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
     setActiveTab,
     advancedOperationsOpen,
     setAdvancedOperationsOpen,
-    quickOperationState,
+    quickOperationState: { isRunning: !!quickOperation, operation: quickOperation },
 
     stackDetails: stackDetailsQuery.data,
     networks: networksQuery.data,

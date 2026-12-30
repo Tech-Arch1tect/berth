@@ -88,17 +88,12 @@ export function BackupsPanel({
   const selectedRun = selectedRunId ? (detailQuery.data?.data ?? null) : null;
 
   const operations = useOperations({
-    serverid: String(serverid),
+    serverid,
     stackname,
-    onOperationComplete: () => backupsQuery.refetch(),
-    onError: () => backupsQuery.refetch(),
+    onFinished: () => void backupsQuery.refetch(),
   });
-  const backupOperationRunning =
-    operations.operationStatus.isRunning &&
-    (operations.operationStatus.command === 'create-backup' ||
-      operations.operationStatus.command === 'restore-backup');
-  const restoreRunning =
-    operations.operationStatus.isRunning && operations.operationStatus.command === 'restore-backup';
+  const backupOperationRunning = !!operations.runningCommand;
+  const restoreRunning = operations.runningCommand === 'restore-backup';
 
   const startBackup = async (stopMode: StopMode, label: string) => {
     setIsStarting(true);
@@ -391,9 +386,9 @@ export function BackupsPanel({
             : 'A backup is running; live output is in the operations panel.'}
         </div>
       )}
-      {(startError || operations.error) && (
+      {startError && (
         <div className="border-b border-zinc-200 dark:border-zinc-800 px-4 py-2 text-sm text-red-600 dark:text-red-400">
-          {startError || operations.error}
+          {startError}
         </div>
       )}
 

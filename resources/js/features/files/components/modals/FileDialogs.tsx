@@ -1,7 +1,7 @@
 import type { FileEntry } from '../../../../api/generated/models';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { showToast } from '../../../../shared/utils/toast';
-import { useOperations } from '../../../operations/hooks/useOperations';
+import { showOutcome, useOperations } from '../../../operations/hooks/useOperations';
 import { useFileMutations, useFileReads, useRefreshListings } from '../../hooks/useFileQueries';
 import type { FileDialog } from '../../types';
 import { joinPath, parentOf } from '../../utils/movedPath';
@@ -35,17 +35,12 @@ export function FileDialogs({
   const { listDirectory } = useFileReads();
   const refreshListings = useRefreshListings();
   const { startOperation } = useOperations({
-    serverid: String(serverId),
+    serverid: serverId,
     stackname: stackName,
-    onOperationComplete: (success, exitCode) => {
+    onFinished: (outcome) => {
       refreshListings();
-      if (success) {
-        showToast.success('Archive operation completed successfully');
-      } else {
-        showToast.error(`Archive operation failed with exit code: ${exitCode}`);
-      }
+      showOutcome(outcome);
     },
-    onError: showToast.error,
   });
 
   if (!dialog) return null;

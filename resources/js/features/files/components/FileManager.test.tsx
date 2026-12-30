@@ -19,10 +19,11 @@ import { showToast } from '../../../shared/utils/toast';
 import type { FileEntry, WriteFileRequest } from '../../../api/generated/models';
 import { FileManager } from './FileManager';
 
-let finishOperation: (success: boolean, exitCode?: number) => void;
+let finishOperation: (outcome: { succeeded: boolean; message: string }) => void;
 vi.mock('../../operations/hooks/useOperations', () => ({
-  useOperations: (options: { onOperationComplete: typeof finishOperation }) => {
-    finishOperation = options.onOperationComplete;
+  showOutcome: () => undefined,
+  useOperations: (options: { onFinished: typeof finishOperation }) => {
+    finishOperation = options.onFinished;
     return { startOperation: vi.fn() };
   },
 }));
@@ -588,7 +589,7 @@ describe('fresh information', () => {
     fireEvent.click(row('site'));
     await screen.findByTitle('app.txt');
     extracted = true;
-    await act(async () => finishOperation(true, 0));
+    await act(async () => finishOperation({ succeeded: true, message: '' }));
     expect(await screen.findByTitle('extracted.txt')).toBeTruthy();
   });
 

@@ -65,8 +65,8 @@ test.describe('stack operations', () => {
 
     await page.getByTitle('docker compose restart', { exact: true }).click();
 
-    await expect(page.getByText(/refreshing stack data/i)).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(/operation failed/i)).not.toBeVisible();
+    await expect(page.getByText('Containers restarted').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/restart failed/i)).not.toBeVisible();
   });
 
   test('a failed operation start surfaces an error', async ({ page, api, auth }) => {

@@ -35,9 +35,8 @@ vi.mock('../../../api/generated/backups/backups', () => ({
 
 vi.mock('../../operations/hooks/useOperations', () => ({
   useOperations: () => ({
-    operationStatus: { isRunning: false },
+    runningCommand: undefined,
     startOperation: vi.fn(),
-    error: null,
   }),
 }));
 

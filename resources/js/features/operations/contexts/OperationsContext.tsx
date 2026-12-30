@@ -1,309 +1,192 @@
-import React, { createContext, useContext, useState, useCallback, useEffect, useRef } from 'react';
-import { StreamMessage } from '../types';
-import { streamOperation, type OperationStream } from '../api/operationStream';
-import StorageManager from '../../../shared/utils/storage';
-import { useAuth } from '../../../shared/auth/auth-context';
-import { getApiV1RunningOperations } from '../../../api/generated/operation-logs/operation-logs';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { isApiError } from '../../../api/client';
+import {
+  getApiV1OperationLogsByOperationIdOperationId,
+  getApiV1RunningOperations,
+} from '../../../api/generated/operation-logs/operation-logs';
 import type { OperationLogInfo } from '../../../api/generated/models';
+import { useAuth } from '../../../shared/auth/auth-context';
+import { streamOperation, type OperationStream } from '../api/operationStream';
+import type { StreamMessage } from '../types';
 
-type RunningOperation = OperationLogInfo;
+const POLL_INTERVAL = 5000;
+const FORMER_STORAGE_KEY = 'berth_operations_state';
 
-export interface NewOperationInput {
-  operation_id: string;
-  server_id: number;
-  stack_name: string;
+export interface NewOperation {
+  id: string;
+  serverId: number;
+  stackName: string;
   command: string;
-  is_incomplete: boolean;
+  startTime: string;
 }
 
-interface OperationState {
-  operation: RunningOperation;
-  logs: StreamMessage[];
-  stream: OperationStream | null;
+export interface TrackedOperation extends NewOperation {
+  running: boolean;
+  lines: StreamMessage[];
+  succeeded: boolean | null;
+  exitCode?: number | null;
+  durationMs?: number | null;
+  summary?: string;
 }
 
 export type OperationsDockState = 'expanded' | 'collapsed' | 'hidden';
 
 interface OperationsContextType {
-  operations: RunningOperation[];
-  getOperationLogs: (operationId: string) => StreamMessage[];
-  addOperation: (operation: NewOperationInput) => void;
-  removeOperation: (operationId: string) => void;
+  operations: TrackedOperation[];
+  trackOperation: (operation: NewOperation) => void;
+  removeOperation: (id: string) => void;
   clearCompleted: () => void;
-  refresh: () => void;
   dockState: OperationsDockState;
   setDockState: (state: OperationsDockState) => void;
 }
 
 const OperationsContext = createContext<OperationsContextType | undefined>(undefined);
 
-const MAX_COMPLETED_OPERATIONS = 50;
+const resultOf = (log: OperationLogInfo) =>
+  log.is_incomplete
+    ? { succeeded: null }
+    : {
+        succeeded: log.success ?? false,
+        exitCode: log.exit_code,
+        durationMs: log.duration_ms,
+        summary: log.summary,
+      };
 
-const loadPersistedOperations = (): Map<string, OperationState> => {
-  try {
-    const parsed = StorageManager.operations.get();
-    if (!parsed) return new Map();
-
-    const map = new Map<string, OperationState>();
-
-    if (Array.isArray(parsed)) {
-      parsed.forEach(
-        (item: { operationId: string; operation: RunningOperation; logs: StreamMessage[] }) => {
-          map.set(item.operationId, {
-            operation: item.operation,
-            logs: item.logs,
-            stream: null,
-          });
-        }
-      );
-    }
-
-    return map;
-  } catch (err) {
-    console.error('Failed to load persisted operations:', err);
-    return new Map();
-  }
-};
-
-const persistOperations = (states: Map<string, OperationState>) => {
-  try {
-    const completedOps = Array.from(states.entries())
-      .filter(([_, state]) => !state.operation.is_incomplete)
-      .slice(0, MAX_COMPLETED_OPERATIONS)
-      .map(([operationId, state]) => ({
-        operationId,
-        operation: state.operation,
-        logs: state.logs,
-      }));
-
-    StorageManager.operations.set(completedOps);
-  } catch (err) {
-    console.error('Failed to persist operations:', err);
-  }
-};
-
-export const OperationsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export function OperationsProvider({ children }: { children: ReactNode }) {
   const { isAuthenticated } = useAuth();
-  const [operationStates, setOperationStates] = useState<Map<string, OperationState>>(() =>
-    loadPersistedOperations()
+  const [operations, setOperations] = useState<TrackedOperation[]>([]);
+  const [dockState, setDockState] = useState<OperationsDockState>('collapsed');
+  const streams = useRef(new Map<string, OperationStream>());
+  const latest = useRef(operations);
+
+  useEffect(() => {
+    latest.current = operations;
+  }, [operations]);
+
+  const update = useCallback(
+    (id: string, change: (operation: TrackedOperation) => Partial<TrackedOperation>) =>
+      setOperations((prev) =>
+        prev.map((operation) =>
+          operation.id === id ? { ...operation, ...change(operation) } : operation
+        )
+      ),
+    []
   );
-  const operationStatesRef = useRef<Map<string, OperationState>>(new Map());
 
-  useEffect(() => {
-    operationStatesRef.current = operationStates;
-  }, [operationStates]);
+  const finish = useCallback(
+    async (id: string, frame?: StreamMessage) => {
+      let result: Partial<TrackedOperation> = frame
+        ? { succeeded: frame.success ?? false, exitCode: frame.exitCode }
+        : { succeeded: null };
+      try {
+        const { data } = await getApiV1OperationLogsByOperationIdOperationId(id);
+        const lines = data.messages
+          .filter((message) => message.message_type !== 'complete')
+          .map((message) => ({
+            type: message.message_type,
+            data: message.message_data,
+            timestamp: message.timestamp,
+          }));
+        result = { ...resultOf(data.log), ...(frame ? {} : { lines }) };
+      } catch (error) {
+        if (!frame && !isApiError(error)) return;
+      }
+      streams.current.get(id)?.close();
+      streams.current.delete(id);
+      update(id, () => ({ ...result, running: false }));
+    },
+    [update]
+  );
 
-  useEffect(() => {
-    persistOperations(operationStates);
-  }, [operationStates]);
+  const trackOperation = useCallback(
+    (operation: NewOperation) => {
+      const { id, serverId, stackName } = operation;
+      const known = latest.current.find((other) => other.id === id);
+      if (streams.current.has(id) || (known && !known.running)) return;
 
-  const openOperationStream = useCallback((operation: RunningOperation): OperationStream => {
-    return streamOperation(operation.server_id, operation.stack_name, operation.operation_id, {
-      onMessage: (message) => {
-        setOperationStates((prev) => {
-          const state = prev.get(operation.operation_id);
-          if (!state) return prev;
-
-          const newMap = new Map(prev);
-
-          if (message.type === 'complete') {
-            state.operation.is_incomplete = false;
-            state.stream?.close();
-            state.stream = null;
-          }
-
-          newMap.set(operation.operation_id, {
-            ...state,
-            logs: [...state.logs, message],
-          });
-
-          return newMap;
-        });
-      },
-      onError: (error) => {
-        console.error(`Operation stream error for ${operation.operation_id}:`, error);
-      },
-    });
-  }, []);
-
-  const fetchRunningOperations = useCallback(async () => {
-    try {
-      const response = await getApiV1RunningOperations();
-      const operations = response.data?.operations ?? [];
-
-      setOperationStates((prev) => {
-        const newMap = new Map(prev);
-
-        const serverOperationIds = new Set(
-          operations.map((op: OperationLogInfo) => op.operation_id)
-        );
-
-        for (const [opId, state] of newMap.entries()) {
-          if (!serverOperationIds.has(opId) && state.operation.is_incomplete) {
-            state.operation.is_incomplete = false;
-            state.stream?.close();
-            state.stream = null;
-          }
-        }
-
-        operations.forEach((serverOp: OperationLogInfo) => {
-          if (serverOp.command === 'terminal') {
-            return;
-          }
-
-          const existing = newMap.get(serverOp.operation_id);
-
-          if (existing) {
-            existing.operation = {
-              ...existing.operation,
-              ...serverOp,
-              is_incomplete: serverOp.is_incomplete,
-            };
-          } else if (serverOp.is_incomplete) {
-            const state: OperationState = {
-              operation: serverOp,
-              logs: [],
-              stream: null,
-            };
-            state.stream = openOperationStream(serverOp);
-            newMap.set(serverOp.operation_id, state);
-          }
-        });
-
-        return newMap;
+      const fresh = { ...operation, running: true, lines: [], succeeded: null };
+      setOperations((prev) =>
+        prev.some((other) => other.id === id)
+          ? prev.map((other) => (other.id === id ? fresh : other))
+          : [...prev, fresh].sort((a, b) => Date.parse(b.startTime) - Date.parse(a.startTime))
+      );
+      const stream: OperationStream = streamOperation(serverId, stackName, id, {
+        onMessage: (message) => {
+          if (message.type === 'complete') void finish(id, message);
+          else update(id, ({ lines }) => ({ lines: [...lines, message] }));
+        },
+        onClose: () => {
+          if (streams.current.get(id) === stream) streams.current.delete(id);
+        },
       });
-    } catch (err) {
-      console.error('Failed to fetch running operations:', err);
+      streams.current.set(id, stream);
+    },
+    [finish, update]
+  );
+
+  const poll = useCallback(async () => {
+    const running = latest.current.filter((operation) => operation.running);
+    let listed: OperationLogInfo[];
+    try {
+      listed = (await getApiV1RunningOperations()).data?.operations ?? [];
+    } catch {
+      return;
     }
-  }, [openOperationStream]);
+    listed
+      .filter((log) => log.is_incomplete && log.command !== 'terminal')
+      .forEach((log) =>
+        trackOperation({
+          id: log.operation_id,
+          serverId: log.server_id,
+          stackName: log.stack_name,
+          command: log.command,
+          startTime: log.start_time ?? log.created_at,
+        })
+      );
+    running
+      .filter(({ id }) => !listed.some((log) => log.operation_id === id))
+      .forEach(({ id }) => void finish(id));
+  }, [finish, trackOperation]);
+
+  useEffect(() => localStorage.removeItem(FORMER_STORAGE_KEY), []);
 
   useEffect(() => {
     if (!isAuthenticated) return;
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    fetchRunningOperations();
-
-    const interval = setInterval(fetchRunningOperations, 5000);
-
+    const openStreams = streams.current;
+    void poll();
+    const interval = setInterval(poll, POLL_INTERVAL);
     return () => {
       clearInterval(interval);
-
-      operationStatesRef.current.forEach((state) => {
-        state.stream?.close();
-      });
+      openStreams.forEach((stream) => stream.close());
+      openStreams.clear();
+      setOperations([]);
     };
-  }, [fetchRunningOperations, isAuthenticated]);
+  }, [isAuthenticated, poll]);
 
-  const addOperation = useCallback(
-    (input: NewOperationInput) => {
-      setOperationStates((prev) => {
-        if (prev.has(input.operation_id)) {
-          return prev;
-        }
-
-        const now = new Date().toISOString();
-        const operation: RunningOperation = {
-          id: 0,
-          user_id: 0,
-          server_id: input.server_id,
-          stack_name: input.stack_name,
-          operation_id: input.operation_id,
-          command: input.command,
-          start_time: now,
-          end_time: '',
-          last_message_at: now,
-          user_name: '',
-          server_name: '',
-          is_incomplete: input.is_incomplete,
-          duration_ms: 0,
-          partial_duration_ms: 0,
-          message_count: 0,
-          summary: '',
-          exit_code: 0,
-          success: false,
-          options: '',
-          services: '',
-          trigger_source: 'manual',
-          status: 'running',
-          formatted_date: '',
-          created_at: now,
-          updated_at: now,
-          deleted_at: { Time: '', Valid: false },
-        };
-
-        const state: OperationState = {
-          operation,
-          logs: [],
-          stream: null,
-        };
-        if (operation.is_incomplete) {
-          state.stream = openOperationStream(operation);
-        }
-
-        const newMap = new Map(prev);
-        newMap.set(operation.operation_id, state);
-        return newMap;
-      });
-    },
-    [openOperationStream]
+  const value = useMemo(
+    () => ({
+      operations,
+      trackOperation,
+      removeOperation: (id: string) =>
+        setOperations((prev) => prev.filter((operation) => operation.id !== id)),
+      clearCompleted: () => setOperations((prev) => prev.filter((operation) => operation.running)),
+      dockState,
+      setDockState,
+    }),
+    [operations, trackOperation, dockState]
   );
 
-  const removeOperation = useCallback((operationId: string) => {
-    setOperationStates((prev) => {
-      const newMap = new Map(prev);
-      const state = newMap.get(operationId);
-
-      if (state) {
-        state.stream?.close();
-        newMap.delete(operationId);
-      }
-
-      return newMap;
-    });
-  }, []);
-
-  const clearCompleted = useCallback(() => {
-    setOperationStates((prev) => {
-      const newMap = new Map(prev);
-      for (const [operationId, state] of newMap.entries()) {
-        if (!state.operation.is_incomplete) {
-          state.stream?.close();
-          newMap.delete(operationId);
-        }
-      }
-      return newMap;
-    });
-  }, []);
-
-  const [dockState, setDockState] = useState<OperationsDockState>('collapsed');
-
-  const getOperationLogs = useCallback(
-    (operationId: string): StreamMessage[] => {
-      return operationStates.get(operationId)?.logs || [];
-    },
-    [operationStates]
-  );
-
-  const operations = Array.from(operationStates.values())
-    .map((state) => state.operation)
-    .sort((a, b) => new Date(b.start_time ?? 0).getTime() - new Date(a.start_time ?? 0).getTime());
-
-  return (
-    <OperationsContext.Provider
-      value={{
-        operations,
-        getOperationLogs,
-        addOperation,
-        removeOperation,
-        clearCompleted,
-        refresh: fetchRunningOperations,
-        dockState,
-        setDockState,
-      }}
-    >
-      {children}
-    </OperationsContext.Provider>
-  );
-};
+  return <OperationsContext.Provider value={value}>{children}</OperationsContext.Provider>;
+}
 
 export const useOperationsContext = () => {
   const context = useContext(OperationsContext);

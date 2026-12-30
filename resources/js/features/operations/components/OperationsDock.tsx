@@ -8,7 +8,7 @@ import {
   XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { useOperationsContext } from '../contexts/OperationsContext';
-import { OperationTracker } from './OperationTracker';
+import { OperationList } from './OperationTracker';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 
@@ -30,8 +30,8 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
   className,
   style,
 }) => {
-  const { operations, removeOperation, clearCompleted } = useOperationsContext();
-  const runningOps = operations.filter((op) => op.is_incomplete);
+  const { operations, clearCompleted } = useOperationsContext();
+  const runningOps = operations.filter((op) => op.running);
   const completedCount = operations.length - runningOps.length;
   const latest = operations[0];
 
@@ -76,7 +76,7 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
             </span>
             {!expanded && latest && (
               <span className={cn('ml-2', theme.text.muted)}>
-                {latest.stack_name} · {latest.command}
+                {latest.stackName} · {latest.command}
               </span>
             )}
             {expanded && (
@@ -142,18 +142,7 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
 
         {expanded && (
           <div className="min-h-0 flex-1 overflow-y-auto">
-            {operations.map((op) => (
-              <OperationTracker
-                key={op.operation_id}
-                stackname={op.stack_name}
-                operationId={op.operation_id}
-                command={op.command}
-                startTime={op.start_time ?? ''}
-                isIncomplete={op.is_incomplete}
-                summary={op.summary ?? null}
-                onDismiss={() => removeOperation(op.operation_id)}
-              />
-            ))}
+            <OperationList />
           </div>
         )}
       </div>

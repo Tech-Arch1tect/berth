@@ -300,16 +300,8 @@ export default function StackDetails() {
         {/* Advanced Operations Modal */}
         {stack.advancedOperationsOpen && (
           <AdvancedOperationsModal
-            config={{
-              serverid: String(serverid),
-              stackname,
-              services:
-                stack.stackDetails?.services?.map((service) => ({
-                  name: service.name,
-                  service_name: service.name,
-                })) || [],
-              onClose: () => stack.setAdvancedOperationsOpen(false),
-            }}
+            services={stack.stackDetails?.services?.map((service) => service.name) ?? []}
+            onClose={() => stack.setAdvancedOperationsOpen(false)}
           />
         )}
 
