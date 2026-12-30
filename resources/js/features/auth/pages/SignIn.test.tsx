@@ -71,6 +71,17 @@ describe('sign-in', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['nothing answers', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['a proxy answers for it', () => ({ status: 502, body: 'Bad Gateway' })],
+  ])('does not blame the password when %s', async (_, answer) => {
+    render({ [LOGIN]: answer });
+    signIn();
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'The server could not be reached. Please try again.'
+    );
+    expect(field('password')!.value).toBe('secret-password');
+  });
   it('offers a new verification email when the address is not verified', async () => {
     const { requests } = render({
       [LOGIN]: {

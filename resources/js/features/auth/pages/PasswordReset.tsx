@@ -18,12 +18,7 @@ export default function PasswordReset() {
       title="Reset your password"
       description="Enter your email address and we'll send you a link to reset your password."
     >
-      <AuthForm
-        request={reset}
-        failure="Could not request a password reset. Please try again."
-        submitLabel="Send reset link"
-        pendingLabel="Sending..."
-      >
+      <AuthForm request={reset} submitLabel="Send reset link" pendingLabel="Sending...">
         {reset.isSuccess && (
           <Banner tone="success">If that account exists, a reset link has been sent.</Banner>
         )}

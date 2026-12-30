@@ -22,7 +22,6 @@ export default function VerifyEmail() {
       ) : token ? (
         <AuthForm
           request={{ ...verify, mutate: () => verify.mutate(token) }}
-          failure="Could not verify your email. The link may have expired."
           submitLabel="Verify Email Address"
           pendingLabel="Verifying..."
         />

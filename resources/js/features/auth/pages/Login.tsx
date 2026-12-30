@@ -21,12 +21,7 @@ export default function Login() {
 
   return (
     <AuthCard title="Sign in to your account">
-      <AuthForm
-        request={signIn}
-        failure="Login failed. Check your username and password."
-        submitLabel="Sign in"
-        pendingLabel="Signing in..."
-      >
+      <AuthForm request={signIn} submitLabel="Sign in" pendingLabel="Signing in...">
         <TextField
           label="Username"
           name="username"

@@ -39,7 +39,6 @@ export default function PasswordResetConfirm() {
               if (password === confirmation) reset.mutate(token);
             },
           }}
-          failure="Could not reset your password. The link may have expired."
           submitLabel="Reset password"
           pendingLabel="Resetting..."
         >

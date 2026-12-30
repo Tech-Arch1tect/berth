@@ -14,12 +14,7 @@ export function ResendVerification() {
   });
 
   return (
-    <AuthForm
-      request={resend}
-      failure="Could not request a verification email. Please try again."
-      submitLabel="Resend verification email"
-      pendingLabel="Sending..."
-    >
+    <AuthForm request={resend} submitLabel="Resend verification email" pendingLabel="Sending...">
       {resend.isSuccess && (
         <Banner tone="success">
           If that account exists and needs verification, an email is on the way.

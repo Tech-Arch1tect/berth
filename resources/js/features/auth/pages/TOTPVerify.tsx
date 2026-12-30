@@ -18,12 +18,7 @@ export default function TOTPVerify() {
   return (
     <AuthCard title="Two-Factor Authentication">
       {totpPending ? (
-        <AuthForm
-          request={verify}
-          failure="Could not check the code. Please try again."
-          submitLabel="Verify Code"
-          pendingLabel="Verifying..."
-        >
+        <AuthForm request={verify} submitLabel="Verify Code" pendingLabel="Verifying...">
           <CodeField value={code} onChange={setCode} />
         </AuthForm>
       ) : (

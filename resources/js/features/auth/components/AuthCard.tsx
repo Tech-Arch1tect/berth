@@ -30,13 +30,12 @@ export function AuthCard({ title, description, children }: AuthCardProps) {
 
 interface AuthFormProps {
   request: { mutate: () => void; isPending: boolean; error: unknown };
-  failure: string;
   submitLabel: string;
   pendingLabel: string;
   children?: ReactNode;
 }
 
-export function AuthForm({ request, failure, submitLabel, pendingLabel, children }: AuthFormProps) {
+export function AuthForm({ request, submitLabel, pendingLabel, children }: AuthFormProps) {
   return (
     <form
       className="space-y-4"
@@ -46,7 +45,9 @@ export function AuthForm({ request, failure, submitLabel, pendingLabel, children
       }}
     >
       {request.error !== null && (
-        <Banner tone="danger">{messageFromApiError(request.error, failure)}</Banner>
+        <Banner tone="danger">
+          {messageFromApiError(request.error, 'The server could not be reached. Please try again.')}
+        </Banner>
       )}
       {children}
       <Button
