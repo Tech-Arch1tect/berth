@@ -1,134 +1,79 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import type { FileEntry } from '../../../../api/generated/models';
 import { cn } from '../../../../shared/utils/cn';
+import { formatBytes, formatDate } from '../../../../shared/utils/formatters';
 import { theme } from '../../../../shared/theme';
-import { formatBytes } from '../../../../shared/utils/formatters';
-import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
+import { octalFromListing } from '../../utils/permissions';
 
-interface FileDetailsPanelProps {
-  entry: FileEntry | null;
-}
+const account = (name: string | undefined, id: number | undefined) =>
+  name && id !== undefined ? `${name} (${id})` : (name || id)?.toString();
 
-const formatDate = (dateString: string): string => {
-  try {
-    const date = new Date(dateString);
-    return date.toLocaleDateString(undefined, {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  } catch {
-    return dateString;
-  }
-};
+const detailsOf = (entry: FileEntry) => ({
+  Name: entry.name,
+  Path: entry.path,
+  Type: entry.is_directory ? 'Directory' : 'File',
+  Size: entry.is_directory ? undefined : formatBytes(entry.size),
+  Modified: formatDate(entry.mod_time),
+  Permissions: `${entry.mode} (${octalFromListing(entry.mode)})`,
+  Owner: account(entry.owner, entry.owner_id),
+  Group: account(entry.group, entry.group_id),
+});
 
-const parsePermissions = (mode: string): string => {
-  if (mode.length >= 9 && /^[drwx-]+$/.test(mode)) {
-    return mode;
-  }
-
-  const octal = parseInt(mode, 8);
-  if (isNaN(octal)) return mode;
-
-  const perms = ['---', '--x', '-w-', '-wx', 'r--', 'r-x', 'rw-', 'rwx'];
-  const owner = perms[(octal >> 6) & 7];
-  const group = perms[(octal >> 3) & 7];
-  const other = perms[octal & 7];
-  return owner + group + other;
-};
-
-export const FileDetailsPanel: React.FC<FileDetailsPanelProps> = ({ entry }) => {
+export function FileDetailsPanel({ entry }: { entry: FileEntry | null }) {
   const [isExpanded, setIsExpanded] = useState(true);
+  const Chevron = isExpanded ? ChevronDownIcon : ChevronRightIcon;
 
   return (
-    <div
-      className={cn(
-        'flex-shrink-0 border-t border-zinc-200 dark:border-zinc-800',
-        'bg-white dark:bg-zinc-900'
-      )}
-    >
+    <div className="shrink-0 border-t border-zinc-200 dark:border-zinc-800">
       <button
+        type="button"
+        aria-expanded={isExpanded}
         onClick={() => setIsExpanded(!isExpanded)}
         className={cn(
-          'w-full flex items-center justify-between px-3 py-2',
-          'text-xs font-bold uppercase tracking-wider',
-          theme.text.muted,
-          'hover:bg-zinc-50 dark:hover:bg-zinc-800/50',
-          'transition-colors'
+          'flex min-h-[44px] w-full items-center justify-between px-3 text-xs font-bold uppercase tracking-wider pointer-fine:min-h-8',
+          'transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50',
+          theme.text.muted
         )}
       >
-        <span>Details</span>
-        {isExpanded ? (
-          <ChevronDownIcon className="w-3.5 h-3.5" />
-        ) : (
-          <ChevronRightIcon className="w-3.5 h-3.5" />
-        )}
+        Details
+        <Chevron className="h-3.5 w-3.5" />
       </button>
 
-      {isExpanded && (
-        <div className="px-3 pb-3">
-          {entry ? (
-            <div className="space-y-2">
-              <DetailRow label="Name" value={entry.name} />
-              <DetailRow label="Path" value={entry.path} truncate />
-              <DetailRow label="Type" value={entry.is_directory ? 'Directory' : 'File'} />
-              {!entry.is_directory && <DetailRow label="Size" value={formatBytes(entry.size)} />}
-              <DetailRow label="Modified" value={formatDate(entry.mod_time)} />
-              <DetailRow
-                label="Permissions"
-                value={
-                  <span className="font-mono">
-                    {parsePermissions(entry.mode)}{' '}
-                    <span className={theme.text.subtle}>({entry.mode})</span>
-                  </span>
-                }
-              />
-              {(entry.owner || entry.owner_id !== undefined) && (
-                <DetailRow
-                  label="Owner"
-                  value={
-                    entry.owner ? `${entry.owner} (${entry.owner_id})` : String(entry.owner_id)
-                  }
-                />
-              )}
-              {(entry.group || entry.group_id !== undefined) && (
-                <DetailRow
-                  label="Group"
-                  value={
-                    entry.group ? `${entry.group} (${entry.group_id})` : String(entry.group_id)
-                  }
-                />
-              )}
-            </div>
-          ) : (
-            <p className={cn('text-xs italic', theme.text.subtle)}>
-              Select a file or folder to view details
-            </p>
+      {isExpanded && !entry && (
+        <p className={cn('px-3 pb-3 text-xs italic', theme.text.subtle)}>
+          Select a file or folder to view details
+        </p>
+      )}
+      {isExpanded && entry && (
+        <dl className="space-y-2 px-3 pb-3">
+          {Object.entries(detailsOf(entry)).map(
+            ([label, value]) =>
+              value !== undefined && (
+                <div key={label}>
+                  <dt
+                    className={cn(
+                      'text-[10px] font-semibold uppercase tracking-wider',
+                      theme.text.subtle
+                    )}
+                  >
+                    {label}
+                  </dt>
+                  <dd
+                    title={value}
+                    className={cn(
+                      'truncate text-xs',
+                      theme.text.standard,
+                      label === 'Permissions' && 'font-mono'
+                    )}
+                  >
+                    {value}
+                  </dd>
+                </div>
+              )
           )}
-        </div>
+        </dl>
       )}
     </div>
   );
-};
-
-interface DetailRowProps {
-  label: string;
-  value: React.ReactNode;
-  truncate?: boolean;
 }
-
-const DetailRow: React.FC<DetailRowProps> = ({ label, value, truncate }) => (
-  <div className="flex flex-col gap-0.5">
-    <span className={cn('text-[10px] uppercase tracking-wider font-semibold', theme.text.subtle)}>
-      {label}
-    </span>
-    <span
-      className={cn('text-xs', theme.text.standard, truncate && 'truncate')}
-      title={truncate && typeof value === 'string' ? value : undefined}
-    >
-      {value}
-    </span>
-  </div>
-);

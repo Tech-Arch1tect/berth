@@ -1,9 +1,8 @@
-import React from 'react';
-import { OpenTab } from '../../types';
-import { WelcomeScreen } from './WelcomeScreen';
-import { EditorHeader } from './EditorHeader';
+import { DocumentTextIcon } from '@heroicons/react/24/outline';
+import { EmptyState } from '../../../../shared/components/EmptyState';
+import type { OpenTab } from '../../types';
 import { EditorContent } from './EditorContent';
-import { cn } from '../../../../shared/utils/cn';
+import { EditorHeader } from './EditorHeader';
 
 interface EditorAreaProps {
   activeTab: OpenTab | null;
@@ -14,24 +13,32 @@ interface EditorAreaProps {
   onDownload: (tab: OpenTab) => void;
 }
 
-export const EditorArea: React.FC<EditorAreaProps> = ({
+export function EditorArea({
   activeTab,
   canWrite,
   isSaving,
   onSave,
   onContentChange,
   onDownload,
-}) => {
+}: EditorAreaProps) {
   if (!activeTab) {
     return (
-      <div className={cn('flex-1 flex flex-col', 'bg-white dark:bg-zinc-900')}>
-        <WelcomeScreen />
+      <div className="flex flex-1 flex-col justify-center">
+        <EmptyState
+          icon={DocumentTextIcon}
+          title="No file is open"
+          description="Select a file from the tree to view or edit"
+        />
       </div>
     );
   }
 
   return (
-    <div className={cn('flex-1 flex flex-col overflow-hidden', 'bg-white dark:bg-zinc-900')}>
+    <div
+      role="tabpanel"
+      aria-label={activeTab.name}
+      className="flex min-h-0 flex-1 flex-col overflow-hidden"
+    >
       <EditorHeader tab={activeTab} canWrite={canWrite} isSaving={isSaving} onSave={onSave} />
       <EditorContent
         tab={activeTab}
@@ -42,4 +49,4 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
       />
     </div>
   );
-};
+}

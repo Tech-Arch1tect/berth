@@ -1,72 +1,51 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { cn } from '../../../../shared/utils/cn';
+import { useRef, type KeyboardEvent } from 'react';
+
+const STEP = 16;
 
 interface ResizableDividerProps {
-  onResize: (delta: number) => void;
+  width: number;
+  min: number;
+  max: number;
+  onResize: (width: number) => void;
 }
 
-export const ResizableDivider: React.FC<ResizableDividerProps> = ({ onResize }) => {
-  const [isDragging, setIsDragging] = useState(false);
-  const [startX, setStartX] = useState(0);
+export function ResizableDivider({ width, min, max, onResize }: ResizableDividerProps) {
+  const grabbedAt = useRef<number | null>(null);
+  const release = () => {
+    grabbedAt.current = null;
+  };
 
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-    setStartX(e.clientX);
-  }, []);
-
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      if (!isDragging) return;
-
-      const delta = e.clientX - startX;
-      onResize(delta);
-      setStartX(e.clientX);
-    },
-    [isDragging, startX, onResize]
-  );
-
-  const handleMouseUp = useCallback(() => {
-    setIsDragging(false);
-  }, []);
-
-  useEffect(() => {
-    if (isDragging) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-      document.body.style.userSelect = 'none';
-      document.body.style.cursor = 'col-resize';
-    }
-
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.userSelect = '';
-      document.body.style.cursor = '';
-    };
-  }, [isDragging, handleMouseMove, handleMouseUp]);
+  const handleKeyDown = (event: KeyboardEvent) => {
+    const next = { ArrowLeft: width - STEP, ArrowRight: width + STEP, Home: min, End: max }[
+      event.key
+    ];
+    if (next === undefined) return;
+    event.preventDefault();
+    onResize(next);
+  };
 
   return (
     <div
-      className={cn(
-        'flex-shrink-0 w-1 cursor-col-resize relative group',
-        'bg-zinc-200 dark:bg-zinc-700',
-        'hover:bg-teal-400 dark:hover:bg-teal-600',
-        'transition-colors duration-150',
-        isDragging && 'bg-teal-500 dark:bg-teal-500'
-      )}
-      onMouseDown={handleMouseDown}
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize the file tree"
+      aria-valuenow={width}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        grabbedAt.current = event.clientX - width;
+      }}
+      onPointerMove={(event) => {
+        if (grabbedAt.current !== null) onResize(event.clientX - grabbedAt.current);
+      }}
+      onPointerUp={release}
+      onPointerCancel={release}
+      className="relative w-1 shrink-0 cursor-col-resize touch-none select-none bg-zinc-200 outline-none transition-colors hover:bg-teal-400 focus-visible:bg-teal-500 active:bg-teal-500 dark:bg-zinc-700 dark:hover:bg-teal-600 dark:active:bg-teal-500"
     >
-      <div className="absolute inset-y-0 -left-1 -right-1" />
-
-      <div
-        className={cn(
-          'absolute inset-y-0 left-1/2 -translate-x-1/2 w-0.5',
-          'bg-transparent group-hover:bg-teal-500 dark:group-hover:bg-teal-400',
-          'transition-colors duration-150',
-          isDragging && 'bg-teal-600 dark:bg-teal-400'
-        )}
-      />
+      <div className="absolute inset-y-0 -left-1 -right-1 pointer-coarse:-right-6" />
     </div>
   );
-};
+}

@@ -31,9 +31,9 @@ export function MoveDialog({ entry, onMove, onClose }: MoveDialogProps) {
     setDirectory(path);
   };
   const listing = useQuery(directoryQuery(serverId, stackName, directory));
-  const folders = (listing.data?.entries ?? [])
-    .filter((item) => item.is_directory && item.path !== entry.path)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const folders = (listing.data?.entries ?? []).filter(
+    (item) => item.is_directory && item.path !== entry.path
+  );
   const modal = useDialogSubmit(
     () => onMove(directory),
     onClose,

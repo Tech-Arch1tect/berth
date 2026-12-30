@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   getApiV1ServersServeridStacksStacknameFiles,
+  getApiV1ServersServeridStacksStacknameFilesDownload,
+  getApiV1ServersServeridStacksStacknameFilesRead,
   getGetApiV1ServersServeridStacksStacknameFilesQueryKey,
-  getGetApiV1ServersServeridStacksStacknameFilesReadQueryKey,
   postApiV1ServersServeridStacksStacknameFilesWrite,
   postApiV1ServersServeridStacksStacknameFilesMkdir,
   deleteApiV1ServersServeridStacksStacknameFilesDelete,
@@ -12,177 +13,76 @@ import {
   postApiV1ServersServeridStacksStacknameFilesChown,
   postApiV1ServersServeridStacksStacknameFilesUpload,
 } from '../../../api/generated/files/files';
-import type {
-  WriteFileRequest,
-  CreateDirectoryRequest,
-  DeleteRequest2,
-  RenameRequest,
-  CopyRequest,
-  ChmodRequest,
-  ChownRequest,
-  PostApiV1ServersServeridStacksStacknameFilesUploadBody,
-} from '../../../api/generated/models';
+import type { FileEntry } from '../../../api/generated/models';
+import { useServerStack } from '../../../shared/contexts/ServerStackContext';
+import { downloadBlob } from '../../../shared/utils/download';
 
-interface UseFileQueriesOptions {
-  serverid: number;
-  stackname: string;
-}
+const foldersFirst = (a: FileEntry, b: FileEntry) =>
+  Number(b.is_directory) - Number(a.is_directory) || a.name.localeCompare(b.name);
 
-const fileQueryKeys = {
-  directory: (serverid: number, stackname: string, path: string) =>
-    getGetApiV1ServersServeridStacksStacknameFilesQueryKey(
-      serverid,
-      stackname,
-      path ? { filePath: path } : undefined
-    ),
-  content: (serverid: number, stackname: string, path: string) =>
-    getGetApiV1ServersServeridStacksStacknameFilesReadQueryKey(serverid, stackname, {
-      filePath: path,
-    }),
+export const directoryQuery = (serverid: number, stackname: string, path: string) => {
+  const params = path ? { filePath: path } : undefined;
+  return {
+    queryKey: getGetApiV1ServersServeridStacksStacknameFilesQueryKey(serverid, stackname, params),
+    queryFn: async () => {
+      const { data } = await getApiV1ServersServeridStacksStacknameFiles(
+        serverid,
+        stackname,
+        params
+      );
+      return { ...data, entries: (data.entries ?? []).sort(foldersFirst) };
+    },
+    staleTime: 0,
+  };
 };
 
-export const directoryQuery = (serverid: number, stackname: string, path: string) => ({
-  queryKey: fileQueryKeys.directory(serverid, stackname, path),
-  queryFn: async () => {
-    const response = await getApiV1ServersServeridStacksStacknameFiles(
-      serverid,
-      stackname,
-      path ? { filePath: path } : undefined
-    );
-    return response.data;
-  },
-  staleTime: 0,
+type FileRequest<Body> = (serverid: number, stackname: string, body: Body) => Promise<unknown>;
+
+function useFileChange<Body>(send: FileRequest<Body>) {
+  const { serverId, stackName } = useServerStack();
+  const refresh = useRefreshListings();
+  return useMutation({
+    mutationFn: (body: Body) => send(serverId, stackName, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useRefreshListings() {
+  const { serverId, stackName } = useServerStack();
+  const queryClient = useQueryClient();
+  return () => {
+    queryClient.invalidateQueries({
+      queryKey: getGetApiV1ServersServeridStacksStacknameFilesQueryKey(serverId, stackName),
+    });
+  };
+}
+
+export const useFileMutations = () => ({
+  writeFile: useFileChange(postApiV1ServersServeridStacksStacknameFilesWrite),
+  createDirectory: useFileChange(postApiV1ServersServeridStacksStacknameFilesMkdir),
+  deleteFile: useFileChange(deleteApiV1ServersServeridStacksStacknameFilesDelete),
+  renameFile: useFileChange(postApiV1ServersServeridStacksStacknameFilesRename),
+  copyFile: useFileChange(postApiV1ServersServeridStacksStacknameFilesCopy),
+  chmodFile: useFileChange(postApiV1ServersServeridStacksStacknameFilesChmod),
+  chownFile: useFileChange(postApiV1ServersServeridStacksStacknameFilesChown),
+  uploadFile: useFileChange(postApiV1ServersServeridStacksStacknameFilesUpload),
 });
 
-export function useFileMutations({ serverid, stackname }: UseFileQueriesOptions) {
-  const queryClient = useQueryClient();
-
-  const invalidateDirectory = (path: string) => {
-    queryClient.invalidateQueries({
-      queryKey: fileQueryKeys.directory(serverid, stackname, path),
-    });
-    const parentPath = path.split('/').slice(0, -1).join('/');
-    if (parentPath !== path) {
-      queryClient.invalidateQueries({
-        queryKey: fileQueryKeys.directory(serverid, stackname, parentPath),
-      });
-    }
-  };
-
-  const writeFile = useMutation({
-    mutationFn: async (request: WriteFileRequest) => {
-      await postApiV1ServersServeridStacksStacknameFilesWrite(serverid, stackname, request);
-    },
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({
-        queryKey: fileQueryKeys.content(serverid, stackname, variables.path),
-      });
-      const parentPath = variables.path.split('/').slice(0, -1).join('/');
-      invalidateDirectory(parentPath);
-    },
-  });
-
-  const createDirectory = useMutation({
-    mutationFn: async (request: CreateDirectoryRequest) => {
-      await postApiV1ServersServeridStacksStacknameFilesMkdir(serverid, stackname, request);
-    },
-    onSuccess: (_, variables) => {
-      const parentPath = variables.path.split('/').slice(0, -1).join('/');
-      invalidateDirectory(parentPath);
-    },
-  });
-
-  const deleteFile = useMutation({
-    mutationFn: async (request: DeleteRequest2) => {
-      await deleteApiV1ServersServeridStacksStacknameFilesDelete(serverid, stackname, request);
-    },
-    onSuccess: (_, variables) => {
-      const parentPath = variables.path.split('/').slice(0, -1).join('/');
-      invalidateDirectory(parentPath);
-      queryClient.removeQueries({
-        queryKey: fileQueryKeys.content(serverid, stackname, variables.path),
-      });
-    },
-  });
-
-  const renameFile = useMutation({
-    mutationFn: async (request: RenameRequest) => {
-      await postApiV1ServersServeridStacksStacknameFilesRename(serverid, stackname, request);
-    },
-    onSuccess: (_, variables) => {
-      const oldParent = variables.old_path.split('/').slice(0, -1).join('/');
-      const newParent = variables.new_path.split('/').slice(0, -1).join('/');
-      invalidateDirectory(oldParent);
-      if (oldParent !== newParent) {
-        invalidateDirectory(newParent);
-      }
-      queryClient.removeQueries({
-        queryKey: fileQueryKeys.content(serverid, stackname, variables.old_path),
-      });
-    },
-  });
-
-  const copyFile = useMutation({
-    mutationFn: async (request: CopyRequest) => {
-      await postApiV1ServersServeridStacksStacknameFilesCopy(serverid, stackname, request);
-    },
-    onSuccess: (_, variables) => {
-      const targetParent = variables.target_path.split('/').slice(0, -1).join('/');
-      invalidateDirectory(targetParent);
-    },
-  });
-
-  const chmodFile = useMutation({
-    mutationFn: async (request: ChmodRequest) => {
-      await postApiV1ServersServeridStacksStacknameFilesChmod(serverid, stackname, request);
-    },
-    onSuccess: (_, variables) => {
-      const parentPath = variables.path.split('/').slice(0, -1).join('/');
-      invalidateDirectory(parentPath);
-    },
-  });
-
-  const chownFile = useMutation({
-    mutationFn: async (request: ChownRequest) => {
-      await postApiV1ServersServeridStacksStacknameFilesChown(serverid, stackname, request);
-    },
-    onSuccess: (_, variables) => {
-      const parentPath = variables.path.split('/').slice(0, -1).join('/');
-      invalidateDirectory(parentPath);
-    },
-  });
-
-  const uploadFile = useMutation({
-    mutationFn: async (
-      request: PostApiV1ServersServeridStacksStacknameFilesUploadBody & { filePath: string }
-    ) => {
-      await postApiV1ServersServeridStacksStacknameFilesUpload(serverid, stackname, request);
-    },
-    onSuccess: (_, variables) => {
-      const parentPath = variables.filePath.split('/').slice(0, -1).join('/');
-      invalidateDirectory(parentPath);
-    },
-  });
-
-  const listDirectory = async (path: string) => {
-    const response = await getApiV1ServersServeridStacksStacknameFiles(
-      serverid,
-      stackname,
-      path ? { filePath: path } : undefined
-    );
-    return response.data.entries ?? [];
-  };
-
+export function useFileReads() {
+  const { serverId, stackName } = useServerStack();
   return {
-    writeFile,
-    createDirectory,
-    deleteFile,
-    renameFile,
-    copyFile,
-    chmodFile,
-    chownFile,
-    uploadFile,
-    listDirectory,
-    invalidateDirectory,
+    listDirectory: async (path: string) =>
+      (await directoryQuery(serverId, stackName, path).queryFn()).entries,
+    readFile: async (filePath: string) =>
+      (await getApiV1ServersServeridStacksStacknameFilesRead(serverId, stackName, { filePath }))
+        .data,
+    downloadFile: async (filePath: string, filename: string) =>
+      downloadBlob(
+        await getApiV1ServersServeridStacksStacknameFilesDownload(serverId, stackName, {
+          filePath,
+          filename,
+        }),
+        filename
+      ),
   };
 }

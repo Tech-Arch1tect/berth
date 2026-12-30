@@ -65,6 +65,8 @@ beforeEach(() => {
   window.confirm = vi.fn(() => true);
   window.scrollTo = vi.fn();
   Element.prototype.scrollIntoView = vi.fn();
+  Element.prototype.setPointerCapture = vi.fn();
+  localStorage.clear();
 });
 afterEach(() => {
   cleanup();
@@ -133,7 +135,9 @@ const menu = (name: string, item: string) => {
   choose(item);
 };
 const closeButton = (path: string) =>
-  within(tab(path) as HTMLElement).getByRole('button', { name: 'Close' });
+  within(tab(path) as HTMLElement).getByRole('button', { name: /^Close/ });
+const focusedName = () => document.activeElement?.getAttribute('aria-label');
+const key = (name: string) => fireEvent.keyDown(document.activeElement as Element, { key: name });
 
 async function rename(name: string, to: string) {
   menu(name, 'Rename');
@@ -274,10 +278,188 @@ describe('open tabs', () => {
   });
 });
 
+it.each(['a"b.txt', 'a\\b].txt'])('opens a file named %s', async (name) => {
+  await openFiles({
+    [LIST]: listing(file('notes.txt'), file(name)),
+    [read(name)]: content(name, 'odd name'),
+  });
+  fireEvent.click(await screen.findByTitle(name));
+  await waitFor(() => expect(tabs()).toEqual([name]));
+  expect(editor().value).toBe('odd name');
+});
+
+describe('the tree by keyboard', () => {
+  const focusRow = (name: string) => screen.getByRole('treeitem', { name }).focus();
+
+  it('has one stop and moves with the arrow keys', async () => {
+    await openFiles();
+    const stops = screen.getAllByRole('treeitem').filter((item) => item.tabIndex === 0);
+    expect(stops.map((item) => item.getAttribute('aria-label'))).toEqual(['site']);
+    focusRow('site');
+    key('ArrowDown');
+    expect(focusedName()).toBe('notes.txt');
+    key('End');
+    expect(focusedName()).toBe('other.txt');
+    key('ArrowDown');
+    expect(focusedName()).toBe('other.txt');
+    key('ArrowUp');
+    expect(focusedName()).toBe('notes.txt');
+    key('Home');
+    expect(focusedName()).toBe('site');
+  });
+
+  it('opens and closes folders and goes back to the parent', async () => {
+    await openFiles();
+    focusRow('site');
+    const site = screen.getByRole('treeitem', { name: 'site' });
+    expect(site.getAttribute('aria-expanded')).toBe('false');
+    key('ArrowRight');
+    const child = await screen.findByRole('treeitem', { name: 'app.txt' });
+    expect(site.getAttribute('aria-expanded')).toBe('true');
+    expect(child.getAttribute('aria-level')).toBe('2');
+    key('ArrowRight');
+    key('ArrowDown');
+    expect(focusedName()).toBe('app.txt');
+    key('ArrowLeft');
+    expect(document.activeElement).toBe(site);
+    key('ArrowLeft');
+    expect(site.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('treeitem', { name: 'app.txt' })).toBeNull();
+  });
+
+  it('opens a file on Enter, and leaves keys on the actions button alone', async () => {
+    await openFiles();
+    actions('notes.txt')[0].focus();
+    key('Enter');
+    expect(tabs()).toEqual([]);
+    focusRow('notes.txt');
+    key('Enter');
+    await waitFor(() => expect(tabs()).toEqual(['notes.txt']));
+  });
+});
+
+describe('the tabs by keyboard', () => {
+  const activeTab = () => screen.getByRole('tab', { selected: true });
+
+  it('switch with the arrow keys and keep the focus', async () => {
+    await openFiles();
+    await open('notes.txt');
+    await open('other.txt');
+    activeTab().focus();
+    key('ArrowLeft');
+    expect(activeTab().textContent).toBe('notes.txt');
+    expect(document.activeElement).toBe(activeTab());
+    key('ArrowLeft');
+    expect(activeTab().textContent).toBe('other.txt');
+  });
+
+  it('close with Delete and focus the tab that takes over', async () => {
+    await openFiles();
+    await open('notes.txt');
+    await open('other.txt');
+    activeTab().focus();
+    key('Delete');
+    expect(tabs()).toEqual(['notes.txt']);
+    expect(document.activeElement).toBe(activeTab());
+  });
+
+  it('ask before Delete discards edits', async () => {
+    await openFiles();
+    await edit('notes.txt');
+    activeTab().focus();
+    key('Delete');
+    fireEvent.click(inDialog('Unsaved changes').getByRole('button', { name: 'Keep editing' }));
+    expect(editor().value).toBe('edited');
+  });
+});
+
+describe('the tree width', () => {
+  const divider = () => screen.getByRole('separator', { name: 'Resize the file tree' });
+  const width = () => Number(divider().getAttribute('aria-valuenow'));
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000);
+  });
+
+  it('changes with the arrow keys within its limits and is remembered', async () => {
+    await openFiles();
+    expect(width()).toBe(280);
+    divider().focus();
+    key('ArrowRight');
+    expect(width()).toBeGreaterThan(280);
+    const wider = width();
+    key('End');
+    expect(width()).toBe(500);
+    key('ArrowRight');
+    expect(width()).toBe(500);
+    key('Home');
+    expect(width()).toBe(200);
+    key('ArrowLeft');
+    expect(width()).toBe(200);
+    expect(wider).toBeLessThan(500);
+    cleanup();
+    await openFiles();
+    expect(width()).toBe(200);
+  });
+
+  it('follows a finger, also after passing a limit', async () => {
+    await openFiles();
+    fireEvent.pointerDown(divider(), { clientX: 280, pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerMove(divider(), { clientX: 900, pointerId: 1, pointerType: 'touch' });
+    expect(width()).toBe(500);
+    fireEvent.pointerMove(divider(), { clientX: 330, pointerId: 1, pointerType: 'touch' });
+    expect(width()).toBe(330);
+    fireEvent.pointerUp(divider(), { clientX: 330, pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerMove(divider(), { clientX: 400, pointerId: 1, pointerType: 'touch' });
+    expect(width()).toBe(330);
+  });
+});
+
+it('says that an open folder is empty', async () => {
+  await openFiles({ [list('site')]: listing() });
+  expect(screen.queryByText('Empty folder')).toBeNull();
+  fireEvent.click(row('site'));
+  expect(await screen.findByText('Empty folder')).toBeTruthy();
+});
+
+it('ignores a file dropped where it already is', async () => {
+  const { sent } = await openFiles();
+  fireEvent.click(row('site'));
+  await screen.findByTitle('app.txt');
+  fireEvent.drop(row('site'), { dataTransfer: { getData: () => 'site/app.txt' } });
+  fireEvent.drop(row('site'), { dataTransfer: { getData: () => 'site' } });
+  fireEvent.drop(row('site'), { dataTransfer: { getData: () => '' } });
+  await act(async () => undefined);
+  expect(sent('POST')).toEqual([]);
+  expect(toasts).toEqual([]);
+});
+
+it('shows permissions once, with the digits needed to change them', async () => {
+  await openFiles();
+  await open('notes.txt');
+  expect(screen.getByText('-rw-r--r-- (644)')).toBeTruthy();
+});
+
+it.each(['notes.txt', '<img src=x onerror=alert(1)>', '<b>bold.txt', 'a&amp;b.txt'])(
+  'drags %s with its icon and its name as plain text',
+  async (name) => {
+    await openFiles({
+      [LIST]: listing(...[...new Set(['notes.txt', name])].map((path) => file(path))),
+    });
+    const setDragImage = vi.fn();
+    fireEvent.dragStart(row(name), {
+      dataTransfer: { setData: vi.fn(), setDragImage, effectAllowed: '' },
+    });
+    const image = setDragImage.mock.calls[0][0] as HTMLElement;
+    expect(image.textContent?.trim()).toBe(name);
+    expect(image.querySelector('img, b')).toBeNull();
+    expect(image.querySelector('svg path')).toBeTruthy();
+  }
+);
+
 it('renames only the last part of a path', async () => {
   const { sent } = await openFiles();
   fireEvent.click(row('site'));
-  await waitFor(() => expect(screen.getAllByTitle('site')).toHaveLength(2));
+  await waitFor(() => expect(actions('site')).toHaveLength(2));
   fireEvent.click(actions('site')[1]);
   choose('Rename');
   fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'public' } });

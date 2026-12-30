@@ -60,7 +60,7 @@ export const MonacoEditor: React.FC<MonacoEditorProps> = ({
   const handleMount: OnMount = useCallback(
     (editorInstance: monaco.editor.IStandaloneCodeEditor) => {
       if (!readOnly) {
-        editorInstance.focus();
+        if (!document.activeElement?.matches('[role="tab"]:focus-visible')) editorInstance.focus();
 
         editorInstance.addAction({
           id: 'save-file',

@@ -1,175 +1,124 @@
-import React, { useState, useCallback, useEffect } from 'react';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
+import { useState, type ReactNode } from 'react';
+import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { BackBar } from '../../../../shared/components/BackBar';
 import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
+import { cn } from '../../../../shared/utils/cn';
+import { theme } from '../../../../shared/theme';
 import { ResizableDivider } from './ResizableDivider';
-import { SidebarPanel } from './SidebarPanel';
-import { EditorPanel } from './EditorPanel';
 
-const SIDEBAR_MIN_WIDTH = 200;
-const SIDEBAR_MAX_WIDTH_PERCENT = 50;
-const SIDEBAR_DEFAULT_WIDTH = 280;
-const SIDEBAR_STORAGE_KEY = 'berth-file-manager-sidebar-width';
-const SIDEBAR_COLLAPSED_STORAGE_KEY = 'berth-file-manager-sidebar-collapsed';
+const MIN_WIDTH = 200;
+const DEFAULT_WIDTH = 280;
+const WIDTH_KEY = 'berth-file-manager-sidebar-width';
+const COLLAPSED_KEY = 'berth-file-manager-sidebar-collapsed';
 
 interface FileManagerLayoutProps {
-  sidebar: React.ReactNode;
-  editor: React.ReactNode;
-  statusBar?: React.ReactNode;
-  toolbar?: React.ReactNode;
+  toolbar: ReactNode;
+  sidebar: ReactNode;
+  editor: ReactNode;
+  statusBar: ReactNode;
   mobilePane: 'explorer' | 'editor';
   onShowExplorer: () => void;
 }
 
-export const FileManagerLayout: React.FC<FileManagerLayoutProps> = ({
+export function FileManagerLayout({
+  toolbar,
   sidebar,
   editor,
   statusBar,
-  toolbar,
   mobilePane,
   onShowExplorer,
-}) => {
+}: FileManagerLayoutProps) {
   const isDesktop = useIsDesktop();
-  const [sidebarWidth, setSidebarWidth] = useState(() => {
-    const stored = localStorage.getItem(SIDEBAR_STORAGE_KEY);
-    return stored ? parseInt(stored, 10) : SIDEBAR_DEFAULT_WIDTH;
-  });
-
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
-    const stored = localStorage.getItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
-    return stored === 'true';
-  });
-
-  const [containerWidth, setContainerWidth] = useState(0);
-  const containerRef = React.useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const updateContainerWidth = () => {
-      if (containerRef.current) {
-        setContainerWidth(containerRef.current.offsetWidth);
-      }
-    };
-
-    updateContainerWidth();
-    window.addEventListener('resize', updateContainerWidth);
-    return () => window.removeEventListener('resize', updateContainerWidth);
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarWidth));
-  }, [sidebarWidth]);
-
-  useEffect(() => {
-    localStorage.setItem(SIDEBAR_COLLAPSED_STORAGE_KEY, String(sidebarCollapsed));
-  }, [sidebarCollapsed]);
-
-  const handleResize = useCallback(
-    (delta: number) => {
-      setSidebarWidth((prev) => {
-        const maxWidth = containerWidth * (SIDEBAR_MAX_WIDTH_PERCENT / 100);
-        const newWidth = prev + delta;
-        return Math.min(Math.max(newWidth, SIDEBAR_MIN_WIDTH), maxWidth);
-      });
-    },
-    [containerWidth]
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(
+    () => Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH
   );
+  const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === 'true');
 
-  const toggleSidebar = useCallback(() => {
-    setSidebarCollapsed((prev) => !prev);
-  }, []);
+  const maxWidth = Math.max(MIN_WIDTH, Math.floor((container?.offsetWidth ?? 0) / 2));
+  const resize = (wanted: number) => {
+    const next = Math.round(Math.min(Math.max(wanted, MIN_WIDTH), maxWidth));
+    localStorage.setItem(WIDTH_KEY, String(next));
+    setWidth(next);
+  };
+  const collapse = (next: boolean) => {
+    localStorage.setItem(COLLAPSED_KEY, String(next));
+    setCollapsed(next);
+  };
 
-  const effectiveSidebarWidth = sidebarCollapsed ? 0 : sidebarWidth;
-
-  if (!isDesktop) {
-    return (
-      <div className={cn('h-full flex flex-col overflow-hidden', theme.surface.panel)}>
-        {toolbar && (
-          <div className="flex-shrink-0 border-b border-zinc-200 dark:border-zinc-800">
-            {toolbar}
-          </div>
-        )}
-
-        <div className="flex-1 flex overflow-hidden">
-          <div
-            className={cn(
-              'w-full flex-col overflow-hidden bg-white dark:bg-zinc-900',
-              mobilePane === 'explorer' ? 'flex' : 'hidden'
-            )}
-          >
-            {sidebar}
-          </div>
-          <div
-            className={cn(
-              'w-full flex-col overflow-hidden bg-white dark:bg-zinc-900',
-              mobilePane === 'editor' ? 'flex' : 'hidden'
-            )}
-          >
-            <BackBar label="Files" onBack={onShowExplorer} />
-            <div className="flex flex-1 flex-col overflow-hidden">{editor}</div>
-          </div>
-        </div>
-
-        {statusBar && (
-          <div className="flex-shrink-0 border-t border-zinc-200 dark:border-zinc-800">
-            {statusBar}
-          </div>
-        )}
-      </div>
-    );
-  }
+  const border = 'border-zinc-200 dark:border-zinc-800';
+  const showSidebar = isDesktop ? !collapsed : mobilePane === 'explorer';
+  const showEditor = isDesktop || mobilePane === 'editor';
 
   return (
-    <div
-      ref={containerRef}
-      className={cn('h-full flex flex-col overflow-hidden', theme.surface.panel)}
-    >
-      {toolbar && (
-        <div className="flex-shrink-0 border-b border-zinc-200 dark:border-zinc-800">{toolbar}</div>
-      )}
+    <div className={cn('flex h-full flex-col', theme.surface.panel)}>
+      <div className={cn('shrink-0 border-b', border)}>{toolbar}</div>
 
-      <div className="flex-1 flex overflow-hidden">
-        <SidebarPanel
-          width={effectiveSidebarWidth}
-          collapsed={sidebarCollapsed}
-          onToggle={toggleSidebar}
-        >
-          {sidebar}
-        </SidebarPanel>
-
-        {!sidebarCollapsed && <ResizableDivider onResize={handleResize} />}
-
-        {sidebarCollapsed && (
-          <button
-            onClick={toggleSidebar}
+      <div ref={setContainer} className="flex min-h-0 flex-1 bg-white dark:bg-zinc-900">
+        {showSidebar && (
+          <div
             className={cn(
-              'flex-shrink-0 w-6 flex items-center justify-center',
-              'bg-zinc-100 dark:bg-zinc-800',
-              'border-r border-zinc-200 dark:border-zinc-700',
-              'hover:bg-zinc-200 dark:hover:bg-zinc-700',
-              'transition-colors cursor-pointer'
+              'flex flex-col overflow-hidden',
+              isDesktop ? 'max-w-[50%] shrink-0' : 'w-full'
             )}
-            title="Expand sidebar"
+            style={isDesktop ? { width } : undefined}
           >
-            <svg
-              className="w-4 h-4 text-zinc-500 dark:text-zinc-400"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-            </svg>
-          </button>
+            {isDesktop && (
+              <div
+                className={cn(
+                  'flex shrink-0 items-center justify-between border-b px-3 py-1',
+                  border,
+                  theme.surface.muted
+                )}
+              >
+                <span
+                  className={cn('text-xs font-bold uppercase tracking-wider', theme.text.muted)}
+                >
+                  Explorer
+                </span>
+                <button
+                  type="button"
+                  aria-label="Collapse sidebar"
+                  onClick={() => collapse(true)}
+                  className={cn(
+                    theme.buttons.icon,
+                    'min-h-[44px] min-w-[44px] pointer-fine:min-h-9 pointer-fine:min-w-9'
+                  )}
+                >
+                  <ChevronLeftIcon className="h-4 w-4" />
+                </button>
+              </div>
+            )}
+            <div className="min-h-0 flex-1">{sidebar}</div>
+          </div>
         )}
 
-        <EditorPanel>{editor}</EditorPanel>
+        {isDesktop &&
+          (collapsed ? (
+            <button
+              type="button"
+              aria-label="Expand sidebar"
+              onClick={() => collapse(false)}
+              className={cn(
+                'flex w-11 shrink-0 items-center justify-center border-r transition-colors hover:bg-zinc-200 pointer-fine:w-6 dark:hover:bg-zinc-700',
+                border,
+                theme.surface.muted,
+                theme.text.muted
+              )}
+            >
+              <ChevronRightIcon className="h-4 w-4" />
+            </button>
+          ) : (
+            <ResizableDivider width={width} min={MIN_WIDTH} max={maxWidth} onResize={resize} />
+          ))}
+
+        <div className={cn('min-w-0 flex-1 flex-col', showEditor ? 'flex' : 'hidden')}>
+          {!isDesktop && <BackBar label="Files" onBack={onShowExplorer} />}
+          <div className="min-h-0 flex-1">{editor}</div>
+        </div>
       </div>
 
-      {statusBar && (
-        <div className="flex-shrink-0 border-t border-zinc-200 dark:border-zinc-800">
-          {statusBar}
-        </div>
-      )}
+      <div className={cn('shrink-0 border-t', border)}>{statusBar}</div>
     </div>
   );
-};
+}

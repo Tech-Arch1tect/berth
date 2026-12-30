@@ -2,7 +2,7 @@ import type { FileEntry } from '../../../../api/generated/models';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { showToast } from '../../../../shared/utils/toast';
 import { useOperations } from '../../../operations/hooks/useOperations';
-import { useFileMutations } from '../../hooks/useFileQueries';
+import { useFileMutations, useFileReads, useRefreshListings } from '../../hooks/useFileQueries';
 import type { FileDialog } from '../../types';
 import { joinPath, parentOf } from '../../utils/movedPath';
 import { attributesForRequest } from '../../utils/permissions';
@@ -31,12 +31,14 @@ export function FileDialogs({
   onClose,
 }: FileDialogsProps) {
   const { serverId, stackName } = useServerStack();
-  const files = useFileMutations({ serverid: serverId, stackname: stackName });
+  const files = useFileMutations();
+  const { listDirectory } = useFileReads();
+  const refreshListings = useRefreshListings();
   const { startOperation } = useOperations({
     serverid: String(serverId),
     stackname: stackName,
     onOperationComplete: (success, exitCode) => {
-      files.invalidateDirectory('');
+      refreshListings();
       if (success) {
         showToast.success('Archive operation completed successfully');
       } else {
@@ -83,7 +85,7 @@ export function FileDialogs({
       return (
         <UploadDialog
           directory={directory}
-          listDirectory={files.listDirectory}
+          listDirectory={listDirectory}
           onUpload={async (file, options) => {
             await files.uploadFile.mutateAsync({
               file,

@@ -1,6 +1,6 @@
-import { useState, useCallback } from 'react';
+import { useState } from 'react';
 import type { FileContent } from '../../../api/generated/models';
-import { OpenTab } from '../types';
+import type { OpenTab } from '../types';
 import { isWithin, movedPath } from '../utils/movedPath';
 
 interface TabState {
@@ -21,7 +21,7 @@ const withoutTabs = ({ tabs, activeTabId }: TabState, closes: (tab: OpenTab) => 
 export function useTabs() {
   const [state, setState] = useState<TabState>({ tabs: [], activeTabId: null });
 
-  const updateTab = useCallback((tabId: string, update: (tab: OpenTab) => Partial<OpenTab>) => {
+  const updateTab = (tabId: string, update: (tab: OpenTab) => Partial<OpenTab>) =>
     setState((prev) => ({
       ...prev,
       tabs: prev.tabs.map((tab) => {
@@ -30,14 +30,11 @@ export function useTabs() {
         return { ...next, isDirty: next.content !== next.originalContent };
       }),
     }));
-  }, []);
 
-  const setActiveTab = useCallback((tabId: string) => {
-    setState((prev) => ({ ...prev, activeTabId: tabId }));
-  }, []);
-
-  const openTab = useCallback(
-    (file: FileContent) => {
+  return {
+    ...state,
+    setActiveTab: (tabId: string) => setState((prev) => ({ ...prev, activeTabId: tabId })),
+    openTab: (file: FileContent) => {
       setState(({ tabs }) => ({
         activeTabId: file.path,
         tabs: tabs.some((tab) => tab.id === file.path)
@@ -60,55 +57,29 @@ export function useTabs() {
         encoding: file.encoding,
       }));
     },
-    [updateTab]
-  );
-
-  const closeTabs = useCallback((tabIds: string[]) => {
-    setState((prev) => withoutTabs(prev, (tab) => tabIds.includes(tab.id)));
-  }, []);
-
-  const closeTabsWithin = useCallback((path: string) => {
-    setState((prev) => withoutTabs(prev, (tab) => isWithin(tab.path, path)));
-  }, []);
-
-  const moveTabs = useCallback((from: string, to: string) => {
-    setState((prev) => {
-      const { tabs, activeTabId } = withoutTabs(
-        prev,
-        (tab) => isWithin(tab.path, to) && !isWithin(tab.path, from)
-      );
-      return {
-        activeTabId: activeTabId && movedPath(activeTabId, from, to),
-        tabs: tabs.map((tab) => {
-          const path = movedPath(tab.path, from, to);
-          return { ...tab, id: path, path, name: fileName(path) };
-        }),
-      };
-    });
-  }, []);
-
-  const updateTabContent = useCallback(
-    (tabId: string, content: string) => updateTab(tabId, () => ({ content })),
-    [updateTab]
-  );
-
-  const markTabSaved = useCallback(
-    (tabId: string, content: string) =>
+    closeTabs: (closing: OpenTab[]) =>
+      setState((prev) => withoutTabs(prev, (tab) => closing.some(({ id }) => id === tab.id))),
+    closeTabsWithin: (path: string) =>
+      setState((prev) => withoutTabs(prev, (tab) => isWithin(tab.path, path))),
+    moveTabs: (from: string, to: string) =>
+      setState((prev) => {
+        const { tabs, activeTabId } = withoutTabs(
+          prev,
+          (tab) => isWithin(tab.path, to) && !isWithin(tab.path, from)
+        );
+        return {
+          activeTabId: activeTabId && movedPath(activeTabId, from, to),
+          tabs: tabs.map((tab) => {
+            const path = movedPath(tab.path, from, to);
+            return { ...tab, id: path, path, name: fileName(path) };
+          }),
+        };
+      }),
+    updateTabContent: (tabId: string, content: string) => updateTab(tabId, () => ({ content })),
+    markTabSaved: (tabId: string, content: string) =>
       updateTab(tabId, () => ({
         originalContent: content,
         size: new TextEncoder().encode(content).length,
       })),
-    [updateTab]
-  );
-
-  return {
-    ...state,
-    openTab,
-    closeTabs,
-    closeTabsWithin,
-    moveTabs,
-    setActiveTab,
-    updateTabContent,
-    markTabSaved,
   };
 }
