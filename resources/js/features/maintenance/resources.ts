@@ -33,6 +33,12 @@ export interface Entry {
   deletionBlocked?: string;
 }
 
+interface Related {
+  title: string;
+  kind: Kind;
+  items: { id: string; name: string }[];
+}
+
 interface KindInfo {
   label: string;
   noun: string;
@@ -54,7 +60,8 @@ const IN_USE = { label: 'In use', tone: 'success' } as const;
 const UNUSED = { label: 'Unused', tone: 'neutral' } as const;
 
 const shortId = (id: string) => id.substring(0, 12);
-const size = (bytes: number): Cell => ['Size', formatBytes(bytes), bytes];
+const size = (bytes: number): Cell =>
+  bytes < 0 ? ['Size', 'unknown', null] : ['Size', formatBytes(bytes), bytes];
 const created = (time: string): Cell => ['Created', formatDate(time), timeValue(time)];
 const containerCount = (count: number) => `${count} container${count === 1 ? '' : 's'}`;
 
@@ -192,6 +199,42 @@ const cacheEntry = (record: BuildCacheInfo): Entry => ({
     ID: record.id,
   },
 });
+
+export const relatedTo = (info: MaintenanceInfo, kind: Kind, { id, name }: Entry): Related[] => {
+  const { containers } = info.container_summary;
+  if (kind !== 'containers') {
+    const users = containers.filter(
+      (container) =>
+        (kind === 'images' && container.image_id === id) ||
+        (kind === 'volumes' && container.volumes?.includes(name)) ||
+        (kind === 'networks' && container.networks?.includes(name))
+    );
+    return [{ title: 'Used by', kind: 'containers', items: users }];
+  }
+  const container = containers.find((candidate) => candidate.id === id);
+  if (!container) return [];
+  return [
+    {
+      title: 'Image',
+      kind: 'images',
+      items: info.image_summary.images
+        .filter((image) => image.id === container.image_id)
+        .map((image) => ({ id: image.id, name: imageName(image) })),
+    },
+    {
+      title: 'Volumes',
+      kind: 'volumes',
+      items: (container.volumes ?? []).map((volume) => ({ id: volume, name: volume })),
+    },
+    {
+      title: 'Networks',
+      kind: 'networks',
+      items: info.network_summary.networks.filter((network) =>
+        container.networks?.includes(network.name)
+      ),
+    },
+  ];
+};
 
 export const KIND_INFO: Record<Kind, KindInfo> = {
   images: {

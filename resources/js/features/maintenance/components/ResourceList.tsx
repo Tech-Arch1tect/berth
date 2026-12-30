@@ -1,4 +1,4 @@
-import { Link } from '@tanstack/react-router';
+import { Link, type LinkProps } from '@tanstack/react-router';
 import { TrashIcon } from '@heroicons/react/24/outline';
 import { ApiError } from '../../../api/client';
 import {
@@ -12,14 +12,14 @@ import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
 import { CopyButton } from '../../../shared/components/CopyButton';
 import { DetailPane, DetailPanel } from '../../../shared/components/DetailPane';
-import { KeyValueCard, Rows, Tag } from '../../../shared/components/Details';
+import { KeyValueCard, Rows, Section, Tag } from '../../../shared/components/Details';
 import { FilterChip } from '../../../shared/components/FilterChip';
 import { Table, type Column } from '../../../shared/components/Table';
 import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
 import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 import { STATE_LABELS, type Kind, type MaintenanceSearch, type State } from '../maintenanceSearch';
-import { KIND_INFO, isComposeLabel, stackOf, type Entry } from '../resources';
+import { KIND_INFO, isComposeLabel, relatedTo, stackOf, type Entry } from '../resources';
 
 interface ResourceListProps {
   serverid: number;
@@ -27,6 +27,7 @@ interface ResourceListProps {
   info: MaintenanceInfo;
   search: MaintenanceSearch;
   onSearch: (change: Partial<MaintenanceSearch>) => void;
+  linkTo: (search: MaintenanceSearch) => LinkProps;
   canWrite: boolean;
 }
 
@@ -36,6 +37,7 @@ export function ResourceList({
   info,
   search,
   onSearch,
+  linkTo,
   canWrite,
 }: ResourceListProps) {
   const { label, noun, hasStack = false, deletable, defaultSort, entries } = KIND_INFO[kind];
@@ -170,6 +172,9 @@ export function ResourceList({
     );
   };
 
+  const related = selected
+    ? relatedTo(info, kind, selected).filter(({ items }) => items.length > 0)
+    : [];
   const labels = Object.entries(selected?.labels ?? {});
   const composeLabels = labels.filter(([name]) => isComposeLabel(name));
 
@@ -235,10 +240,33 @@ export function ResourceList({
                 <Rows
                   values={{
                     Stack: stackLink(selected),
-                    ...Object.fromEntries(selected.cells),
+                    ...Object.fromEntries(
+                      selected.cells.filter(([header]) =>
+                        related.every(({ title }) => title !== header)
+                      )
+                    ),
                     ...selected.facts,
                   }}
                 />
+                {related.map(({ title, kind: tab, items }) => (
+                  <Section key={title} title={title}>
+                    <ul>
+                      {items.map(({ id, name }) => (
+                        <li key={id}>
+                          <Link
+                            {...linkTo({ tab, item: id })}
+                            className={cn(
+                              'flex min-h-[44px] items-center break-all text-sm hover:underline',
+                              theme.text.info
+                            )}
+                          >
+                            {name}
+                          </Link>
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                ))}
                 {deletable &&
                   (selected.deletionBlocked ? (
                     <p className={cn('text-sm', theme.text.muted)}>{selected.deletionBlocked}</p>

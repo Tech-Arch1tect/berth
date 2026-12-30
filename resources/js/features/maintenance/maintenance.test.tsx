@@ -36,6 +36,9 @@ const container = (name: string, change: Partial<ContainerInfo> = {}): Container
   id: `${name}-0123456789abcdef`,
   name,
   image: 'nginx:1',
+  image_id: 'aaaaaaaaaaaaaaaa',
+  volumes: [],
+  networks: [],
   state: 'running',
   status: 'Up 2 hours',
   created: CREATED,
@@ -342,6 +345,73 @@ describe('the lists', () => {
     await open('?tab=volumes', {}, false);
     expect(names()).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /^delete/i })).toBeNull();
+  });
+});
+
+describe('what uses what', () => {
+  const connected = {
+    [INFO]: reply(
+      info([
+        container('app-web', { volumes: ['app_data'], networks: ['bridge'] }),
+        container('job'),
+      ])
+    ),
+  };
+
+  it.each([
+    ['volumes', 'app_data', ['app', 'app-web']],
+    ['networks', 'bridge', ['app-web']],
+    ['images', 'nginx:1', ['app-web', 'job']],
+    ['containers', 'app-web', ['nginx:1', 'app_data', 'bridge']],
+    ['containers', 'job', ['nginx:1']],
+  ])('of %s names for %s: %s', async (tab, name, expected) => {
+    await open(`?tab=${tab}`, connected);
+    await click('button', name);
+    expect(
+      details()
+        .getAllByRole('link')
+        .map((link) => link.textContent)
+    ).toEqual(expected);
+  });
+
+  it('leads from a volume to the container that uses it', async () => {
+    const { router } = await open('?tab=volumes&item=app_data', connected);
+    fireEvent.click(details().getByRole('link', { name: 'app-web' }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 30)));
+    expect(screen.getByRole('region', { name: 'Container details' })).toBeTruthy();
+    expect(router.state.location.search).toEqual({
+      tab: 'containers',
+      item: 'app-web-0123456789abcdef',
+    });
+  });
+
+  it('claims nothing when the agent does not send it yet', async () => {
+    const old = { volumes: null, networks: null, image_id: '' } as unknown as ContainerInfo;
+    await open('?tab=volumes&item=app_data', {
+      [INFO]: reply(info([container('app-web', old)])),
+    });
+    expect(details().queryByText('Used by')).toBeNull();
+    expect(details().getByText(/A container still mounts this volume/)).toBeTruthy();
+  });
+});
+
+describe('volumes Docker cannot measure', () => {
+  const share = {
+    [INFO]: reply(info(undefined, [volume('data', { size: 2048 }), volume('share', { size: -1 })])),
+  };
+
+  it('are listed with an unknown size after the others', async () => {
+    await open('?tab=volumes', share);
+    expect(names()).toEqual(['data', 'share']);
+    expect(within(screen.getByRole('row', { name: /share/ })).getByText('unknown')).toBeTruthy();
+  });
+
+  it('are named beside the total, which cannot include them', async () => {
+    await open('', share);
+    expect(screen.getByText(/without 1 volume Docker cannot measure/)).toBeTruthy();
+    cleanup();
+    await open();
+    expect(screen.queryByText(/cannot measure/)).toBeNull();
   });
 });
 

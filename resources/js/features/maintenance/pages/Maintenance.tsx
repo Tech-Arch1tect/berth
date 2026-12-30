@@ -105,6 +105,7 @@ export default function Maintenance() {
                   kind={tab}
                   info={info}
                   search={search}
+                  linkTo={linkTo}
                   onSearch={(change) =>
                     void navigate({
                       ...linkTo({ ...search, ...change }),

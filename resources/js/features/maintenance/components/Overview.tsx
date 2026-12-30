@@ -42,6 +42,7 @@ interface OverviewProps {
 
 export function Overview({ info, linkTo }: OverviewProps) {
   const system = info.system_info;
+  const unmeasured = info.volume_summary.volumes.filter(({ size }) => size < 0).length;
 
   const row = (kind: Kind) => {
     const { label, icon: Icon, count, size, unusedSize, entries } = KIND_INFO[kind];
@@ -98,6 +99,8 @@ export function Overview({ info, linkTo }: OverviewProps) {
             {formatBytes(totalDiskUsage(info))}
           </span>
           used by Docker
+          {unmeasured > 0 &&
+            `, without ${unmeasured} ${unmeasured === 1 ? 'volume' : 'volumes'} Docker cannot measure`}
         </h2>
         <ul className="divide-y divide-zinc-200 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {KINDS.map(row)}
