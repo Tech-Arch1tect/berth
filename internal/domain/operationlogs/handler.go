@@ -29,15 +29,7 @@ func NewHandler(db *gorm.DB, service *Service, logger *zap.Logger, operationTime
 }
 
 func (h *Handler) ListOperationLogs(c echo.Context) error {
-	params := NewListOperationLogsParamsFromQuery(map[string]string{
-		"page":       c.QueryParam("page"),
-		"page_size":  c.QueryParam("page_size"),
-		"search":     c.QueryParam("search"),
-		"server_id":  c.QueryParam("server_id"),
-		"stack_name": c.QueryParam("stack_name"),
-		"command":    c.QueryParam("command"),
-		"status":     c.QueryParam("status"),
-	})
+	params := NewListOperationLogsParamsFromQuery(c.QueryParams())
 
 	logs, total, err := h.service.ListOperationLogs(params, nil)
 	if err != nil {
@@ -58,15 +50,7 @@ func (h *Handler) ListUserOperationLogs(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusUnauthorized, "User not authenticated")
 	}
 
-	params := NewListOperationLogsParamsFromQuery(map[string]string{
-		"page":       c.QueryParam("page"),
-		"page_size":  c.QueryParam("page_size"),
-		"search":     c.QueryParam("search"),
-		"server_id":  c.QueryParam("server_id"),
-		"stack_name": c.QueryParam("stack_name"),
-		"command":    c.QueryParam("command"),
-		"status":     c.QueryParam("status"),
-	})
+	params := NewListOperationLogsParamsFromQuery(c.QueryParams())
 	params.UserID = userID
 
 	logs, total, err := h.service.ListOperationLogs(params, principal.Key())

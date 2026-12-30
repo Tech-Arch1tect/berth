@@ -2,6 +2,7 @@ package operationlogs
 
 import (
 	"fmt"
+	"net/url"
 	"strconv"
 	"time"
 
@@ -407,32 +408,30 @@ type ListOperationLogsParams struct {
 	DaysBack   *int
 }
 
-func NewListOperationLogsParamsFromQuery(params map[string]string) ListOperationLogsParams {
-	page, _ := strconv.Atoi(params["page"])
+func NewListOperationLogsParamsFromQuery(params url.Values) ListOperationLogsParams {
+	page, _ := strconv.Atoi(params.Get("page"))
 	if page < 1 {
 		page = 1
 	}
 
-	pageSize, _ := strconv.Atoi(params["page_size"])
+	pageSize, _ := strconv.Atoi(params.Get("page_size"))
 	if pageSize < 1 || pageSize > 100 {
 		pageSize = 20
 	}
 
 	var daysBack *int
-	if daysBackStr := params["days_back"]; daysBackStr != "" {
-		if days, err := strconv.Atoi(daysBackStr); err == nil && days > 0 {
-			daysBack = &days
-		}
+	if days, err := strconv.Atoi(params.Get("days_back")); err == nil && days > 0 {
+		daysBack = &days
 	}
 
 	return ListOperationLogsParams{
 		Page:       page,
 		PageSize:   pageSize,
-		SearchTerm: params["search"],
-		ServerID:   params["server_id"],
-		StackName:  params["stack_name"],
-		Command:    params["command"],
-		Status:     params["status"],
+		SearchTerm: params.Get("search"),
+		ServerID:   params.Get("server_id"),
+		StackName:  params.Get("stack_name"),
+		Command:    params.Get("command"),
+		Status:     params.Get("status"),
 		DaysBack:   daysBack,
 	}
 }
