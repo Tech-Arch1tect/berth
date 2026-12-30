@@ -1,32 +1,21 @@
-export interface CreateArchiveRequest {
-  format: ArchiveFormat;
-  output_path: string;
-  include_paths?: string[];
-  exclude_patterns?: string[];
-  compression?: string;
-}
+import type {
+  FileEntry,
+  PostApiV1ServersServeridStacksStacknameFilesUploadBody,
+} from '../../api/generated/models';
 
-export interface ExtractArchiveRequest {
-  archive_path: string;
-  destination_path?: string;
-  overwrite?: boolean;
-  create_dirs?: boolean;
-}
+export type UploadOptions = Omit<
+  PostApiV1ServersServeridStacksStacknameFilesUploadBody,
+  'file' | 'filePath'
+>;
 
-export type ArchiveFormat = 'zip' | 'tar' | 'tar.gz';
+export type FileAttributes = Omit<UploadOptions, 'create_only'>;
 
-export type FileOperation =
-  | 'create'
-  | 'edit'
-  | 'delete'
-  | 'rename'
-  | 'copy'
-  | 'chmod'
-  | 'chown'
-  | 'mkdir'
-  | 'upload'
-  | 'create_archive'
-  | 'extract_archive';
+export type FileDialog =
+  | { operation: 'create' | 'mkdir' | 'upload' | 'create_archive'; directory: string }
+  | {
+      operation: 'rename' | 'copy' | 'move' | 'chmod' | 'chown' | 'extract_archive' | 'delete';
+      entry: FileEntry;
+    };
 
 export interface OpenTab {
   id: string;

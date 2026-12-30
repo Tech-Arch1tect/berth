@@ -1,5 +1,6 @@
 import React from 'react';
 import type { FileEntry } from '../../../../api/generated/models';
+import { FolderArrowDownIcon } from '@heroicons/react/24/outline';
 import { ContextMenu, ContextMenuItem } from './ContextMenu';
 
 interface FileContextMenuProps {
@@ -10,6 +11,7 @@ interface FileContextMenuProps {
   onClose: () => void;
   onOpen: (file: FileEntry) => void;
   onRename: (file: FileEntry) => void;
+  onMove: (file: FileEntry) => void;
   onCopy: (file: FileEntry) => void;
   onCopyPath: (file: FileEntry) => void;
   onDownload: (file: FileEntry) => void;
@@ -34,6 +36,7 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
   onClose,
   onOpen,
   onRename,
+  onMove,
   onCopy,
   onCopyPath,
   onDownload,
@@ -84,6 +87,13 @@ export const FileContextMenu: React.FC<FileContextMenuProps> = ({
       ),
       disabled: !canWrite,
       onClick: () => onRename(file),
+    },
+    {
+      id: 'move',
+      label: 'Move to...',
+      icon: <FolderArrowDownIcon className="w-4 h-4" />,
+      disabled: !canWrite,
+      onClick: () => onMove(file),
     },
     {
       id: 'copy',

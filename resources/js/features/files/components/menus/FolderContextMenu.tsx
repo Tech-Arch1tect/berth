@@ -1,5 +1,6 @@
 import React from 'react';
 import type { FileEntry } from '../../../../api/generated/models';
+import { FolderArrowDownIcon } from '@heroicons/react/24/outline';
 import { ContextMenu, ContextMenuItem } from './ContextMenu';
 
 interface FolderContextMenuProps {
@@ -12,6 +13,7 @@ interface FolderContextMenuProps {
   onNewFolder: (folder: FileEntry) => void;
   onUpload: (folder: FileEntry) => void;
   onRename: (folder: FileEntry) => void;
+  onMove: (folder: FileEntry) => void;
   onChmod: (folder: FileEntry) => void;
   onChown: (folder: FileEntry) => void;
   onCreateArchive: (folder: FileEntry) => void;
@@ -28,6 +30,7 @@ export const FolderContextMenu: React.FC<FolderContextMenuProps> = ({
   onNewFolder,
   onUpload,
   onRename,
+  onMove,
   onChmod,
   onChown,
   onCreateArchive,
@@ -100,6 +103,13 @@ export const FolderContextMenu: React.FC<FolderContextMenuProps> = ({
       ),
       disabled: !canWrite,
       onClick: () => onRename(folder),
+    },
+    {
+      id: 'move',
+      label: 'Move to...',
+      icon: <FolderArrowDownIcon className="w-4 h-4" />,
+      disabled: !canWrite,
+      onClick: () => onMove(folder),
     },
     { id: 'sep-2', label: '', separator: true },
     {

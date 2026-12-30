@@ -136,9 +136,9 @@ const closeButton = (path: string) =>
 
 async function rename(name: string, to: string) {
   menu(name, 'Rename');
-  fireEvent.change(screen.getByPlaceholderText('New name'), { target: { value: to } });
+  fireEvent.change(screen.getByLabelText('New name'), { target: { value: to } });
   press('Rename');
-  await waitFor(() => expect(screen.queryByPlaceholderText('New name')).toBeNull());
+  await waitFor(() => expect(screen.queryByLabelText('New name')).toBeNull());
 }
 
 describe('unsaved edits', () => {
@@ -260,8 +260,8 @@ describe('open tabs', () => {
     await edit('site/app.txt');
     await open('notes.txt');
     menu('site', 'Delete');
-    expect(inDialog('Delete Directory').getByText(/unsaved changes.*app\.txt/i)).toBeTruthy();
-    fireEvent.click(inDialog('Delete Directory').getByRole('button', { name: 'Delete' }));
+    expect(inDialog('Delete folder').getByText(/unsaved changes.*app\.txt/i)).toBeTruthy();
+    fireEvent.click(inDialog('Delete folder').getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(tabs()).toEqual(['notes.txt']));
   });
 
@@ -279,7 +279,7 @@ it('renames only the last part of a path', async () => {
   await waitFor(() => expect(screen.getAllByTitle('site')).toHaveLength(2));
   fireEvent.click(actions('site')[1]);
   press('Rename');
-  fireEvent.change(screen.getByPlaceholderText('New name'), { target: { value: 'public' } });
+  fireEvent.change(screen.getByLabelText('New name'), { target: { value: 'public' } });
   press('Rename');
   await waitFor(() => expect(sent('POST')).toHaveLength(1));
   expect(sent('POST')[0].body).toEqual({ old_path: 'site/site', new_path: 'site/public' });
@@ -296,8 +296,7 @@ describe('errors', () => {
     });
     menu('notes.txt', item);
     fireEvent.click(inDialog(title).getByRole('button', { name: title }));
-    await waitFor(() => expect(toasts).toEqual(['operation not permitted']));
-    expect(screen.getByRole('dialog', { name: title })).toBeTruthy();
+    expect((await inDialog(title).findByRole('alert')).textContent).toBe('operation not permitted');
   });
 
   it('show why a save failed and keep the edits', async () => {

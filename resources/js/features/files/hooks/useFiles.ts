@@ -3,7 +3,6 @@ import { downloadBlob } from '../../../shared/utils/download';
 import {
   getApiV1ServersServeridStacksStacknameFilesRead,
   getApiV1ServersServeridStacksStacknameFilesDownload,
-  getApiV1ServersServeridStacksStacknameFilesStats,
 } from '../../../api/generated/files/files';
 
 interface UseFilesOptions {
@@ -33,17 +32,5 @@ export const useFiles = ({ serverid, stackname }: UseFilesOptions) => {
     [serverid, stackname]
   );
 
-  const getDirectoryStats = useCallback(
-    async (path?: string) => {
-      const response = await getApiV1ServersServeridStacksStacknameFilesStats(
-        serverid,
-        stackname,
-        path ? { filePath: path } : undefined
-      );
-      return response.data;
-    },
-    [serverid, stackname]
-  );
-
-  return { readFile, downloadFile, getDirectoryStats };
+  return { readFile, downloadFile };
 };

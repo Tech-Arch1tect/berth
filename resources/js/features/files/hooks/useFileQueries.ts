@@ -41,6 +41,19 @@ const fileQueryKeys = {
     }),
 };
 
+export const directoryQuery = (serverid: number, stackname: string, path: string) => ({
+  queryKey: fileQueryKeys.directory(serverid, stackname, path),
+  queryFn: async () => {
+    const response = await getApiV1ServersServeridStacksStacknameFiles(
+      serverid,
+      stackname,
+      path ? { filePath: path } : undefined
+    );
+    return response.data;
+  },
+  staleTime: 0,
+});
+
 export function useFileMutations({ serverid, stackname }: UseFileQueriesOptions) {
   const queryClient = useQueryClient();
 
@@ -173,5 +186,3 @@ export function useFileMutations({ serverid, stackname }: UseFileQueriesOptions)
     invalidateDirectory,
   };
 }
-
-export { fileQueryKeys };

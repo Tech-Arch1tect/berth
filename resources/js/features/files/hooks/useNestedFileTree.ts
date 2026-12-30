@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import type { DirectoryListing, FileEntry } from '../../../api/generated/models';
-import { getApiV1ServersServeridStacksStacknameFiles } from '../../../api/generated/files/files';
+import type { FileEntry } from '../../../api/generated/models';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { isWithin, movedPath } from '../utils/movedPath';
-import { fileQueryKeys } from './useFileQueries';
+import { directoryQuery } from './useFileQueries';
 
 interface UseNestedFileTreeOptions {
   serverid: number;
@@ -26,17 +25,8 @@ export function useNestedFileTree({
 
   const queries = useQueries({
     queries: paths.map((path) => ({
-      queryKey: fileQueryKeys.directory(serverid, stackname, path),
-      queryFn: async (): Promise<DirectoryListing> => {
-        const response = await getApiV1ServersServeridStacksStacknameFiles(
-          serverid,
-          stackname,
-          path ? { filePath: path } : undefined
-        );
-        return response.data;
-      },
+      ...directoryQuery(serverid, stackname, path),
       enabled,
-      staleTime: 0,
       gcTime: 5 * 60 * 1000,
       refetchOnWindowFocus: true,
       refetchOnMount: true,

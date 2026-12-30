@@ -7,15 +7,11 @@ import { EditorArea } from './editor';
 import { FileContextMenu, FolderContextMenu, TabContextMenu, TreeContextMenu } from './menus';
 import { StatusBar } from './StatusBar';
 import { FileManagerToolbar } from './FileManagerToolbar';
-import { FileOperationModal } from './modals/FileOperationModal';
-import { FileUploadModal } from './modals/FileUploadModal';
-import { ChmodModal } from './modals/ChmodModal';
-import { ChownModal } from './modals/ChownModal';
-import { ArchiveOperationModal } from './modals/ArchiveOperationModal';
+import { FileDialogs } from './modals/FileDialogs';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { EmptyState } from '../../../shared/components/EmptyState';
-import { useFileManager } from '../hooks/useFileManager';
+import { useFiles } from '../hooks/useFiles';
 import { useNestedFileTree } from '../hooks/useNestedFileTree';
 import { useTabs } from '../hooks/useTabs';
 import { useContextMenu } from '../../../shared/hooks/useContextMenu';
@@ -23,11 +19,11 @@ import { cn } from '../../../shared/utils/cn';
 import { ExclamationTriangleIcon, LockClosedIcon } from '@heroicons/react/24/outline';
 import { useServerStack } from '../../../shared/contexts/ServerStackContext';
 import type { FileEntry } from '../../../api/generated/models';
-import { OpenTab } from '../types';
+import type { FileDialog, OpenTab } from '../types';
 import { showToast } from '../../../shared/utils/toast';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { useFileMutations } from '../hooks/useFileQueries';
-import { isWithin } from '../utils/movedPath';
+import { isWithin, joinPath } from '../utils/movedPath';
 
 interface FileManagerProps {
   canRead: boolean;
@@ -37,7 +33,8 @@ interface FileManagerProps {
 export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) => {
   const { serverId, stackName } = useServerStack();
 
-  const fm = useFileManager({ serverid: serverId, stackname: stackName, canRead, canWrite });
+  const { readFile, downloadFile } = useFiles({ serverid: serverId, stackname: stackName });
+  const [dialog, setDialog] = React.useState<FileDialog | null>(null);
 
   const {
     tabs,
@@ -79,13 +76,13 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
   const handleOpenFile = useCallback(
     async (entry: FileEntry) => {
       try {
-        openTab(await fm.readFile(entry.path));
+        openTab(await readFile(entry.path));
         setMobilePane('editor');
       } catch (error) {
         showToast.error(messageFromApiError(error, `Failed to open ${entry.name}`));
       }
     },
-    [openTab, fm]
+    [openTab, readFile]
   );
 
   const fileTree = useNestedFileTree({
@@ -105,20 +102,20 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
     [moveTabs, fileTree]
   );
 
-  const handleOperationConfirm = async (data: Parameters<typeof fm.handleOperationConfirm>[0]) => {
-    await fm.handleOperationConfirm(data);
-    if ('old_path' in data) {
-      followMove(data.old_path, data.new_path);
-    } else if (fm.currentOperation === 'delete' && 'path' in data) {
-      closeTabsWithin(data.path);
-      fileTree.removePath(data.path);
+  const openDialog = (next: FileDialog) => {
+    if (canWrite) {
+      setDialog(next);
+    } else {
+      showToast.error('You do not have permission to modify files in this stack');
     }
   };
+  const openInRoot = (operation: 'create' | 'mkdir' | 'upload' | 'create_archive') => () =>
+    openDialog({ operation, directory: '' });
 
   const handleMove = useCallback(
     async (sourcePath: string, targetDirectory: string) => {
       const fileName = sourcePath.split('/').pop() || '';
-      const newPath = targetDirectory ? `${targetDirectory}/${fileName}` : fileName;
+      const newPath = joinPath(targetDirectory, fileName);
 
       try {
         await mutations.renameFile.mutateAsync({
@@ -194,128 +191,19 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
     }
   };
 
-  const handleFileOpen = useCallback(
-    (file: FileEntry) => {
-      handleOpenFile(file);
-    },
-    [handleOpenFile]
-  );
-
-  const handleFileRename = useCallback(
-    (file: FileEntry) => {
-      fm.handleFileOperation('rename', file);
-    },
-    [fm]
-  );
-
-  const handleFileCopy = useCallback(
-    (file: FileEntry) => {
-      fm.handleFileOperation('copy', file);
-    },
-    [fm]
-  );
-
-  const handleFileCopyPath = useCallback((file: FileEntry) => {
-    navigator.clipboard.writeText(file.path);
+  const copyPath = ({ path }: { path: string }) => {
+    navigator.clipboard.writeText(path);
     showToast.success('Path copied to clipboard');
-  }, []);
+  };
 
-  const handleFileDownload = useCallback(
-    (file: FileEntry) => {
-      fm.handleDownload(file);
-    },
-    [fm]
-  );
-
-  const handleFileChmod = useCallback(
-    (file: FileEntry) => {
-      fm.handleFileOperation('chmod', file);
-    },
-    [fm]
-  );
-
-  const handleFileChown = useCallback(
-    (file: FileEntry) => {
-      fm.handleFileOperation('chown', file);
-    },
-    [fm]
-  );
-
-  const handleFileDelete = useCallback(
-    (file: FileEntry) => {
-      fm.handleFileOperation('delete', file);
-    },
-    [fm]
-  );
-
-  const handleNewFile = useCallback(
-    (folder: FileEntry) => {
-      fm.handleFileOperation('create', undefined, folder.path);
-    },
-    [fm]
-  );
-
-  const handleNewFolder = useCallback(
-    (folder: FileEntry) => {
-      fm.handleFileOperation('mkdir', undefined, folder.path);
-    },
-    [fm]
-  );
-
-  const handleUpload = useCallback(
-    (folder: FileEntry) => {
-      fm.handleFileOperation('upload', undefined, folder.path);
-    },
-    [fm]
-  );
-
-  const handleNewFileInRoot = useCallback(() => {
-    fm.handleFileOperation('create', undefined, '');
-  }, [fm]);
-
-  const handleNewFolderInRoot = useCallback(() => {
-    fm.handleFileOperation('mkdir', undefined, '');
-  }, [fm]);
-
-  const handleUploadToRoot = useCallback(() => {
-    fm.handleFileOperation('upload', undefined, '');
-  }, [fm]);
-
-  const handleCreateArchive = useCallback(
-    (entry: FileEntry) => {
-      fm.handleFileOperation('create_archive', entry, entry.path);
-    },
-    [fm]
-  );
-
-  const handleCreateArchiveOfRoot = useCallback(() => {
-    fm.handleFileOperation(
-      'create_archive',
-      {
-        name: '.',
-        path: '',
-        is_directory: true,
-        size: 0,
-        mode: '',
-        mod_time: '',
-        owner: '',
-        group: '',
-      },
-      ''
-    );
-  }, [fm]);
-
-  const handleExtractArchive = useCallback(
-    (file: FileEntry) => {
-      fm.handleFileOperation('extract_archive', file);
-    },
-    [fm]
-  );
-
-  const handleTabCopyPath = useCallback((tab: OpenTab) => {
-    navigator.clipboard.writeText(tab.path);
-    showToast.success('Path copied to clipboard');
-  }, []);
+  const handleDownload = async (file: FileEntry) => {
+    try {
+      await downloadFile(file.path, file.name);
+      showToast.success(`Downloaded ${file.name} successfully`);
+    } catch (error) {
+      showToast.error(messageFromApiError(error, `Failed to download ${file.name}`));
+    }
+  };
 
   if (!canRead) {
     return (
@@ -392,9 +280,9 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
     <FileManagerToolbar
       canRead={canRead}
       canWrite={canWrite}
-      onCreateFolder={() => fm.handleFileOperation('mkdir', undefined, '')}
-      onCreateFile={() => fm.handleFileOperation('create', undefined, '')}
-      onUpload={() => fm.handleFileOperation('upload', undefined, '')}
+      onCreateFolder={openInRoot('mkdir')}
+      onCreateFile={openInRoot('create')}
+      onUpload={openInRoot('upload')}
     />
   );
 
@@ -415,15 +303,16 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         file={fileMenu.data}
         canWrite={canWrite}
         onClose={fileMenu.close}
-        onOpen={handleFileOpen}
-        onRename={handleFileRename}
-        onCopy={handleFileCopy}
-        onCopyPath={handleFileCopyPath}
-        onDownload={handleFileDownload}
-        onChmod={handleFileChmod}
-        onChown={handleFileChown}
-        onExtractArchive={handleExtractArchive}
-        onDelete={handleFileDelete}
+        onOpen={handleOpenFile}
+        onRename={(entry) => openDialog({ operation: 'rename', entry })}
+        onMove={(entry) => openDialog({ operation: 'move', entry })}
+        onCopy={(entry) => openDialog({ operation: 'copy', entry })}
+        onCopyPath={copyPath}
+        onDownload={handleDownload}
+        onChmod={(entry) => openDialog({ operation: 'chmod', entry })}
+        onChown={(entry) => openDialog({ operation: 'chown', entry })}
+        onExtractArchive={(entry) => openDialog({ operation: 'extract_archive', entry })}
+        onDelete={(entry) => openDialog({ operation: 'delete', entry })}
       />
 
       <FolderContextMenu
@@ -432,14 +321,15 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         folder={folderMenu.data}
         canWrite={canWrite}
         onClose={folderMenu.close}
-        onNewFile={handleNewFile}
-        onNewFolder={handleNewFolder}
-        onUpload={handleUpload}
-        onRename={handleFileRename}
-        onChmod={handleFileChmod}
-        onChown={handleFileChown}
-        onCreateArchive={handleCreateArchive}
-        onDelete={handleFileDelete}
+        onNewFile={({ path }) => openDialog({ operation: 'create', directory: path })}
+        onNewFolder={({ path }) => openDialog({ operation: 'mkdir', directory: path })}
+        onUpload={({ path }) => openDialog({ operation: 'upload', directory: path })}
+        onRename={(entry) => openDialog({ operation: 'rename', entry })}
+        onMove={(entry) => openDialog({ operation: 'move', entry })}
+        onChmod={(entry) => openDialog({ operation: 'chmod', entry })}
+        onChown={(entry) => openDialog({ operation: 'chown', entry })}
+        onCreateArchive={({ path }) => openDialog({ operation: 'create_archive', directory: path })}
+        onDelete={(entry) => openDialog({ operation: 'delete', entry })}
       />
 
       <TabContextMenu
@@ -450,7 +340,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         onCloseTab={(tab) => requestClose([tab])}
         onCloseOthers={(tab) => requestClose(tabs.filter((other) => other.id !== tab.id))}
         onCloseAll={() => requestClose(tabs)}
-        onCopyPath={handleTabCopyPath}
+        onCopyPath={copyPath}
       />
 
       <TreeContextMenu
@@ -458,23 +348,23 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         position={treeMenu.position}
         canWrite={canWrite}
         onClose={treeMenu.close}
-        onNewFile={handleNewFileInRoot}
-        onNewFolder={handleNewFolderInRoot}
-        onUpload={handleUploadToRoot}
-        onCreateArchive={handleCreateArchiveOfRoot}
+        onNewFile={openInRoot('create')}
+        onNewFolder={openInRoot('mkdir')}
+        onUpload={openInRoot('upload')}
+        onCreateArchive={openInRoot('create_archive')}
       />
 
-      <FileOperationModal
-        isOpen={fm.isOperationModalOpen}
-        operation={fm.currentOperation}
-        selectedFile={fm.selectedFile}
-        targetDirectory={fm.targetDirectory}
-        unsavedFiles={unsavedTabs
-          .filter((tab) => fm.selectedFile && isWithin(tab.path, fm.selectedFile.path))
-          .map((tab) => tab.path)}
-        onClose={fm.closeOperationModal}
-        onConfirm={handleOperationConfirm}
-        getDirectoryStats={fm.getDirectoryStats}
+      <FileDialogs
+        dialog={dialog}
+        unsavedFilesIn={(path) =>
+          unsavedTabs.filter((tab) => isWithin(tab.path, path)).map((tab) => tab.path)
+        }
+        onMoved={followMove}
+        onDeleted={(path) => {
+          closeTabsWithin(path);
+          fileTree.removePath(path);
+        }}
+        onClose={() => setDialog(null)}
       />
 
       <ConfirmationModal
@@ -495,40 +385,6 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         message={`Discard your changes to ${discardedFiles.join(', ')}?`}
         confirmText="Discard changes"
         cancelText="Keep editing"
-      />
-
-      <FileUploadModal
-        isOpen={fm.isUploadModalOpen}
-        targetDirectory={fm.targetDirectory}
-        onClose={fm.closeUploadModal}
-        onUpload={fm.handleFileUpload}
-        listDirectory={fm.listDirectory}
-        getDirectoryStats={fm.getDirectoryStats}
-      />
-
-      <ChmodModal
-        isOpen={fm.isChmodModalOpen}
-        entry={fm.selectedFile}
-        loading={fm.loading}
-        onClose={fm.closeChmodModal}
-        onConfirm={fm.handleChmodConfirm}
-      />
-
-      <ChownModal
-        isOpen={fm.isChownModalOpen}
-        entry={fm.selectedFile}
-        loading={fm.loading}
-        onClose={fm.closeChownModal}
-        onConfirm={fm.handleChownConfirm}
-      />
-
-      <ArchiveOperationModal
-        isOpen={fm.isArchiveModalOpen}
-        operation={fm.archiveOperation}
-        selectedFile={fm.selectedFile || undefined}
-        onClose={fm.closeArchiveModal}
-        onCreateArchive={fm.handleCreateArchive}
-        onExtractArchive={fm.handleExtractArchive}
       />
     </div>
   );
