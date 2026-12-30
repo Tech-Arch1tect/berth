@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"net/http"
 	"testing"
 
 	"berth/internal/domain/imageupdates"
@@ -73,6 +74,58 @@ func TestImageUpdatesWithAuth(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, 400, resp.StatusCode)
 	})
+}
+
+func TestServerImageUpdatesTellCheckedImagesApart(t *testing.T) {
+	t.Parallel()
+	app := SetupTestApp(t)
+	user := &e2etesting.TestUser{Username: "checked", Email: "checked@example.com", Password: "password123"}
+	app.CreateAdminTestUser(t, user)
+	client := app.SessionHelper.SimulateLogin(t, app.AuthHelper, user.Username, user.Password)
+	agent, server := app.CreateTestServerWithAgent(t, "checked-server")
+
+	for name, row := range map[string]imageupdates.ContainerImageUpdate{
+		"current": {LatestRepoDigest: "sha256:new"},
+		"old":     {LatestRepoDigest: "sha256:new", UpdateAvailable: true},
+		"pulled":  {LatestRepoDigest: "sha256:new", UpdateAvailable: true},
+		"broken":  {CheckError: "registry refused"},
+	} {
+		row.ServerID, row.StackName, row.ContainerName, row.CurrentImageName = server.ID, "web", name, "ghcr.io/acme/"+name+":1"
+		require.NoError(t, app.DB.Create(&row).Error)
+	}
+	names := func(updates []imageupdates.ImageUpdate) []string {
+		found := []string{}
+		for _, update := range updates {
+			found = append(found, update.ContainerName)
+		}
+		return found
+	}
+	list := func() imageupdates.ImageUpdatesData {
+		resp, err := client.Get("/api/v1/servers/" + Itoa(server.ID) + "/image-updates")
+		require.NoError(t, err)
+		require.Equal(t, 200, resp.StatusCode)
+		var result response.Response[imageupdates.ImageUpdatesData]
+		require.NoError(t, resp.GetJSON(&result))
+		return result.Data
+	}
+
+	digest := func(container, digest string) map[string]any {
+		return map[string]any{"stack_name": "web", "container_name": container, "repo_digests": []string{"x@" + digest}}
+	}
+	agent.RegisterJSONHandler("/api/images/running", []map[string]any{
+		digest("current", "sha256:new"), digest("old", "sha256:old"), digest("pulled", "sha256:new"),
+	})
+	live := list()
+	assert.ElementsMatch(t, []string{"old", "broken"}, names(live.Updates))
+	assert.ElementsMatch(t, []string{"current", "pulled"}, names(live.UpToDate))
+	assert.False(t, live.ChecksEnabled)
+
+	agent.RegisterHandler("/api/images/running", func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	stored := list()
+	assert.ElementsMatch(t, []string{"old", "pulled", "broken"}, names(stored.Updates))
+	assert.ElementsMatch(t, []string{"current"}, names(stored.UpToDate))
 }
 
 func TestImageUpdatesNonAdmin(t *testing.T) {

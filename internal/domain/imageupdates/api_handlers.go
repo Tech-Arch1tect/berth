@@ -27,7 +27,10 @@ type ImageUpdate struct {
 }
 
 type ImageUpdatesData struct {
-	Updates []ImageUpdate `json:"updates"`
+	Updates           []ImageUpdate `json:"updates"`
+	UpToDate          []ImageUpdate `json:"up_to_date,omitempty"`
+	ChecksEnabled     bool          `json:"checks_enabled"`
+	SkippedRegistries []string      `json:"skipped_registries,omitempty"`
 }
 
 type APIHandler struct {
@@ -62,7 +65,11 @@ func (h *APIHandler) ListAvailableUpdates(c echo.Context) error {
 		accessibleUpdates = append(accessibleUpdates, toImageUpdate(update))
 	}
 
-	return response.OK(c, ImageUpdatesData{Updates: accessibleUpdates})
+	return response.OK(c, ImageUpdatesData{
+		Updates:           accessibleUpdates,
+		ChecksEnabled:     h.service.enabled,
+		SkippedRegistries: h.service.SkippedRegistries(),
+	})
 }
 
 func (h *APIHandler) ListServerUpdates(c echo.Context) error {
@@ -76,7 +83,7 @@ func (h *APIHandler) ListServerUpdates(c echo.Context) error {
 		return response.Internal(c, "Failed to fetch updates")
 	}
 
-	allUpdates, err := h.service.GetServerUpdates(serverID)
+	checked, err := h.service.GetServerUpdates(serverID)
 	if err != nil {
 		h.logger.Error("failed to fetch server updates",
 			zap.Error(err),
@@ -85,15 +92,23 @@ func (h *APIHandler) ListServerUpdates(c echo.Context) error {
 		return response.Internal(c, "Failed to fetch updates")
 	}
 
-	accessibleUpdates := make([]ImageUpdate, 0)
-	for _, update := range allUpdates {
+	data := ImageUpdatesData{
+		Updates:           make([]ImageUpdate, 0),
+		ChecksEnabled:     h.service.enabled,
+		SkippedRegistries: h.service.SkippedRegistries(),
+	}
+	for _, update := range checked {
 		if !scope.AllowsStack(serverID, update.StackName) {
 			continue
 		}
-		accessibleUpdates = append(accessibleUpdates, toImageUpdate(update))
+		if update.UpdateAvailable || update.CheckError != "" {
+			data.Updates = append(data.Updates, toImageUpdate(update))
+		} else {
+			data.UpToDate = append(data.UpToDate, toImageUpdate(update))
+		}
 	}
 
-	return response.OK(c, ImageUpdatesData{Updates: accessibleUpdates})
+	return response.OK(c, data)
 }
 
 func toImageUpdate(update ContainerImageUpdate) ImageUpdate {

@@ -637,7 +637,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("GET", "/api/v1/servers/{serverid}/image-updates").
 		Tags("image-updates").
 		Summary("List server image updates").
-		Description("Returns container images with available updates for a specific server").
+		Description("Returns the checked container images of a server. updates holds those with an available update or a failed check, up_to_date the others. checks_enabled and skipped_registries say what is not checked at all").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		Response(http.StatusOK, response.Response[imageupdates.ImageUpdatesData]{}, "List of server image updates").
 		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "Invalid server ID").

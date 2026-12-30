@@ -6,7 +6,11 @@ import (
 
 	"berth/e2e"
 	e2etesting "berth/e2e/internal/harness"
+	"berth/internal/domain/imageupdates"
 	"berth/internal/domain/rbac/permnames"
+	"berth/internal/pkg/response"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestAuthzImageUpdatesGlobalList(t *testing.T) {
@@ -53,6 +57,23 @@ func TestAuthzImageUpdatesServerScopedList(t *testing.T) {
 
 	t.Run("unauthenticated returns 401", func(t *testing.T) {
 		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodGet, Path: listURL}, "", 401)
+	})
+	t.Run("up-to-date images of stacks outside the scope are left out", func(t *testing.T) {
+		for _, name := range []string{"mine", "other"} {
+			require.NoError(t, app.DB.Create(&imageupdates.ContainerImageUpdate{
+				ServerID: f.Server.ID, StackName: name, ContainerName: name + "-c1", CurrentImageName: name + ":1",
+			}).Error)
+		}
+		_, token, _ := f.UserWithRole("mine-reader", f.Server, permnames.StacksRead, "mine")
+		resp, err := app.HTTPClient.Request(&e2etesting.RequestOptions{
+			Method: http.MethodGet, Path: listURL, Headers: map[string]string{"Authorization": bearer(token)},
+		})
+		require.NoError(t, err)
+		require.Equal(t, 200, resp.StatusCode)
+		var result response.Response[imageupdates.ImageUpdatesData]
+		require.NoError(t, resp.GetJSON(&result))
+		require.Len(t, result.Data.UpToDate, 1)
+		require.Equal(t, "mine", result.Data.UpToDate[0].StackName)
 	})
 	t.Run("JWT with stacks.read on a different server returns 403", func(t *testing.T) {
 		assertStatus(t, app, &e2etesting.RequestOptions{Method: http.MethodGet, Path: listURL}, bearer(jwtOtherServer), 403)

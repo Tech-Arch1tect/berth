@@ -8,7 +8,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -170,14 +172,9 @@ func (s *Service) checkServer(serverID uint) {
 		})
 	}
 
-	disabledRegistriesList := make([]string, 0, len(s.disabledRegistries))
-	for registry := range s.disabledRegistries {
-		disabledRegistriesList = append(disabledRegistriesList, registry)
-	}
-
 	reqPayload := CheckImageUpdatesRequest{
 		RegistryCredentials: agentCredentials,
-		DisabledRegistries:  disabledRegistriesList,
+		DisabledRegistries:  s.SkippedRegistries(),
 	}
 
 	ctx, cancel := context.WithTimeout(s.ctx, 5*time.Minute)
@@ -460,12 +457,14 @@ func (s *Service) enrichWithLiveDigests(serverID uint, updates []ContainerImageU
 				zap.Bool("update_available", update.UpdateAvailable),
 			)
 		}
-		if update.UpdateAvailable || update.CheckError != "" {
-			enriched = append(enriched, update)
-		}
+		enriched = append(enriched, update)
 	}
 
 	return enriched, nil
+}
+
+func (s *Service) SkippedRegistries() []string {
+	return slices.Sorted(maps.Keys(s.disabledRegistries))
 }
 
 func (s *Service) Stop() {

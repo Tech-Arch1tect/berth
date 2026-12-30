@@ -7,6 +7,7 @@
   },
   "body": {
     "data": {
+      "checks_enabled": false,
       "updates": []
     },
     "success": true
