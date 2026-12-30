@@ -3,7 +3,7 @@ import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { Table } from '../../../shared/components/Table';
 import { formatBytes } from '../../../shared/utils/formatters';
-import { getContainerStatusBadge } from '../../stacks/utils/statusHelpers';
+import { ContainerStatusBadge } from './StatusBadges';
 import { CircleStackIcon, TrashIcon } from '@heroicons/react/24/outline';
 import type { ContainerInfo } from '../../../api/generated/models';
 import { containerDeleteBlockedReason } from '../deletions';
@@ -23,11 +23,6 @@ export const MaintenanceContainersTab: React.FC<MaintenanceContainersTabProps> =
   isDeleting,
   canWrite,
 }) => {
-  const getStatusBadge = (status: string) => {
-    const badgeInfo = getContainerStatusBadge(status);
-    return <span className={badgeInfo.className}>{badgeInfo.label}</span>;
-  };
-
   const deleteButton = (container: ContainerInfo) => {
     const blocked = containerDeleteBlockedReason(container);
     return (
@@ -106,7 +101,7 @@ export const MaintenanceContainersTab: React.FC<MaintenanceContainersTabProps> =
             key: 'state',
             header: 'State',
             sortValue: (container) => container.state,
-            render: (container) => getStatusBadge(container.state),
+            render: (container) => <ContainerStatusBadge status={container.state} />,
           },
           {
             key: 'status',
@@ -140,7 +135,7 @@ export const MaintenanceContainersTab: React.FC<MaintenanceContainersTabProps> =
                 <p className={cn('truncate text-sm font-medium', theme.text.strong)}>
                   {container.name}
                 </p>
-                {getStatusBadge(container.state)}
+                <ContainerStatusBadge status={container.state} />
               </div>
               <p className={cn('truncate text-xs', theme.text.muted)}>{container.image}</p>
               <p className={cn('flex flex-wrap items-center gap-x-2 text-xs', theme.text.muted)}>

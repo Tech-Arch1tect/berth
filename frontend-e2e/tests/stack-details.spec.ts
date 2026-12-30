@@ -100,6 +100,18 @@ test.describe('stack details page', () => {
     await expect(page.getByText(/health issues/i)).toBeVisible();
   });
 
+  test('has nothing wider than a phone screen', async ({ page, api, auth }) => {
+    const admin = await api.seedAdmin();
+    const server = await api.seedServerWithAgent('atlas-prod');
+    await mockStackDetailEndpoints(api, server);
+
+    await auth.loginDirectly(admin);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(`/servers/${server.serverId}/stacks/${STACK_NAME}`);
+    await expect(page.getByRole('button', { name: 'nginx', exact: true })).toBeVisible();
+    expect(await page.locator('main').evaluate((main) => main.scrollWidth)).toBe(390);
+  });
+
   test('shows the stack name in the toolbar header', async ({ page, api, auth }) => {
     const admin = await api.seedAdmin();
     const server = await api.seedServerWithAgent('atlas-prod');

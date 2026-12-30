@@ -1,103 +1,101 @@
-import type { FC, ReactNode } from 'react';
-import type { Network, Volume } from '../../../../api/generated/models';
-import { LoadError } from '../../../../shared/components/LoadError';
-import type { Loadable } from '../../hooks/stackQueries';
+import type { ComponentType } from 'react';
 import {
   ChevronRightIcon,
   CircleStackIcon,
   Cog6ToothIcon,
+  FolderIcon,
   GlobeAltIcon,
 } from '@heroicons/react/24/outline';
-
-interface ResourcesListPanelProps {
-  networks: Loadable<Network[]>;
-  volumes: Loadable<Volume[]>;
-  onSelectNetwork: (name: string) => void;
-  onSelectVolume: (name: string) => void;
-  onSelectEnvironment: () => void;
-}
+import type { Network, Volume } from '../../../../api/generated/models';
+import { LoadError } from '../../../../shared/components/LoadError';
+import { cn } from '../../../../shared/utils/cn';
+import { theme } from '../../../../shared/theme';
+import type { Loadable } from '../../hooks/stackQueries';
+import { isMount, volumeLabel } from '../../utils/volumes';
+import type { SidebarSelection } from '../sidebar/types';
+import { Section } from './details';
 
 interface RowProps {
-  icon: ReactNode;
+  icon: ComponentType<{ className?: string }>;
   label: string;
-  meta?: string;
-  active?: boolean;
+  note?: string | false;
   onClick: () => void;
 }
 
-const Row: FC<RowProps> = ({ icon, label, meta, active, onClick }) => (
+const Row = ({ icon: Icon, label, note, onClick }: RowProps) => (
   <button
     type="button"
     onClick={onClick}
     className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left transition-colors hover:border-teal-400 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-600"
   >
-    <span className="flex-shrink-0 text-zinc-400">{icon}</span>
-    <div className="min-w-0 flex-1">
-      <div className="truncate font-medium text-zinc-900 dark:text-zinc-100">{label}</div>
-      {meta && <div className="text-xs text-zinc-500 dark:text-zinc-400">{meta}</div>}
-    </div>
-    {active === false && (
-      <span className="flex-shrink-0 text-xs text-zinc-400 dark:text-zinc-500">inactive</span>
-    )}
-    <ChevronRightIcon className="h-5 w-5 flex-shrink-0 text-zinc-400" />
+    <Icon className={cn('h-5 w-5 shrink-0', theme.text.subtle)} />
+    <span className={cn('min-w-0 flex-1 truncate font-medium', theme.text.strong)}>{label}</span>
+    {note && <span className={cn('shrink-0 text-xs', theme.text.subtle)}>{note}</span>}
+    <ChevronRightIcon className={cn('h-5 w-5 shrink-0', theme.text.subtle)} />
   </button>
 );
 
-const SectionHeading: FC<{ children: ReactNode }> = ({ children }) => (
-  <div className="px-1 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500">
-    {children}
-  </div>
+const None = ({ children }: { children: string }) => (
+  <p className={cn('text-sm italic', theme.text.subtle)}>{children}</p>
 );
 
-export const ResourcesListPanel: FC<ResourcesListPanelProps> = ({
-  networks,
-  volumes,
-  onSelectNetwork,
-  onSelectVolume,
-  onSelectEnvironment,
-}) => {
+interface ResourcesListPanelProps {
+  networks: Loadable<Network[]>;
+  volumes: Loadable<Volume[]>;
+  onSelect: (selection: SidebarSelection) => void;
+}
+
+export function ResourcesListPanel({ networks, volumes, onSelect }: ResourcesListPanelProps) {
+  const realVolumes = volumes.data?.filter((volume) => !isMount(volume));
+  const mounts = volumes.data?.filter(isMount) ?? [];
+  const volumeRow = (volume: Volume, icon: RowProps['icon'], missing: string) => (
+    <Row
+      key={volume.name}
+      icon={icon}
+      label={volumeLabel(volume)}
+      note={!volume.exists && missing}
+      onClick={() => onSelect({ type: 'volume', volumeName: volume.name })}
+    />
+  );
+
   return (
-    <div className="space-y-2 p-4">
-      <SectionHeading>Networks</SectionHeading>
-      <LoadError what="networks" query={networks} />
-      {networks.data?.length === 0 && (
-        <div className="px-1 text-sm italic text-zinc-500 dark:text-zinc-400">
-          No networks defined.
+    <div className="space-y-6 p-4">
+      <Section title="Networks">
+        <div className="space-y-2">
+          <LoadError what="networks" query={networks} />
+          {networks.data?.length === 0 && <None>No networks defined.</None>}
+          {networks.data?.map((network) => (
+            <Row
+              key={network.name}
+              icon={GlobeAltIcon}
+              label={network.name}
+              note={!network.exists && 'not created'}
+              onClick={() => onSelect({ type: 'network', networkName: network.name })}
+            />
+          ))}
         </div>
-      )}
-      {networks.data?.map((network) => (
-        <Row
-          key={network.name}
-          icon={<GlobeAltIcon className="h-5 w-5" />}
-          label={network.name}
-          active={network.exists}
-          onClick={() => onSelectNetwork(network.name)}
-        />
-      ))}
-
-      <SectionHeading>Volumes</SectionHeading>
-      <LoadError what="volumes" query={volumes} />
-      {volumes.data?.length === 0 && (
-        <div className="px-1 text-sm italic text-zinc-500 dark:text-zinc-400">
-          No volumes defined.
+      </Section>
+      <Section title="Volumes">
+        <div className="space-y-2">
+          <LoadError what="volumes" query={volumes} />
+          {realVolumes?.length === 0 && <None>No volumes defined.</None>}
+          {realVolumes?.map((volume) => volumeRow(volume, CircleStackIcon, 'not created'))}
         </div>
+      </Section>
+      {mounts.length > 0 && (
+        <Section title="Mounted folders">
+          <div className="space-y-2">
+            {mounts.map((volume) => volumeRow(volume, FolderIcon, 'not in use'))}
+          </div>
+        </Section>
       )}
-      {volumes.data?.map((volume) => (
+      <Section title="Configuration">
         <Row
-          key={volume.name}
-          icon={<CircleStackIcon className="h-5 w-5" />}
-          label={volume.name}
-          active={volume.exists}
-          onClick={() => onSelectVolume(volume.name)}
+          icon={Cog6ToothIcon}
+          label="Environment Variables"
+          onClick={() => onSelect({ type: 'environment' })}
         />
-      ))}
-
-      <SectionHeading>Configuration</SectionHeading>
-      <Row
-        icon={<Cog6ToothIcon className="h-5 w-5" />}
-        label="Environment Variables"
-        onClick={onSelectEnvironment}
-      />
+      </Section>
     </div>
   );
-};
+}

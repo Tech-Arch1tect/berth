@@ -1,13 +1,12 @@
 import { useGetApiV1ServersServeridStacksStackname } from '../../../api/generated/stacks/stacks';
-import { messageFromApiError } from '../../../shared/utils/api-errors';
 
 interface UseStackDetailsParams {
   serverid: number;
   stackname: string;
 }
 
-export const useStackDetails = ({ serverid, stackname }: UseStackDetailsParams) => {
-  const query = useGetApiV1ServersServeridStacksStackname(serverid, stackname, {
+export const useStackDetails = ({ serverid, stackname }: UseStackDetailsParams) =>
+  useGetApiV1ServersServeridStacksStackname(serverid, stackname, {
     query: {
       staleTime: 1 * 1000,
       refetchInterval: 120 * 1000,
@@ -29,14 +28,3 @@ export const useStackDetails = ({ serverid, stackname }: UseStackDetailsParams) 
       },
     },
   });
-
-  return {
-    ...query,
-
-    data: query.data,
-
-    error: query.error
-      ? new Error(messageFromApiError(query.error, 'Unable to connect to the Docker stack.'))
-      : null,
-  };
-};

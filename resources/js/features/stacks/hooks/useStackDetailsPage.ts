@@ -1,5 +1,22 @@
-import { useState, useCallback } from 'react';
-import { useStackDetails } from './useStackDetails';
+import { useState } from 'react';
+import {
+  PERM_BACKUPS_MANAGE,
+  PERM_BACKUPS_READ,
+  PERM_BACKUPS_RESTORE,
+  PERM_FILES_READ,
+  PERM_FILES_WRITE,
+  PERM_LOGS_READ,
+  PERM_SECRETS_MANAGE,
+  PERM_STACKS_MANAGE,
+} from '../../../shared/constants/permissions';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
+import { copyToClipboard } from '../../../shared/utils/clipboard';
+import { downloadBlob } from '../../../shared/utils/download';
+import { showToast } from '../../../shared/utils/toast';
+import { showOutcome, useOperations } from '../../operations/hooks/useOperations';
+import { startingText } from '../../operations/utils/operationText';
+import type { QuickOperations } from '../components/QuickActions';
+import { generateStackDocumentation } from '../utils/generateStackDocumentation';
 import {
   useStackEnvironment,
   useStackNetworks,
@@ -7,19 +24,10 @@ import {
   useStackStats,
   useStackVolumes,
 } from './stackQueries';
+import { useStackDetails } from './useStackDetails';
 import { useStackWebSocket } from './useStackWebSocket';
-import { showOutcome, useOperations } from '../../operations/hooks/useOperations';
-import { showToast } from '../../../shared/utils/toast';
-import { messageFromApiError } from '../../../shared/utils/api-errors';
-import { OperationRequest } from '../../operations/types';
-import { startingText } from '../../operations/utils/operationText';
-import {
-  generateStackDocumentation,
-  downloadMarkdown,
-  copyToClipboard,
-} from '../utils/generateStackDocumentation';
 
-export interface UseStackDetailsPageOptions {
+interface UseStackDetailsPageOptions {
   serverid: number;
   stackname: string;
   showStats?: boolean;
@@ -30,23 +38,21 @@ export function useStackDetailsPage({
   stackname,
   showStats = false,
 }: UseStackDetailsPageOptions) {
-  const [advancedOperationsOpen, setAdvancedOperationsOpen] = useState(false);
-  const [quickOperation, setQuickOperation] = useState<string>();
-
-  const stackDetailsQuery = useStackDetails({ serverid, stackname });
-  const networksQuery = useStackNetworks(serverid, stackname);
-  const volumesQuery = useStackVolumes(serverid, stackname);
-  const environmentQuery = useStackEnvironment(serverid, stackname);
-  const stackStatsQuery = useStackStats(serverid, stackname, showStats);
+  const [running, setRunning] = useState<QuickOperations['running']>();
+  const details = useStackDetails({ serverid, stackname });
+  const networks = useStackNetworks(serverid, stackname);
+  const volumes = useStackVolumes(serverid, stackname);
+  const environment = useStackEnvironment(serverid, stackname);
+  const stats = useStackStats(serverid, stackname, showStats);
   const { connectionStatus } = useStackWebSocket({ serverid, stackname });
-  const { data: permissions = [] } = useStackPermissions(serverid, stackname);
+  const { data: granted = [] } = useStackPermissions(serverid, stackname);
 
-  const handleRefreshAll = async () => {
+  const refresh = async () => {
     const results = await Promise.all([
-      stackDetailsQuery.refetch(),
-      networksQuery.refetch(),
-      volumesQuery.refetch(),
-      environmentQuery.refetch(),
+      details.refetch(),
+      networks.refetch(),
+      volumes.refetch(),
+      environment.refetch(),
     ]);
     if (results.some((result) => result.isError)) showToast.error('Some data failed to refresh');
   };
@@ -55,84 +61,58 @@ export function useStackDetailsPage({
     serverid,
     stackname,
     onFinished: (outcome) => {
-      setQuickOperation(undefined);
+      setRunning(undefined);
       showOutcome(outcome);
-      void handleRefreshAll();
+      void refresh();
     },
   });
 
-  const handleQuickOperation = async (operation: OperationRequest) => {
-    const { command, services } = operation;
-    const [service] = services;
-    setQuickOperation(service ? `${command}:${service}` : `stack:${command}`);
+  const run = async (command: string, service?: string) => {
+    setRunning({ command, service });
     showToast.info(startingText(command, service ?? `stack ${stackname}`));
     try {
-      await startOperation(operation);
+      await startOperation({ command, options: [], services: service ? [service] : [] });
     } catch (error) {
-      setQuickOperation(undefined);
+      setRunning(undefined);
       showToast.error(messageFromApiError(error, 'Failed to start operation'));
     }
   };
 
-  const handleCopyDocumentation = useCallback(async () => {
-    if (!stackDetailsQuery.data) return;
-
-    try {
-      const documentation = generateStackDocumentation(stackDetailsQuery.data);
-      await copyToClipboard(documentation);
-      showToast.success('Documentation copied to clipboard');
-    } catch (error) {
-      console.error('Failed to copy documentation:', error);
-      showToast.error('Failed to copy documentation');
-    }
-  }, [stackDetailsQuery.data]);
-
-  const handleDownloadDocumentation = useCallback(() => {
-    if (!stackDetailsQuery.data) return;
-
-    try {
-      const documentation = generateStackDocumentation(stackDetailsQuery.data);
-      downloadMarkdown(documentation, `${stackDetailsQuery.data.name}-documentation.md`);
-      showToast.success('Documentation downloaded successfully');
-    } catch (error) {
-      console.error('Failed to download documentation:', error);
-      showToast.error('Failed to download documentation');
-    }
-  }, [stackDetailsQuery.data]);
+  const documentation = () => (details.data ? generateStackDocumentation(details.data) : '');
 
   return {
-    advancedOperationsOpen,
-    setAdvancedOperationsOpen,
-    quickOperationState: { isRunning: !!quickOperation, operation: quickOperation },
-
-    stackDetails: stackDetailsQuery.data,
-    updatedAt: stackDetailsQuery.dataUpdatedAt,
-    networks: networksQuery,
-    volumes: volumesQuery,
-    environment: environmentQuery,
-    stackStats: stackStatsQuery.data,
-    permissions,
+    details,
+    networks,
+    volumes,
+    environment,
+    stats,
     connectionStatus,
-
-    loading: stackDetailsQuery.isLoading,
-    statsLoading: stackStatsQuery.isLoading,
-
-    isFetching:
-      stackDetailsQuery.isFetching ||
-      networksQuery.isFetching ||
-      volumesQuery.isFetching ||
-      environmentQuery.isFetching ||
-      stackStatsQuery.isFetching,
-
-    error: stackDetailsQuery.error,
-    statsError: stackStatsQuery.error
-      ? new Error(messageFromApiError(stackStatsQuery.error, 'The server did not answer.'))
-      : null,
-
-    handleQuickOperation,
-    handleRefreshAll,
-    handleCopyDocumentation,
-    handleDownloadDocumentation,
-    refetch: stackDetailsQuery.refetch,
+    isFetching: [details, networks, volumes, environment, stats].some((query) => query.isFetching),
+    permissions: {
+      canManage: granted.includes(PERM_STACKS_MANAGE),
+      canViewLogs: granted.includes(PERM_LOGS_READ),
+      canViewFiles: granted.includes(PERM_FILES_READ),
+      canWriteFiles: granted.includes(PERM_FILES_WRITE),
+      canViewBackups: granted.includes(PERM_BACKUPS_READ),
+      canManageBackups: granted.includes(PERM_BACKUPS_MANAGE),
+      canRestoreBackups: granted.includes(PERM_BACKUPS_RESTORE),
+      canManageSecrets: granted.includes(PERM_SECRETS_MANAGE),
+    },
+    operations: { running, run } satisfies QuickOperations,
+    refresh,
+    copyDocumentation: async () => {
+      if (await copyToClipboard(documentation())) {
+        showToast.success('Documentation copied to clipboard');
+      }
+    },
+    downloadDocumentation: () => {
+      downloadBlob(
+        new Blob([documentation()], { type: 'text/markdown' }),
+        `${stackname}-documentation.md`
+      );
+      showToast.success('Documentation downloaded successfully');
+    },
   };
 }
+
+export type StackPage = ReturnType<typeof useStackDetailsPage>;

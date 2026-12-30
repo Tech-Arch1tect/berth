@@ -1,279 +1,125 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import { useState } from 'react';
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  DocumentTextIcon,
+  ServerIcon,
+} from '@heroicons/react/24/outline';
 import type {
   ComposeService,
   Container,
   HealthStatus,
   ImageUpdate,
 } from '../../../../api/generated/models';
+import { EmptyState } from '../../../../shared/components/EmptyState';
+import { ResizableDivider } from '../../../../shared/components/ResizableDivider';
+import { useResizablePane } from '../../../../shared/hooks/useResizablePane';
+import { cn } from '../../../../shared/utils/cn';
+import { formatBytes, formatUptime } from '../../../../shared/utils/formatters';
+import { theme } from '../../../../shared/theme';
 import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
 import { serviceUpdateCount } from '../../../image-updates/updateMatching';
-import { ServiceQuickActions } from '../services/ServiceQuickActions';
-import { OperationRequest } from '../../../operations/types';
-import {
-  CircleStackIcon,
-  ClockIcon,
-  CpuChipIcon,
-  ServerIcon,
-  ArrowPathIcon,
-  UserIcon,
-  FolderIcon,
-  GlobeAltIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  DocumentTextIcon,
-} from '@heroicons/react/24/outline';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
-import { formatBytes } from '../../../../shared/utils/formatters';
-import {
-  getContainerStatus,
-  getContainerHealthStatus,
-  formatHealthLog,
-} from '../../utils/statusHelpers';
 import LogViewer from '../../../logs/components/LogViewer';
+import { portLabels } from '../../utils/ports';
+import {
+  formatHealthLog,
+  getContainerStatus,
+  getHealthDisplay,
+  getServiceStateInfo,
+  isRunning,
+} from '../../utils/statusHelpers';
+import { QuickActions, type QuickOperations } from '../QuickActions';
+import { Rows, Section, Tag } from './details';
 
 interface ServiceDetailPanelProps {
   service: ComposeService;
-  onQuickOperation: (operation: OperationRequest) => void;
-  isOperationRunning: boolean;
-  runningOperation?: string;
-  canManage: boolean;
-  canViewLogs?: boolean;
+  operations?: QuickOperations;
+  canViewLogs: boolean;
   imageUpdates?: ImageUpdate[];
 }
 
-const formatUptime = (startedAt?: string) => {
-  if (!startedAt) return null;
-  const start = new Date(startedAt);
-  const now = new Date();
-  const diffMs = now.getTime() - start.getTime();
-  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((diffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-  const minutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-  if (days > 0) return `${days}d ${hours}h`;
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
-};
+const code = cn('rounded px-2 py-1 font-mono text-xs', theme.surface.code, theme.text.standard);
+const dateOf = (value?: string) => value && new Date(value).toLocaleString();
+const bytesOf = (value?: number) => (value ? formatBytes(value) : undefined);
 
-const formatCores = (cores: number) => `${cores} core${cores === 1 ? '' : 's'}`;
-
-const formatDateTime = (dateStr?: string) => {
-  if (!dateStr) return null;
-  const date = new Date(dateStr);
-  return date.toLocaleString();
-};
-
-const LOGS_MIN_HEIGHT = 150;
-const LOGS_MAX_HEIGHT_PERCENT = 70;
-const LOGS_DEFAULT_HEIGHT = 300;
-const LOGS_STORAGE_KEY = 'berth-service-logs-height';
-
-export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = ({
+export function ServiceDetailPanel({
   service,
-  onQuickOperation,
-  isOperationRunning,
-  runningOperation,
-  canManage,
-  canViewLogs = false,
+  operations,
+  canViewLogs,
   imageUpdates,
-}) => {
+}: ServiceDetailPanelProps) {
   const [logsExpanded, setLogsExpanded] = useState(true);
-  const [logsHeight, setLogsHeight] = useState(() => {
-    const stored = localStorage.getItem(LOGS_STORAGE_KEY);
-    return stored ? parseInt(stored, 10) : LOGS_DEFAULT_HEIGHT;
+  const { setContainer, pane } = useResizablePane({
+    storageKey: 'berth-service-logs-height',
+    initial: 300,
+    min: 150,
+    share: 0.7,
+    side: 'offsetHeight',
   });
-  const [isDragging, setIsDragging] = useState(false);
-  const [startY, setStartY] = useState(0);
-  const [containerHeight, setContainerHeight] = useState(0);
-  const containerRef = React.useRef<HTMLDivElement>(null);
-
-  const runningContainers =
-    service.containers?.filter((c) => c.state?.toLowerCase() === 'running') || [];
-  const totalContainers = service.containers?.length || 0;
-  const containerNames =
-    service.containers?.map((c) => ({ name: c.name, service_name: service.name })) || [];
-
-  useEffect(() => {
-    const updateContainerHeight = () => {
-      if (containerRef.current) {
-        setContainerHeight(containerRef.current.offsetHeight);
-      }
-    };
-
-    updateContainerHeight();
-    window.addEventListener('resize', updateContainerHeight);
-    return () => window.removeEventListener('resize', updateContainerHeight);
-  }, []);
-
-  useEffect(() => {
-    localStorage.setItem(LOGS_STORAGE_KEY, String(logsHeight));
-  }, [logsHeight]);
-
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-    setStartY(e.clientY);
-  }, []);
-
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      if (!isDragging) return;
-
-      const delta = startY - e.clientY;
-      setLogsHeight((prev) => {
-        const maxHeight = containerHeight * (LOGS_MAX_HEIGHT_PERCENT / 100);
-        const newHeight = prev + delta;
-        return Math.min(Math.max(newHeight, LOGS_MIN_HEIGHT), maxHeight);
-      });
-      setStartY(e.clientY);
-    },
-    [isDragging, startY, containerHeight]
-  );
-
-  const handleMouseUp = useCallback(() => {
-    setIsDragging(false);
-  }, []);
-
-  useEffect(() => {
-    if (isDragging) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
-      document.body.style.userSelect = 'none';
-      document.body.style.cursor = 'row-resize';
-    }
-
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-      document.body.style.userSelect = '';
-      document.body.style.cursor = '';
-    };
-  }, [isDragging, handleMouseMove, handleMouseUp]);
+  const containers = service.containers ?? [];
+  const { label, bg, color } = getServiceStateInfo(service);
+  const Chevron = logsExpanded ? ChevronDownIcon : ChevronRightIcon;
 
   return (
-    <div ref={containerRef} className="h-full flex flex-col overflow-hidden">
-      {/* Service Header */}
+    <div ref={setContainer} className="flex h-full flex-col overflow-hidden">
       <div
         className={cn(
-          'flex-shrink-0 px-6 py-4 border-b',
-          theme.surface.muted,
-          'border-zinc-200 dark:border-zinc-800'
+          'flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800 sm:px-6',
+          theme.surface.muted
         )}
       >
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <div
-              className={cn(
-                'w-10 h-10 rounded-lg flex items-center justify-center',
-                theme.brand.stack
-              )}
-            >
-              <ServerIcon className="w-5 h-5" />
-            </div>
-            <div>
-              <h2 className={cn('text-lg font-bold', theme.text.strong)}>{service.name}</h2>
-              <UpdateAvailableBadge count={serviceUpdateCount(imageUpdates, service)} />
-              {service.image && (
-                <p className={cn('text-sm font-mono', theme.text.subtle)}>{service.image}</p>
-              )}
-            </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className={cn('text-lg font-bold', theme.text.strong)}>{service.name}</h2>
+            <span className={cn('rounded px-1.5 py-0.5 text-xs', bg, color)}>{label}</span>
+            <UpdateAvailableBadge count={serviceUpdateCount(imageUpdates, service)} />
           </div>
-
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2">
-              <div
-                className={cn(
-                  'w-2.5 h-2.5 rounded-full',
-                  runningContainers.length === totalContainers && totalContainers > 0
-                    ? 'bg-emerald-500'
-                    : runningContainers.length > 0
-                      ? 'bg-amber-500'
-                      : 'bg-zinc-400'
-                )}
-              />
-              <span className={cn('text-sm font-medium', theme.text.muted)}>
-                {runningContainers.length}/{totalContainers} running
-              </span>
-            </div>
-
-            {canManage && (
-              <ServiceQuickActions
-                service={service}
-                onQuickOperation={onQuickOperation}
-                isOperationRunning={isOperationRunning}
-                runningOperation={runningOperation}
-              />
-            )}
-          </div>
+          <p className={cn('break-all font-mono text-sm', theme.text.subtle)}>{service.image}</p>
         </div>
+        <span className={cn('text-sm font-medium', theme.text.muted)}>
+          {containers.filter(isRunning).length}/{containers.length} running
+        </span>
+        {operations && <QuickActions target={service} operations={operations} heading="Service" />}
       </div>
 
-      {/* Content */}
-      <div className={cn('flex-1 overflow-auto p-6', logsExpanded && 'pb-0')}>
-        {service.containers && service.containers.length > 0 ? (
-          <div className="space-y-6">
-            {service.containers.map((container, index) => (
-              <ContainerDetail key={container.name || index} container={container} />
-            ))}
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center h-64 text-center">
-            <ServerIcon className={cn('w-12 h-12 mb-4', theme.text.subtle)} />
-            <p className={cn('text-lg font-medium', theme.text.muted)}>No containers</p>
-            <p className={cn('text-sm', theme.text.subtle)}>
-              This service has no running or stopped containers
-            </p>
-          </div>
+      <div className="flex-1 space-y-6 overflow-auto p-4 sm:p-6">
+        {containers.map((container) => (
+          <ContainerDetail key={container.name} container={container} />
+        ))}
+        {containers.length === 0 && (
+          <EmptyState
+            icon={ServerIcon}
+            title="No containers"
+            description="This service has no running or stopped containers."
+          />
         )}
       </div>
 
-      {/* Collapsible Logs Section */}
-      {canViewLogs && containerNames.length > 0 && (
+      {canViewLogs && containers.length > 0 && (
         <div
-          className={cn('flex-shrink-0 flex flex-col', 'border-zinc-200 dark:border-zinc-800')}
-          style={logsExpanded ? { height: `${logsHeight}px` } : undefined}
+          className="flex shrink-0 flex-col"
+          style={logsExpanded ? { height: pane.size } : undefined}
         >
-          {/* Resize Handle */}
-          {logsExpanded && (
-            <div
-              className={cn(
-                'flex-shrink-0 h-1 cursor-row-resize relative group',
-                'bg-zinc-200 dark:bg-zinc-700',
-                'hover:bg-teal-400 dark:hover:bg-teal-600',
-                'transition-colors duration-150',
-                isDragging && 'bg-teal-500 dark:bg-teal-500'
-              )}
-              onMouseDown={handleMouseDown}
-            >
-              <div className="absolute -top-1 -bottom-1 inset-x-0" />
-            </div>
-          )}
-
-          {/* Header */}
+          {logsExpanded && <ResizableDivider label="Resize the logs" edge="top" {...pane} />}
           <button
+            type="button"
+            aria-expanded={logsExpanded}
             onClick={() => setLogsExpanded(!logsExpanded)}
             className={cn(
-              'flex-shrink-0 w-full px-4 py-2 flex items-center gap-2 text-sm font-medium transition-colors',
-              'hover:bg-zinc-100 dark:hover:bg-zinc-800',
-              'border-t border-zinc-200 dark:border-zinc-800',
+              'flex min-h-11 w-full shrink-0 items-center gap-2 border-t border-zinc-200 px-4 text-sm font-medium transition-colors hover:bg-zinc-100 pointer-fine:min-h-9 dark:border-zinc-800 dark:hover:bg-zinc-800',
               theme.text.muted
             )}
           >
-            {logsExpanded ? (
-              <ChevronDownIcon className="w-4 h-4" />
-            ) : (
-              <ChevronRightIcon className="w-4 h-4" />
-            )}
-            <DocumentTextIcon className="w-4 h-4" />
-            <span>Service Logs</span>
+            <Chevron className="h-4 w-4" />
+            <DocumentTextIcon className="h-4 w-4" />
+            Service Logs
           </button>
-
-          {/* Logs Content */}
           {logsExpanded && (
-            <div className="flex-1 min-h-0 overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-hidden">
               <LogViewer
-                containers={containerNames}
-                containerName={containerNames[0]?.name}
+                containers={containers.map(({ name }) => ({ name, service_name: service.name }))}
+                containerName={containers[0].name}
                 compact
               />
             </div>
@@ -282,322 +128,130 @@ export const ServiceDetailPanel: React.FC<ServiceDetailPanelProps> = ({
       )}
     </div>
   );
-};
+}
 
-const HealthCheckSection: React.FC<{ health?: HealthStatus | null }> = ({ health }) => {
-  if (!health) {
-    return null;
-  }
-
-  const healthInfo = getContainerHealthStatus({ health, state: 'running' } as Container);
-  const HealthIcon = healthInfo.icon;
-
+function HealthCheck({ health }: { health: HealthStatus }) {
+  const { icon: Icon, color, label } = getHealthDisplay(health);
+  const streak = health.failing_streak ?? 0;
+  const checks = health.log ?? [];
   return (
-    <DetailSection title="Health Check">
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <HealthIcon className={cn('w-4 h-4', healthInfo.color)} />
-          <span className={cn('text-sm font-medium', healthInfo.color)}>{healthInfo.label}</span>
-        </div>
-
-        <div
-          className={cn(
-            'text-xs px-2 py-1.5 rounded',
-            healthInfo.status === 'unhealthy'
-              ? 'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'
-              : healthInfo.status === 'starting'
-                ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400'
-                : 'bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
-          )}
-        >
-          {healthInfo.reason}
-        </div>
-
-        {health.failing_streak !== undefined && health.failing_streak > 0 && (
-          <div
-            className={cn(
-              'text-xs px-2 py-1 rounded',
-              'bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400'
-            )}
-          >
-            Failing streak: {health.failing_streak} consecutive checks
-          </div>
-        )}
-
-        {health.log && health.log.length > 0 && (
-          <div className="space-y-2">
-            <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-              Recent Checks ({health.log.length})
-            </p>
-            <div className="max-h-40 overflow-y-auto space-y-1">
-              {health.log.slice(0, 10).map((log, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    'text-xs p-2 rounded font-mono break-all',
-                    log.exit_code === 0
-                      ? 'bg-emerald-50 dark:bg-emerald-900/20 text-emerald-700 dark:text-emerald-300'
-                      : 'bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-300'
-                  )}
-                >
-                  <div className="font-medium mb-1">{formatHealthLog(log)}</div>
-                  <div className="opacity-75 truncate">{log.output}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+    <Section title="Health Check">
+      <div className={cn('flex items-center gap-2 text-sm font-medium', color)}>
+        <Icon className="h-4 w-4" />
+        {label}
+        {streak > 0 && ` (${streak} failed ${streak === 1 ? 'check' : 'checks'} in a row)`}
       </div>
-    </DetailSection>
-  );
-};
-
-const ContainerDetail: React.FC<{
-  container: Container;
-}> = ({ container }) => {
-  const statusInfo = getContainerStatus(container);
-  const StatusIcon = statusInfo.icon;
-  const uptime = formatUptime(container.started);
-
-  return (
-    <div
-      className={cn(
-        'rounded-lg border',
-        'border-zinc-200 dark:border-zinc-800',
-        'bg-white dark:bg-zinc-900'
-      )}
-    >
-      {/* Container Header */}
-      <div
-        className={cn(
-          'px-4 py-3 border-b flex items-center justify-between',
-          'border-zinc-200 dark:border-zinc-800'
-        )}
-      >
-        <div className="flex items-center gap-3">
-          <StatusIcon className={cn('w-5 h-5', statusInfo.color)} />
-          <span className={cn('font-semibold', theme.text.strong)}>{container.name}</span>
-          <span className={cn('text-xs px-2 py-0.5 rounded', statusInfo.bg, statusInfo.color)}>
-            {statusInfo.label}
-          </span>
-          {container.health && (
-            <div className="flex items-center gap-1.5">
-              <span
+      {checks.length > 0 && (
+        <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
+          {checks.slice(0, 10).map((check, index) => {
+            const tone = theme.intent[check.exit_code === 0 ? 'success' : 'danger'];
+            return (
+              <div
+                key={index}
                 className={cn(
-                  'text-xs px-2 py-0.5 rounded',
-                  'bg-zinc-50 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                  'break-all rounded p-2 font-mono text-xs',
+                  tone.surface,
+                  tone.textStrong
                 )}
               >
-                {container.health.status}
-              </span>
-            </div>
-          )}
+                <div className="mb-1 font-medium">{formatHealthLog(check)}</div>
+                <div className="truncate">{check.output}</div>
+              </div>
+            );
+          })}
         </div>
-        {uptime && (
-          <span className={cn('text-sm', theme.text.subtle)}>
-            <ClockIcon className="w-4 h-4 inline mr-1" />
-            {uptime}
+      )}
+    </Section>
+  );
+}
+
+function ContainerDetail({ container }: { container: Container }) {
+  const { icon: StatusIcon, color, bg, label } = getContainerStatus(container);
+  const { health, resource_limits: limits, networks = [], mounts = [], command } = container;
+  const ports = portLabels(container);
+  const cores = limits?.cpu_cores;
+
+  return (
+    <section className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
+        <StatusIcon className={cn('h-5 w-5', color)} />
+        <span className={cn('break-all font-semibold', theme.text.strong)}>{container.name}</span>
+        <span className={cn('rounded px-2 py-0.5 text-xs', bg, color)}>{label}</span>
+        {isRunning(container) && container.started && (
+          <span className={cn('ml-auto flex items-center gap-1 text-sm', theme.text.subtle)}>
+            <ClockIcon className="h-4 w-4" />
+            {formatUptime(container.started)}
           </span>
         )}
       </div>
 
-      {/* Container Details Grid */}
-      <div className="p-4 grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Left Column */}
+      <div className="grid grid-cols-1 gap-6 p-4 lg:grid-cols-2">
         <div className="space-y-4">
-          <HealthCheckSection health={container.health} />
-
-          {/* Ports */}
-          {container.ports && container.ports.length > 0 && (
-            <DetailSection title="Ports">
+          {health && <HealthCheck health={health} />}
+          {ports.length > 0 && (
+            <Section title="Ports">
               <div className="flex flex-wrap gap-2">
-                {[
-                  ...new Set(
-                    container.ports.map(
-                      (port) =>
-                        `${port.public ? `${port.public}:${port.private}` : port.private}/${port.type}`
-                    )
-                  ),
-                ].map((mapping) => (
-                  <span
-                    key={mapping}
-                    className={cn('px-2 py-1 rounded text-sm font-mono', theme.surface.code)}
-                  >
-                    {mapping}
+                {ports.map((port) => (
+                  <span key={port} className={code}>
+                    {port}
                   </span>
                 ))}
               </div>
-            </DetailSection>
+            </Section>
           )}
-
-          {/* Configuration */}
-          <DetailSection title="Configuration">
-            <div className="space-y-2">
-              {container.restart_policy && (
-                <DetailRow
-                  icon={ArrowPathIcon}
-                  label="Restart"
-                  value={container.restart_policy.name}
-                />
-              )}
-              {container.user && (
-                <DetailRow icon={UserIcon} label="User" value={container.user} mono />
-              )}
-              {container.working_dir && (
-                <DetailRow
-                  icon={FolderIcon}
-                  label="Working Dir"
-                  value={container.working_dir}
-                  mono
-                />
-              )}
-              {container.resource_limits?.cpu_cores && (
-                <DetailRow
-                  icon={CpuChipIcon}
-                  label="CPU Limit"
-                  value={formatCores(container.resource_limits.cpu_cores)}
-                />
-              )}
-              {container.resource_limits?.memory && (
-                <DetailRow
-                  icon={CircleStackIcon}
-                  label="Memory Limit"
-                  value={formatBytes(container.resource_limits.memory)}
-                />
-              )}
-              {container.resource_limits?.memory_reservation && (
-                <DetailRow
-                  icon={CircleStackIcon}
-                  label="Memory Reservation"
-                  value={formatBytes(container.resource_limits.memory_reservation)}
-                />
-              )}
-            </div>
-          </DetailSection>
-
-          {/* Networks */}
-          {container.networks && container.networks.length > 0 && (
-            <DetailSection title="Networks">
-              <div className="space-y-2">
-                {container.networks.map((network, i) => (
-                  <div key={i} className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <GlobeAltIcon className={cn('w-4 h-4', theme.text.subtle)} />
-                      <span className={theme.text.muted}>{network.name}</span>
-                    </div>
-                    {network.ip_address && (
-                      <span
-                        className={cn(
-                          'text-sm font-mono',
-                          theme.surface.code,
-                          'px-2 py-0.5 rounded'
-                        )}
-                      >
-                        {network.ip_address}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </DetailSection>
+          <Section title="Configuration">
+            <Rows
+              values={{
+                Restart: container.restart_policy?.name,
+                User: container.user,
+                'Working Dir': container.working_dir,
+                'CPU Limit': cores ? `${cores} ${cores === 1 ? 'core' : 'cores'}` : undefined,
+                'Memory Limit': bytesOf(limits?.memory),
+                'Memory Reservation': bytesOf(limits?.memory_reservation),
+              }}
+            />
+          </Section>
+          {networks.length > 0 && (
+            <Section title="Networks">
+              <Rows
+                values={Object.fromEntries(
+                  networks.map(({ name, ip_address }) => [name, ip_address || 'no address'])
+                )}
+              />
+            </Section>
           )}
         </div>
 
-        {/* Right Column */}
         <div className="space-y-4">
-          {/* Timestamps */}
-          {(container.created || container.started) && (
-            <DetailSection title="Timestamps">
-              <div className="space-y-2">
-                {container.created && (
-                  <DetailRow
-                    icon={ClockIcon}
-                    label="Created"
-                    value={formatDateTime(container.created) || ''}
-                  />
-                )}
-                {container.started && (
-                  <DetailRow
-                    icon={ClockIcon}
-                    label="Started"
-                    value={formatDateTime(container.started) || ''}
-                  />
-                )}
-              </div>
-            </DetailSection>
-          )}
-
-          {/* Mounts */}
-          {container.mounts && container.mounts.length > 0 && (
-            <DetailSection title={`Mounts (${container.mounts.length})`}>
-              <div className="space-y-2 max-h-48 overflow-y-auto">
-                {container.mounts.map((mount, i) => (
-                  <div key={i} className="text-sm">
-                    <div className="flex items-center gap-2 mb-1">
-                      <span
-                        className={cn(
-                          'text-xs px-1.5 py-0.5 rounded font-medium',
-                          mount.type === 'volume'
-                            ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400'
-                            : mount.type === 'bind'
-                              ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400'
-                              : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'
-                        )}
-                      >
-                        {mount.type}
-                      </span>
-                      <span
-                        className={cn('text-xs', mount.rw ? 'text-emerald-600' : 'text-red-600')}
-                      >
-                        {mount.rw ? 'RW' : 'RO'}
-                      </span>
+          <Section title="Timestamps">
+            <Rows
+              values={{ Created: dateOf(container.created), Started: dateOf(container.started) }}
+            />
+          </Section>
+          {mounts.length > 0 && (
+            <Section title={`Mounts (${mounts.length})`}>
+              <div className="max-h-48 space-y-2 overflow-y-auto">
+                {mounts.map(({ type, rw, source, destination }) => (
+                  <div key={destination} className="space-y-1">
+                    <div className="flex gap-2">
+                      <Tag>{type}</Tag>
+                      <Tag>{rw ? 'read and write' : 'read-only'}</Tag>
                     </div>
-                    <div className={cn('font-mono text-xs break-all', theme.text.subtle)}>
-                      {mount.source} → {mount.destination}
+                    <div className={cn('break-all font-mono text-xs', theme.text.subtle)}>
+                      {`${source} → ${destination}`}
                     </div>
                   </div>
                 ))}
               </div>
-            </DetailSection>
+            </Section>
           )}
-
-          {/* Command */}
-          {container.command && container.command.length > 0 && (
-            <DetailSection title="Command">
-              <div className={cn('font-mono text-xs p-2 rounded break-all', theme.surface.code)}>
-                {container.command.join(' ')}
-              </div>
-            </DetailSection>
+          {command && command.length > 0 && (
+            <Section title="Command">
+              <div className={cn('break-all', code)}>{command.join(' ')}</div>
+            </Section>
           )}
         </div>
       </div>
-    </div>
+    </section>
   );
-};
-
-const DetailSection: React.FC<{ title: string; children: React.ReactNode }> = ({
-  title,
-  children,
-}) => (
-  <div>
-    <h4 className={cn('text-xs font-semibold uppercase tracking-wider mb-2', theme.text.subtle)}>
-      {title}
-    </h4>
-    {children}
-  </div>
-);
-
-const DetailRow: React.FC<{
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string;
-  mono?: boolean;
-}> = ({ icon: Icon, label, value, mono }) => (
-  <div className="flex items-center justify-between text-sm">
-    <div className={cn('flex items-center gap-2', theme.text.muted)}>
-      <Icon className="w-4 h-4" />
-      <span>{label}</span>
-    </div>
-    <span className={cn(theme.text.strong, mono && 'font-mono text-xs')}>{value}</span>
-  </div>
-);
+}

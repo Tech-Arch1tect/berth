@@ -117,7 +117,7 @@ export const SectionTabs: FC<SectionTabsProps> = ({
     <div className={cn('relative border-b border-zinc-200 dark:border-zinc-800 px-2', className)}>
       <div
         aria-hidden
-        className="pointer-events-none invisible absolute left-0 top-0 flex items-center gap-x-1"
+        className="pointer-events-none invisible absolute inset-x-0 top-0 flex items-center gap-x-1 overflow-hidden"
       >
         {shown.map((tab, i) => {
           const Icon = tab.icon;

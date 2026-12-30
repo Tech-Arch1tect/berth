@@ -3,7 +3,7 @@ import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { Table } from '../../../shared/components/Table';
 import { formatDate } from '../../../shared/utils/formatters';
-import { getResourceStatusBadge } from '../../stacks/utils/statusHelpers';
+import { ResourceStatusBadge } from './StatusBadges';
 import { GlobeAltIcon, TrashIcon } from '@heroicons/react/24/outline';
 import type { NetworkInfo } from '../../../api/generated/models';
 import { networkDeleteBlockedReason } from '../deletions';
@@ -24,11 +24,6 @@ export const MaintenanceNetworksTab: React.FC<MaintenanceNetworksTabProps> = ({
   isDeleting,
   canWrite,
 }) => {
-  const getStatusBadge = (status: string, isUnused?: boolean) => {
-    const badgeInfo = getResourceStatusBadge(status, isUnused);
-    return <span className={badgeInfo.className}>{badgeInfo.label}</span>;
-  };
-
   const deleteButton = (network: NetworkInfo) => {
     const blocked = networkDeleteBlockedReason(network);
     return (
@@ -143,7 +138,7 @@ export const MaintenanceNetworksTab: React.FC<MaintenanceNetworksTabProps> = ({
           {
             key: 'status',
             header: 'Status',
-            render: (network) => getStatusBadge('active', network.unused),
+            render: (network) => <ResourceStatusBadge unused={network.unused} />,
           },
           ...(canWrite
             ? [
@@ -172,7 +167,7 @@ export const MaintenanceNetworksTab: React.FC<MaintenanceNetworksTabProps> = ({
                     Internal
                   </span>
                 )}
-                {getStatusBadge('active', network.unused)}
+                <ResourceStatusBadge unused={network.unused} />
               </div>
               <p className={cn('flex flex-wrap items-center gap-x-2 text-xs', theme.text.muted)}>
                 <span className="font-mono">{network.id.substring(0, 12)}</span>

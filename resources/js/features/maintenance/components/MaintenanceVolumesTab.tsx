@@ -3,7 +3,7 @@ import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { Table } from '../../../shared/components/Table';
 import { formatBytes, formatDate } from '../../../shared/utils/formatters';
-import { getResourceStatusBadge } from '../../stacks/utils/statusHelpers';
+import { ResourceStatusBadge } from './StatusBadges';
 import { FolderIcon, TrashIcon } from '@heroicons/react/24/outline';
 import type { VolumeInfo } from '../../../api/generated/models';
 import { volumeDeleteBlockedReason } from '../deletions';
@@ -24,11 +24,6 @@ export const MaintenanceVolumesTab: React.FC<MaintenanceVolumesTabProps> = ({
   isDeleting,
   canWrite,
 }) => {
-  const getStatusBadge = (status: string, isUnused?: boolean) => {
-    const badgeInfo = getResourceStatusBadge(status, isUnused);
-    return <span className={badgeInfo.className}>{badgeInfo.label}</span>;
-  };
-
   const deleteButton = (volume: VolumeInfo) => {
     const blocked = volumeDeleteBlockedReason(volume);
     return (
@@ -122,7 +117,7 @@ export const MaintenanceVolumesTab: React.FC<MaintenanceVolumesTabProps> = ({
           {
             key: 'status',
             header: 'Status',
-            render: (volume) => getStatusBadge('active', volume.unused),
+            render: (volume) => <ResourceStatusBadge unused={volume.unused} />,
           },
           ...(canWrite
             ? [
@@ -141,7 +136,7 @@ export const MaintenanceVolumesTab: React.FC<MaintenanceVolumesTabProps> = ({
                 <p className={cn('truncate text-sm font-medium', theme.text.strong)}>
                   {volume.name}
                 </p>
-                {getStatusBadge('active', volume.unused)}
+                <ResourceStatusBadge unused={volume.unused} />
               </div>
               <p className={cn('truncate font-mono text-xs', theme.text.muted)}>
                 {volume.mountpoint}

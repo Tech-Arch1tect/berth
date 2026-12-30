@@ -69,16 +69,10 @@ const record = (entry: object, ...lines: string[]): ApiReply => ({
 });
 
 function StackPage({ command }: { command: OperationRequest['command'] }) {
-  const { quickOperationState, handleQuickOperation } = useStackDetailsPage({
-    serverid: 1,
-    stackname: 'web',
-  });
+  const { operations } = useStackDetailsPage({ serverid: 1, stackname: 'web' });
   return (
     <>
-      <button
-        disabled={quickOperationState.isRunning}
-        onClick={() => handleQuickOperation({ command, options: [], services: [] })}
-      >
+      <button disabled={!!operations.running} onClick={() => operations.run(command)}>
         Run
       </button>
       <RunningOperationsPanel />

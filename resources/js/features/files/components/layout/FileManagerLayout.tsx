@@ -1,14 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronLeftIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { BackBar } from '../../../../shared/components/BackBar';
+import { ResizableDivider } from '../../../../shared/components/ResizableDivider';
 import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
+import { useResizablePane } from '../../../../shared/hooks/useResizablePane';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
-import { ResizableDivider } from './ResizableDivider';
 
-const MIN_WIDTH = 200;
-const DEFAULT_WIDTH = 280;
-const WIDTH_KEY = 'berth-file-manager-sidebar-width';
 const COLLAPSED_KEY = 'berth-file-manager-sidebar-collapsed';
 
 interface FileManagerLayoutProps {
@@ -29,18 +27,15 @@ export function FileManagerLayout({
   onShowExplorer,
 }: FileManagerLayoutProps) {
   const isDesktop = useIsDesktop();
-  const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState(
-    () => Number(localStorage.getItem(WIDTH_KEY)) || DEFAULT_WIDTH
-  );
+  const { setContainer, pane } = useResizablePane({
+    storageKey: 'berth-file-manager-sidebar-width',
+    initial: 280,
+    min: 200,
+    share: 0.5,
+    side: 'offsetWidth',
+  });
   const [collapsed, setCollapsed] = useState(() => localStorage.getItem(COLLAPSED_KEY) === 'true');
 
-  const maxWidth = Math.max(MIN_WIDTH, Math.floor((container?.offsetWidth ?? 0) / 2));
-  const resize = (wanted: number) => {
-    const next = Math.round(Math.min(Math.max(wanted, MIN_WIDTH), maxWidth));
-    localStorage.setItem(WIDTH_KEY, String(next));
-    setWidth(next);
-  };
   const collapse = (next: boolean) => {
     localStorage.setItem(COLLAPSED_KEY, String(next));
     setCollapsed(next);
@@ -61,7 +56,7 @@ export function FileManagerLayout({
               'flex flex-col overflow-hidden',
               isDesktop ? 'max-w-[50%] shrink-0' : 'w-full'
             )}
-            style={isDesktop ? { width } : undefined}
+            style={isDesktop ? { width: pane.size } : undefined}
           >
             {isDesktop && (
               <div
@@ -109,7 +104,7 @@ export function FileManagerLayout({
               <ChevronRightIcon className="h-4 w-4" />
             </button>
           ) : (
-            <ResizableDivider width={width} min={MIN_WIDTH} max={maxWidth} onResize={resize} />
+            <ResizableDivider label="Resize the file tree" edge="right" {...pane} />
           ))}
 
         <div className={cn('min-w-0 flex-1 flex-col', showEditor ? 'flex' : 'hidden')}>

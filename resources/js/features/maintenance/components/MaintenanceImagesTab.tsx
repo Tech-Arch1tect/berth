@@ -3,7 +3,7 @@ import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { Table } from '../../../shared/components/Table';
 import { formatBytes, formatDate } from '../../../shared/utils/formatters';
-import { getResourceStatusBadge } from '../../stacks/utils/statusHelpers';
+import { ResourceStatusBadge } from './StatusBadges';
 import { DocumentDuplicateIcon, TrashIcon } from '@heroicons/react/24/outline';
 import type { ImageInfo } from '../../../api/generated/models';
 import { containerCount, imageDeleteBlockedReason } from '../deletions';
@@ -24,11 +24,6 @@ export const MaintenanceImagesTab: React.FC<MaintenanceImagesTabProps> = ({
   isDeleting,
   canWrite,
 }) => {
-  const getStatusBadge = (status: string, isUnused?: boolean, isDangling?: boolean) => {
-    const badgeInfo = getResourceStatusBadge(status, isUnused, isDangling);
-    return <span className={badgeInfo.className}>{badgeInfo.label}</span>;
-  };
-
   const imageName = (image: ImageInfo) =>
     image.tags.length > 0 ? image.tags.join(', ') : `<untagged> ${image.id.substring(0, 12)}`;
 
@@ -139,7 +134,9 @@ export const MaintenanceImagesTab: React.FC<MaintenanceImagesTabProps> = ({
           {
             key: 'status',
             header: 'Status',
-            render: (image) => getStatusBadge('active', image.unused, image.dangling),
+            render: (image) => (
+              <ResourceStatusBadge unused={image.unused} dangling={image.dangling} />
+            ),
           },
           ...(canWrite
             ? [
@@ -164,7 +161,7 @@ export const MaintenanceImagesTab: React.FC<MaintenanceImagesTabProps> = ({
                 <span>·</span>
                 <span>{formatDate(image.created)}</span>
               </p>
-              {getStatusBadge('active', image.unused, image.dangling)}
+              <ResourceStatusBadge unused={image.unused} dangling={image.dangling} />
             </div>
             {canWrite && deleteButton(image)}
           </div>
