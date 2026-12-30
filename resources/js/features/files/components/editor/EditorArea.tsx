@@ -11,6 +11,7 @@ interface EditorAreaProps {
   isSaving: boolean;
   onSave: () => void;
   onContentChange: (content: string) => void;
+  onDownload: (tab: OpenTab) => void;
 }
 
 export const EditorArea: React.FC<EditorAreaProps> = ({
@@ -19,6 +20,7 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
   isSaving,
   onSave,
   onContentChange,
+  onDownload,
 }) => {
   if (!activeTab) {
     return (
@@ -36,6 +38,7 @@ export const EditorArea: React.FC<EditorAreaProps> = ({
         canWrite={canWrite}
         onContentChange={onContentChange}
         onSave={onSave}
+        onDownload={() => onDownload(activeTab)}
       />
     </div>
   );

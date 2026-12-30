@@ -19,6 +19,7 @@ import {
 import type { FileEntry } from '../../../api/generated/models';
 import type { MenuItem } from '../../../shared/components/ContextMenu';
 import type { FileDialog, OpenTab } from '../types';
+import { fileType } from './fileTypes';
 
 export type MenuTarget = { entry: FileEntry } | { tab: OpenTab } | 'root';
 
@@ -31,8 +32,6 @@ interface MenuActions {
   openDialog: (dialog: FileDialog) => void;
   closeTabs: (tabs: OpenTab[]) => void;
 }
-
-const isExtractable = (name: string) => /\.(zip|tar|tar\.gz|tgz)$/i.test(name);
 
 export const menuLabel = (target: MenuTarget) => {
   if (target === 'root') return 'Actions for the stack folder';
@@ -105,7 +104,7 @@ export function menuGroups(
       change('Ownership', UserIcon, { operation: 'chown', entry }),
     ],
     isFile
-      ? isExtractable(entry.name)
+      ? fileType(entry.name).extractable
         ? [
             change('Extract Archive', ArchiveBoxArrowDownIcon, {
               operation: 'extract_archive',

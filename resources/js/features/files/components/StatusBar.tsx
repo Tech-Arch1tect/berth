@@ -1,138 +1,34 @@
-import React from 'react';
-import { OpenTab } from '../types';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { formatBytes } from '../../../shared/utils/formatters';
+import type { OpenTab } from '../types';
+import { fileType } from '../utils/fileTypes';
+import { isText } from '../utils/openTab';
 
-interface StatusBarProps {
-  activeTab: OpenTab | null;
-  canWrite: boolean;
-}
+const countLines = (content: string) => (content ? content.split('\n').length : 0);
 
-const getLanguage = (filename: string): string => {
-  const ext = filename.split('.').pop()?.toLowerCase() || '';
-  const languageMap: Record<string, string> = {
-    ts: 'TypeScript',
-    tsx: 'TypeScript React',
-    js: 'JavaScript',
-    jsx: 'JavaScript React',
-    json: 'JSON',
-    md: 'Markdown',
-    css: 'CSS',
-    scss: 'SCSS',
-    less: 'LESS',
-    html: 'HTML',
-    xml: 'XML',
-    yaml: 'YAML',
-    yml: 'YAML',
-    py: 'Python',
-    go: 'Go',
-    rs: 'Rust',
-    java: 'Java',
-    c: 'C',
-    cpp: 'C++',
-    h: 'C Header',
-    hpp: 'C++ Header',
-    php: 'PHP',
-    rb: 'Ruby',
-    sh: 'Shell',
-    bash: 'Bash',
-    zsh: 'Zsh',
-    sql: 'SQL',
-    graphql: 'GraphQL',
-    vue: 'Vue',
-    svelte: 'Svelte',
-    dockerfile: 'Dockerfile',
-    makefile: 'Makefile',
-    toml: 'TOML',
-    ini: 'INI',
-    conf: 'Config',
-    env: 'Environment',
-    gitignore: 'Git Ignore',
-    txt: 'Plain Text',
-  };
+export function StatusBar({ activeTab }: { activeTab: OpenTab | null }) {
+  const bar = cn(
+    'flex flex-shrink-0 items-center gap-4 px-4 py-1.5 text-xs',
+    theme.surface.muted,
+    theme.text.muted
+  );
+  if (!activeTab) return <div className={bar}>No file open</div>;
 
-  const specialFiles: Record<string, string> = {
-    dockerfile: 'Dockerfile',
-    makefile: 'Makefile',
-    '.gitignore': 'Git Ignore',
-    '.env': 'Environment',
-    '.env.local': 'Environment',
-    '.env.example': 'Environment',
-  };
-
-  const lowerFilename = filename.toLowerCase();
-  if (specialFiles[lowerFilename]) {
-    return specialFiles[lowerFilename];
-  }
-
-  return languageMap[ext] || ext.toUpperCase() || 'Plain Text';
-};
-
-const countLines = (content: string): number => {
-  if (!content) return 0;
-  return content.split('\n').length;
-};
-
-export const StatusBar: React.FC<StatusBarProps> = ({ activeTab, canWrite }) => {
-  if (!activeTab) {
-    return (
-      <div
-        className={cn(
-          'flex-shrink-0 flex items-center justify-between px-4 py-1.5',
-          theme.surface.muted,
-          theme.text.subtle,
-          'text-xs'
-        )}
-      >
-        <span>No file open</span>
-      </div>
-    );
-  }
-
-  const lineCount = countLines(activeTab.content);
-  const language = getLanguage(activeTab.name);
-
+  const { kind, label } = fileType(activeTab.name);
+  const lines = countLines(activeTab.content);
   return (
-    <div
-      className={cn(
-        'flex-shrink-0 flex items-center justify-between px-4 py-1.5',
-        theme.surface.muted
+    <div className={bar}>
+      {isText(activeTab) ? (
+        <>
+          <span className="mr-auto">{`${lines} ${lines === 1 ? 'line' : 'lines'}`}</span>
+          <span className="uppercase">{activeTab.encoding}</span>
+          <span>{label}</span>
+        </>
+      ) : (
+        <span className="mr-auto">{kind === 'other' ? 'Binary' : label}</span>
       )}
-    >
-      <div className="flex items-center gap-4">
-        <span className={cn('text-xs', theme.text.muted)}>
-          {lineCount} {lineCount === 1 ? 'line' : 'lines'}
-        </span>
-      </div>
-
-      <div className="flex items-center gap-4">
-        <span className={cn('text-xs uppercase', theme.text.muted)}>{activeTab.encoding}</span>
-
-        <span className="text-zinc-300 dark:text-zinc-600">|</span>
-
-        <span className={cn('text-xs', theme.text.muted)}>{language}</span>
-
-        <span className="text-zinc-300 dark:text-zinc-600">|</span>
-
-        <span className={cn('text-xs', theme.text.muted)}>{formatBytes(activeTab.size)}</span>
-
-        {!canWrite && (
-          <>
-            <span className="text-zinc-300 dark:text-zinc-600">|</span>
-            <span className={cn('text-xs flex items-center gap-1', theme.text.warning)}>
-              <svg className="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
-                <path
-                  fillRule="evenodd"
-                  d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
-                  clipRule="evenodd"
-                />
-              </svg>
-              Read-only
-            </span>
-          </>
-        )}
-      </div>
+      <span>{formatBytes(activeTab.size)}</span>
     </div>
   );
-};
+}

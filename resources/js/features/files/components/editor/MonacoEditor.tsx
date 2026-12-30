@@ -4,6 +4,7 @@ import * as monaco from 'monaco-editor';
 import { cn } from '../../../../shared/utils/cn';
 import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
+import { fileType } from '../../utils/fileTypes';
 
 interface MonacoEditorProps {
   value: string;
@@ -13,73 +14,6 @@ interface MonacoEditorProps {
   onSave?: () => void;
   className?: string;
 }
-
-const getLanguageFromPath = (path: string): string => {
-  const ext = path.split('.').pop()?.toLowerCase() || '';
-  const filename = path.split('/').pop()?.toLowerCase() || '';
-
-  const filenameMap: Record<string, string> = {
-    dockerfile: 'dockerfile',
-    makefile: 'makefile',
-    '.gitignore': 'plaintext',
-    '.dockerignore': 'plaintext',
-    '.env': 'shell',
-    '.env.local': 'shell',
-    '.env.production': 'shell',
-    '.env.development': 'shell',
-  };
-
-  if (filenameMap[filename]) {
-    return filenameMap[filename];
-  }
-
-  const languageMap: Record<string, string> = {
-    js: 'javascript',
-    jsx: 'javascript',
-    ts: 'typescript',
-    tsx: 'typescript',
-    json: 'json',
-    html: 'html',
-    htm: 'html',
-    css: 'css',
-    scss: 'scss',
-    sass: 'scss',
-    less: 'less',
-    xml: 'xml',
-    yaml: 'yaml',
-    yml: 'yaml',
-    toml: 'plaintext',
-    ini: 'ini',
-    conf: 'plaintext',
-    config: 'plaintext',
-    md: 'markdown',
-    markdown: 'markdown',
-    py: 'python',
-    go: 'go',
-    php: 'php',
-    rb: 'ruby',
-    rs: 'rust',
-    java: 'java',
-    c: 'c',
-    h: 'c',
-    cpp: 'cpp',
-    hpp: 'cpp',
-    cs: 'csharp',
-    sh: 'shell',
-    bash: 'shell',
-    zsh: 'shell',
-    sql: 'sql',
-    dockerfile: 'dockerfile',
-    txt: 'plaintext',
-    log: 'plaintext',
-    csv: 'plaintext',
-    tsv: 'plaintext',
-    env: 'shell',
-    gitignore: 'plaintext',
-  };
-
-  return languageMap[ext] || 'plaintext';
-};
 
 export const MonacoEditor: React.FC<MonacoEditorProps> = ({
   value,
@@ -112,7 +46,7 @@ export const MonacoEditor: React.FC<MonacoEditorProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  const language = getLanguageFromPath(path);
+  const { language } = fileType(path);
 
   const handleChange = useCallback(
     (newValue: string | undefined) => {

@@ -177,7 +177,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
     if (await copyToClipboard(path)) showToast.success('Path copied to clipboard');
   };
 
-  const handleDownload = async (file: FileEntry) => {
+  const handleDownload = async (file: { path: string; name: string }) => {
     try {
       await downloadFile(file.path, file.name);
       showToast.success(`Downloaded ${file.name} successfully`);
@@ -253,6 +253,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         isSaving={isSaving}
         onSave={handleSave}
         onContentChange={handleContentChange}
+        onDownload={handleDownload}
       />
     </div>
   );
@@ -273,7 +274,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         toolbar={toolbar}
         sidebar={sidebarContent}
         editor={editorContent}
-        statusBar={<StatusBar activeTab={activeTab} canWrite={canWrite} />}
+        statusBar={<StatusBar activeTab={activeTab} />}
         mobilePane={tabs.length > 0 ? mobilePane : 'explorer'}
         onShowExplorer={() => setMobilePane('explorer')}
       />

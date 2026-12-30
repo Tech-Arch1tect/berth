@@ -286,6 +286,63 @@ it('renames only the last part of a path', async () => {
   expect(sent('POST')[0].body).toEqual({ old_path: 'site/site', new_path: 'site/public' });
 });
 
+describe('files that are not text', () => {
+  const openBinary = async (name: string, routes: ApiRoutes = {}) => {
+    const api = await openFiles({
+      [LIST]: listing(file('notes.txt'), file(name)),
+      [read(name)]: {
+        body: {
+          success: true,
+          data: { path: name, content: 'Y2Fm6Q==', size: 4, encoding: 'base64' },
+        },
+      },
+      ...routes,
+    });
+    await open(name);
+    return api;
+  };
+
+  it.each([
+    ['old.txt', /not UTF-8 text/],
+    ['report.pdf', /PDF documents cannot/],
+    ['data.bin', /binary file/i],
+  ])('%s explains why it is not shown and offers a download', async (name, reason) => {
+    const { sent } = await openBinary(name, {
+      [`GET ${FILES}/download?filePath=${name}&filename=${name}`]: serverError(400, 'gone'),
+    });
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(screen.queryByLabelText('Editor')).toBeNull();
+    expect(document.body.textContent).not.toContain('Y2Fm6Q==');
+    expect(document.body.textContent).not.toMatch(/\d+ lines?/);
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    press('Download');
+    await waitFor(() => expect(toasts).toEqual(['gone']));
+    expect(sent('GET').some(({ url }) => url.includes('/download'))).toBe(true);
+  });
+
+  it('shows an image, and says so when it is broken', async () => {
+    await openBinary('photo.png');
+    const image = screen.getByRole('img', { name: 'photo.png' }) as HTMLImageElement;
+    expect(image.src).toBe('data:image/png;base64,Y2Fm6Q==');
+    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+    fireEvent.error(image);
+    expect(screen.queryByRole('img', { name: 'photo.png' })).toBeNull();
+    expect(screen.getByText(/image could not be displayed/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Download' })).toBeTruthy();
+  });
+});
+
+it('shows the size and encoding of an open file once', async () => {
+  await openFiles({
+    [LIST]: listing(file('notes.txt', 77)),
+    [read('notes.txt')]: content('notes.txt'),
+  });
+  await open('notes.txt');
+  expect(screen.getAllByText('3 B')).toHaveLength(1);
+  expect(screen.getAllByText(/^utf-8$/i)).toHaveLength(1);
+  expect(screen.getByText('1 line')).toBeTruthy();
+});
+
 describe('errors', () => {
   it.each([
     ['Permissions', 'Change Permissions', 'chmod'],
