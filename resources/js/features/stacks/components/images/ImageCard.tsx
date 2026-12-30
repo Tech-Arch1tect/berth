@@ -1,18 +1,14 @@
 import { useState, type ReactNode } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { ChevronDownIcon, ChevronRightIcon, CubeIcon } from '@heroicons/react/24/outline';
-import type {
-  ContainerImageDetails,
-  ImageHistoryLayer,
-  ImageUpdate,
-} from '../../../../api/generated/models';
+import type { ContainerImageDetails, ImageHistoryLayer } from '../../../../api/generated/models';
 import { Banner } from '../../../../shared/components/Banner';
 import { CopyButton } from '../../../../shared/components/CopyButton';
 import { Rows, Section, Tag } from '../../../../shared/components/Details';
 import { theme } from '../../../../shared/theme';
 import { cn } from '../../../../shared/utils/cn';
 import { formatBytes } from '../../../../shared/utils/formatters';
-import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
+import type { ImageState } from '../../../image-updates/imageState';
 
 const shortId = (id: string) => id.replace(/^sha256:/, '').slice(0, 12);
 const ago = (time: number | string) =>
@@ -76,46 +72,69 @@ function BuildStep({ layer }: { layer: ImageHistoryLayer }) {
   );
 }
 
-interface ContainerImageCardProps {
-  imageDetails: ContainerImageDetails;
-  update?: ImageUpdate;
+const stateColour: Record<ImageState['kind'], string> = {
+  available: theme.text.info,
+  failed: theme.text.warning,
+  current: theme.text.success,
+  off: theme.text.muted,
+  unchecked: theme.text.muted,
+};
+
+export interface UsedImage {
+  details: ContainerImageDetails;
+  usedBy: string[];
+  state?: ImageState;
 }
 
-export function ContainerImageCard({ imageDetails, update }: ContainerImageCardProps) {
+interface ImageCardProps {
+  image: UsedImage;
+  onSelectService: (service: string) => void;
+}
+
+export function ImageCard({ image: used, onSelectService }: ImageCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const {
-    container_name: name,
+    container_name: container,
     image_name: image,
     image_id: id,
     image_info: info,
     image_history: history,
-  } = imageDetails;
+  } = used.details;
+  const { state, usedBy } = used;
   const { config } = info;
-  const newer = update?.update_available && !update.check_error;
   const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
   const HistoryChevron = showHistory ? ChevronDownIcon : ChevronRightIcon;
 
   return (
-    <div className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+    <article
+      aria-label={image}
+      className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
+    >
       <div className="space-y-4 p-4">
         <div className="flex items-start gap-3">
           <div className={cn('rounded-lg p-2', theme.intent.info.surface, theme.text.info)}>
             <CubeIcon className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <h3 className={cn('font-semibold', theme.text.strong)}>{name}</h3>
-              <UpdateAvailableBadge count={newer ? 1 : 0} variant="compact" />
-            </div>
-            <div className={cn('font-mono text-sm', theme.text.muted)}>
+            <h3 className={cn('font-mono text-sm font-semibold', theme.text.strong)}>
               {copyable(image, image, 'Copy image name')}
-            </div>
+            </h3>
+            {state && (
+              <p className="flex flex-wrap gap-x-2 text-sm">
+                <span className={cn('font-medium', stateColour[state.kind])}>{state.label}</span>
+                {state.detail && (
+                  <span className={cn('min-w-0 break-words', theme.text.muted)}>
+                    {state.detail}
+                  </span>
+                )}
+              </p>
+            )}
           </div>
           <button
             type="button"
             aria-expanded={expanded}
-            aria-label={`${expanded ? 'Hide' : 'Show'} details of ${name}`}
+            aria-label={`${expanded ? 'Hide' : 'Show'} details of ${image}`}
             onClick={() => setExpanded(!expanded)}
             className={cn(
               'flex h-11 w-11 shrink-0 items-center justify-center',
@@ -127,24 +146,36 @@ export function ContainerImageCard({ imageDetails, update }: ContainerImageCardP
           </button>
         </div>
 
-        <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
-          <Fact label="Architecture">{info.architecture}</Fact>
-          <Fact label="OS">{info.os}</Fact>
+        <dl className="grid grid-cols-2 gap-4 md:grid-cols-3">
           <Fact label="Size">{formatBytes(info.size)}</Fact>
           <Fact label="Created">{ago(info.created)}</Fact>
+          <Fact label="Used by">
+            {usedBy.length === 0 && container}
+            <span className="flex flex-wrap gap-x-3">
+              {usedBy.map((service) => (
+                <button
+                  key={service}
+                  type="button"
+                  onClick={() => onSelectService(service)}
+                  className={cn('hover:underline', theme.text.info)}
+                >
+                  {service}
+                </button>
+              ))}
+            </span>
+          </Fact>
         </dl>
 
-        {newer && (
+        {state?.update && (
           <Banner tone="info">
             <p className="font-medium">A newer image is available in the registry</p>
             <p className="break-all font-mono text-xs">
-              {`Running: ${update.current_repo_digest}`}
+              {`Running: ${state.update.current_repo_digest}`}
             </p>
-            <p className="break-all font-mono text-xs">{`Latest: ${update.latest_repo_digest}`}</p>
+            <p className="break-all font-mono text-xs">
+              {`Latest: ${state.update.latest_repo_digest}`}
+            </p>
           </Banner>
-        )}
-        {update?.check_error && (
-          <Banner tone="warning">{`Image update check failed: ${update.check_error}`}</Banner>
         )}
       </div>
 
@@ -158,6 +189,7 @@ export function ContainerImageCard({ imageDetails, update }: ContainerImageCardP
                   'Parent image':
                     info.parent &&
                     copyable(shortId(info.parent), info.parent, 'Copy parent image ID'),
+                  Platform: `${info.os}/${info.architecture}`,
                   Author: info.author,
                   'Docker version': info.docker_version,
                   Layers: info.rootfs.layers && String(info.rootfs.layers.length),
@@ -216,6 +248,6 @@ export function ContainerImageCard({ imageDetails, update }: ContainerImageCardP
           )}
         </div>
       )}
-    </div>
+    </article>
   );
 }

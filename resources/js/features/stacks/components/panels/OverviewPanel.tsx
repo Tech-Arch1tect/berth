@@ -1,11 +1,12 @@
 import type { ReactNode } from 'react';
 import { DocumentTextIcon, ExclamationCircleIcon } from '@heroicons/react/24/outline';
-import type { ComposeService, ImageUpdate } from '../../../../api/generated/models';
+import type { ComposeService } from '../../../../api/generated/models';
 import { Button } from '../../../../shared/components/Button';
 import { CopyButton } from '../../../../shared/components/CopyButton';
 import { cn } from '../../../../shared/utils/cn';
 import { formatRelativeTime } from '../../../../shared/utils/formatters';
 import { theme } from '../../../../shared/theme';
+import type { ImageChecks } from '../../../image-updates/imageState';
 import type { Loadable } from '../../hooks/stackQueries';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
 import {
@@ -21,7 +22,7 @@ import { ServiceList } from './ServiceList';
 
 interface OverviewPanelProps {
   stack: StackPage;
-  imageUpdates: Loadable<ImageUpdate[]>;
+  imageUpdates: Loadable<ImageChecks>;
   lastChecked: string | null;
   onSelect: (selection: SidebarSelection) => void;
 }
@@ -153,13 +154,14 @@ export function OverviewPanel({ stack, imageUpdates, lastChecked, onSelect }: Ov
           <ServiceList
             services={services}
             stats={{ ...stats, data: stats.data?.containers }}
-            imageUpdates={imageUpdates.data}
+            imageUpdates={imageUpdates.data?.updates}
             operations={permissions.canManage ? operations : undefined}
             onSelect={selectService}
           />
         </section>
 
         <OverviewCards
+          services={services}
           imageUpdates={imageUpdates}
           lastChecked={lastChecked}
           canViewBackups={permissions.canViewBackups}

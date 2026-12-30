@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useGetApiV1ServersServeridStacksStacknameBackups } from '../../../../api/generated/backups/backups';
-import type { ImageUpdate } from '../../../../api/generated/models';
+import type { ComposeService } from '../../../../api/generated/models';
 import { useGetApiV1OperationLogs } from '../../../../api/generated/operation-logs/operation-logs';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { theme } from '../../../../shared/theme';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { cn } from '../../../../shared/utils/cn';
 import { formatBytes, formatRelativeTime } from '../../../../shared/utils/formatters';
+import { imageStatesOf, type ImageChecks } from '../../../image-updates/imageState';
 import { operationName } from '../../../operations/utils/operationText';
 import { useLatestScan } from '../../../vulnerability-scan/hooks/useScans';
 import { isScanning, scanHasResults, scanStatusInfo } from '../../../vulnerability-scan/scanStatus';
@@ -43,10 +44,17 @@ function summaryOf<T>(query: Loadable<T>, describe: (data: T) => Summary): Summa
   };
 }
 
-const updateSummary = (updates: ImageUpdate[], lastChecked: string | null): Summary => {
+const updateSummary = (
+  checks: ImageChecks,
+  services: ComposeService[],
+  lastChecked: string | null
+): Summary => {
+  const states = imageStatesOf(checks, services);
+  const amount = (kind: (typeof states)[number]['kind']) =>
+    states.filter((state) => state.kind === kind).length;
+  const [available, failed, current] = [amount('available'), amount('failed'), amount('current')];
   const detail = lastChecked ? `checked ${formatRelativeTime(lastChecked)}` : undefined;
-  const available = updates.filter((u) => !u.check_error && u.update_available).length;
-  const failed = updates.filter((u) => u.check_error).length;
+  if (states.length === 0) return { value: 'No containers' };
   if (available > 0) return { value: `${available} available`, detail, tone: 'info' };
   if (failed > 0) {
     return {
@@ -55,11 +63,20 @@ const updateSummary = (updates: ImageUpdate[], lastChecked: string | null): Summ
       tone: 'warning',
     };
   }
-  return updates.length === 0 ? { value: 'Not checked yet' } : { value: 'Up to date', detail };
+  if (!checks.enabled) return { value: 'Checks are off' };
+  if (current === 0) return { value: 'Not checked' };
+  if (current < states.length) {
+    return {
+      value: `${current} of ${states.length} up to date`,
+      detail: `${states.length - current} not checked`,
+    };
+  }
+  return { value: 'Up to date', detail };
 };
 
 interface OverviewCardsProps {
-  imageUpdates: Loadable<ImageUpdate[]>;
+  services: ComposeService[];
+  imageUpdates: Loadable<ImageChecks>;
   lastChecked: string | null;
   canViewBackups: boolean;
   onSelect: (selection: SidebarSelection) => void;
@@ -68,6 +85,7 @@ interface OverviewCardsProps {
 const LOGS_READ = 50;
 
 export function OverviewCards({
+  services,
   imageUpdates,
   lastChecked,
   canViewBackups,
@@ -145,7 +163,7 @@ export function OverviewCards({
     card(
       'Image updates',
       'images',
-      summaryOf(imageUpdates, (updates) => updateSummary(updates, lastChecked))
+      summaryOf(imageUpdates, (checks) => updateSummary(checks, services, lastChecked))
     ),
     card('Security', 'security', security),
     canViewBackups && card('Backup', 'backups', backup),

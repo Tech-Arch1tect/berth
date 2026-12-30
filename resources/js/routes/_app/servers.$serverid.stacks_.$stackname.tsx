@@ -11,16 +11,31 @@ const stackSections = [
   'images',
   'backups',
   'resources',
+  'environment',
 ] as const;
 
 export type StackSection = (typeof stackSections)[number];
 
+export interface StackSearch {
+  tab?: StackSection;
+  service?: string;
+  network?: string;
+  volume?: string;
+}
+
+const nameFrom = (value: unknown) =>
+  typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
+
 export const Route = createFileRoute('/_app/servers/$serverid/stacks_/$stackname')({
-  validateSearch: (search: Record<string, unknown>): { tab?: StackSection; service?: string } => {
+  validateSearch: (search: Record<string, unknown>): StackSearch => {
     const tab = stackSections.find((section) => section === search.tab);
-    const { service } = search;
-    const named = typeof service === 'string' || typeof service === 'number';
-    return { tab, service: !tab && named ? String(service) : undefined };
+    const inResources = tab === 'resources';
+    return {
+      tab,
+      service: tab ? undefined : nameFrom(search.service),
+      network: inResources ? nameFrom(search.network) : undefined,
+      volume: inResources ? nameFrom(search.volume) : undefined,
+    };
   },
   component: StackDetails,
 });

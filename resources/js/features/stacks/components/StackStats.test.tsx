@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ContainerStats, StackStats as StackStatsData } from '../../../api/generated/models';
 import { StackStats } from './StackStats';
@@ -61,12 +61,9 @@ const stats = (containers: ContainerStats[]): StackStatsData => ({
 });
 
 const expand = (service: string) => {
-  const button = screen
-    .getAllByRole('button')
-    .find((candidate) => candidate.textContent?.includes(service));
-  if (!button) throw new Error(`no row for ${service}`);
+  const button = screen.getByRole('button', { name: `Details of ${service}` });
   fireEvent.click(button);
-  return button.parentElement as HTMLElement;
+  return button.closest('li') as HTMLElement;
 };
 
 const detail = (row: HTMLElement, panel: string, label: string) => {
@@ -80,7 +77,7 @@ describe('StackStats', () => {
     render(
       <StackStats
         isLoading={false}
-        error={null}
+        onSelect={vi.fn()}
         stats={stats([
           {
             ...unmeasured,
@@ -111,7 +108,7 @@ describe('StackStats', () => {
       />
     );
 
-    expect(screen.getByText('50% of 0.5 limit')).toBeTruthy();
+    expect(screen.getByText('50% of its 0.5 core limit')).toBeTruthy();
     expect(screen.getByText('25% of 4 KiB')).toBeTruthy();
     expect(screen.getByText('no limit, 2.5% of host')).toBeTruthy();
     expect(screen.getByText('no limit, 1.5% of host')).toBeTruthy();
@@ -132,11 +129,69 @@ describe('StackStats', () => {
     expect(detail(unread, 'Network', 'Received')).toBe('n/a');
   });
 
+  const load = (
+    service_name: string,
+    cpu_usage_cores: number,
+    memory_working_set_bytes: number
+  ) => ({
+    ...unmeasured,
+    name: `app-${service_name}-1`,
+    service_name,
+    cpu_usage_cores,
+    memory_working_set_bytes,
+  });
+  const shown = () =>
+    screen
+      .getAllByRole('button', { name: /^Details of/ })
+      .map((button) => button.getAttribute('aria-label')?.replace('Details of ', ''));
+
+  it('shows a small load instead of rounding it to nothing', () => {
+    render(
+      <StackStats isLoading={false} onSelect={vi.fn()} stats={stats([load('web', 0.002, 1024)])} />
+    );
+    expect(screen.getAllByText('0.2%')).not.toHaveLength(0);
+    expect(screen.queryByText(/0\.00 cores/)).toBeNull();
+  });
+
+  it.each([
+    [0, '0.0%'],
+    [0.0001, '<0.1%'],
+    [0.5, '50%'],
+  ])('shows %s cores as %s', (cores, expected) => {
+    render(
+      <StackStats isLoading={false} onSelect={vi.fn()} stats={stats([load('web', cores, 1)])} />
+    );
+    expect(screen.getAllByText(expected)).not.toHaveLength(0);
+  });
+
+  it('puts the heaviest first and keeps the order while the values change', () => {
+    const props = { isLoading: false, onSelect: vi.fn() };
+    const { rerender } = render(
+      <StackStats {...props} stats={stats([load('a', 0.5, 1000), load('b', 0.1, 9000)])} />
+    );
+    expect(shown()).toEqual(['b', 'a']);
+    rerender(
+      <StackStats {...props} stats={stats([load('a', 0.5, 99000), load('b', 0.1, 9000)])} />
+    );
+    expect(shown()).toEqual(['b', 'a']);
+    fireEvent.click(screen.getByRole('button', { name: 'CPU' }));
+    expect(shown()).toEqual(['a', 'b']);
+    fireEvent.click(screen.getByRole('button', { name: 'Name' }));
+    expect(shown()).toEqual(['a', 'b']);
+  });
+
+  it('leads to the service', () => {
+    const onSelect = vi.fn();
+    render(<StackStats isLoading={false} stats={stats([load('web', 1, 1)])} onSelect={onSelect} />);
+    fireEvent.click(screen.getByRole('button', { name: 'web' }));
+    expect(onSelect).toHaveBeenCalledWith('web');
+  });
+
   it('keeps a measured zero apart from a missing OOM count', () => {
     const { unmount } = render(
       <StackStats
         isLoading={false}
-        error={null}
+        onSelect={vi.fn()}
         stats={stats([{ ...unmeasured, name: 'app-web-1', service_name: 'web' }])}
       />
     );
@@ -146,7 +201,7 @@ describe('StackStats', () => {
     render(
       <StackStats
         isLoading={false}
-        error={null}
+        onSelect={vi.fn()}
         stats={stats([{ ...unmeasured, name: 'app-web-1', service_name: 'web', oom_kills: 0 }])}
       />
     );

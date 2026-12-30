@@ -38,7 +38,11 @@ const image = {
 const open = async () => {
   renderWithApi(
     <ServerStackProvider serverId={1} stackName="app" serverName="local">
-      <StackImagesTab />
+      <StackImagesTab
+        services={[]}
+        checks={{ error: null, refetch: () => undefined }}
+        onSelectService={() => undefined}
+      />
       <Toaster />
     </ServerStackProvider>,
     {
@@ -67,7 +71,7 @@ it('says when the browser refuses to copy', async () => {
 
 it('shows every detail and the build steps', async () => {
   await open();
-  click('Show details of app-web-1');
+  click('Show details of nginx:1.29');
   for (const text of ['abababababab', 'nginx@sha256:feed', '80/tcp', '/srv', 'MODE=live']) {
     expect(screen.getByText(text)).toBeTruthy();
   }
@@ -77,6 +81,6 @@ it('shows every detail and the build steps', async () => {
   expect(screen.getByText('apt-get update')).toBeTruthy();
   expect(screen.getByText('["nginx"]')).toBeTruthy();
   expect(screen.getByText('note=see CMD below')).toBeTruthy();
-  click('Hide details of app-web-1');
+  click('Hide details of nginx:1.29');
   expect(screen.queryByText('abababababab')).toBeNull();
 });

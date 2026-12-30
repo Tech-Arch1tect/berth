@@ -6,7 +6,7 @@ import type {
   ImageUpdate,
 } from '../../../../api/generated/models';
 import { cn } from '../../../../shared/utils/cn';
-import { formatBytes, formatUptime } from '../../../../shared/utils/formatters';
+import { formatBytes, formatCpu, formatUptime } from '../../../../shared/utils/formatters';
 import { theme } from '../../../../shared/theme';
 import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
 import { serviceUpdateCount } from '../../../image-updates/updateMatching';
@@ -42,8 +42,6 @@ const uptimeOf = (containers: Container[]) => {
   return starts.length > 0 ? formatUptime(Math.min(...starts)) : null;
 };
 
-const cpuText = (cores: number) => `${(cores * 100).toFixed(cores < 0.1 ? 1 : 0)}%`;
-
 function usageOf(stats: Loadable<ContainerStats[]>, service: string, running: boolean) {
   const containers = (stats.data ?? []).filter(({ service_name }) => service_name === service);
   const sum = (
@@ -56,7 +54,7 @@ function usageOf(stats: Loadable<ContainerStats[]>, service: string, running: bo
     return known.length > 0 ? format(known.reduce((total, value) => total + value, 0)) : 'n/a';
   };
   return {
-    cpu: sum((container) => container.cpu_usage_cores, cpuText),
+    cpu: sum((container) => container.cpu_usage_cores, formatCpu),
     memory: sum((container) => container.memory_working_set_bytes, formatBytes),
     killed: containers.reduce((total, { oom_kills }) => total + (oom_kills ?? 0), 0),
     nearLimit: containers.find(

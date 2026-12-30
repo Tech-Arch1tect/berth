@@ -10,6 +10,11 @@ export const formatNumber = (num: number): string => {
   return num.toLocaleString();
 };
 
+export const formatCpu = (cores: number): string => {
+  if (cores > 0 && cores < 0.0005) return '<0.1%';
+  return `${(cores * 100).toFixed(cores < 0.1 ? 1 : 0)}%`;
+};
+
 export const formatDate = (dateString: string): string => {
   try {
     const date = new Date(dateString);

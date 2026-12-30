@@ -75,8 +75,7 @@ test.describe('when something cannot be loaded', () => {
     });
 
     await auth.loginDirectly(admin);
-    await page.goto(`/servers/${server.serverId}/stacks/${STACK_NAME}?tab=resources`);
-    await page.getByRole('button', { name: 'Environment Variables' }).click();
+    await page.goto(`/servers/${server.serverId}/stacks/${STACK_NAME}?tab=environment`);
     await expect(page.getByText('The environment variables could not be loaded')).toBeVisible();
     await expect(page.getByText('No environment variables', { exact: true })).toHaveCount(0);
   });

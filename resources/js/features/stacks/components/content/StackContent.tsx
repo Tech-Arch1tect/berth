@@ -1,12 +1,13 @@
 import type { ReactNode } from 'react';
 import { LockClosedIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
-import type { ImageUpdate } from '../../../../api/generated/models';
 import { BackBar } from '../../../../shared/components/BackBar';
 import { EmptyState } from '../../../../shared/components/EmptyState';
+import { LoadError } from '../../../../shared/components/LoadError';
+import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
-import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { BackupsPanel } from '../../../backups/components/BackupsPanel';
 import { FileManager } from '../../../files/components/FileManager';
+import type { ImageChecks } from '../../../image-updates/imageState';
 import LogViewer from '../../../logs/components/LogViewer';
 import { SecretsPanel } from '../../../secrets/components/SecretsPanel';
 import { VulnerabilityScanPanel } from '../../../vulnerability-scan/components/VulnerabilityScanPanel';
@@ -24,7 +25,7 @@ import { StackStats } from '../StackStats';
 interface StackContentProps {
   selection: SidebarSelection;
   stack: StackPage;
-  imageUpdates: Loadable<ImageUpdate[]>;
+  imageUpdates: Loadable<ImageChecks>;
   lastChecked: string | null;
   onSelect: (selection: SidebarSelection) => void;
 }
@@ -52,26 +53,33 @@ export function StackContent({
   const { details, networks, volumes, environment, stats, permissions } = stack;
   const services = details.data?.services ?? [];
 
-  const drillIn = <T,>(
+  const selectService = (serviceName: string) => onSelect({ type: 'service', serviceName });
+
+  const drillIn = <T extends { name: string }>(
     parent: 'overview' | 'resources',
     what: string,
-    item: T | undefined,
+    query: Loadable<T[]>,
+    wanted: string,
     content: (item: T) => ReactNode
-  ) => (
-    <div className="flex h-full min-h-0 flex-col">
-      <BackBar
-        label={parent === 'overview' ? 'Overview' : 'Resources'}
-        onBack={() => onSelect({ type: parent })}
-      />
-      <div className="min-h-0 flex-1 overflow-auto">
-        {item === undefined ? (
-          <EmptyState icon={MagnifyingGlassIcon} title={`${what} not found`} />
-        ) : (
-          content(item)
-        )}
+  ) => {
+    const item = query.data?.find(({ name }) => name === wanted);
+    return (
+      <div className="flex h-full min-h-0 flex-col">
+        <BackBar
+          label={parent === 'overview' ? 'Overview' : 'Resources'}
+          onBack={() => onSelect({ type: parent })}
+        />
+        <div className="min-h-0 flex-1 overflow-auto">
+          <LoadError what={what.toLowerCase()} query={query} />
+          {item && content(item)}
+          {!item && query.data && (
+            <EmptyState icon={MagnifyingGlassIcon} title={`${what} not found`} />
+          )}
+          {!query.data && !query.error && <LoadingSpinner text="Loading..." />}
+        </div>
       </div>
-    </div>
-  );
+    );
+  };
 
   switch (selection.type) {
     case 'overview':
@@ -87,13 +95,14 @@ export function StackContent({
       return drillIn(
         'overview',
         'Service',
-        services.find(({ name }) => name === selection.serviceName),
+        { ...details, data: services },
+        selection.serviceName,
         (service) => (
           <ServiceDetailPanel
             key={service.name}
             service={service}
             stack={stack}
-            imageUpdates={imageUpdates.data}
+            imageUpdates={imageUpdates.data?.updates}
             onSelect={onSelect}
           />
         )
@@ -101,35 +110,22 @@ export function StackContent({
     case 'resources':
       return <ResourcesListPanel networks={networks} volumes={volumes} onSelect={onSelect} />;
     case 'network':
-      return drillIn(
-        'resources',
-        'Network',
-        networks.data?.find(({ name }) => name === selection.networkName),
-        (network) => <NetworkDetails network={network} />
-      );
-    case 'volume':
-      return drillIn(
-        'resources',
-        'Volume',
-        volumes.data?.find(({ name }) => name === selection.volumeName),
-        (volume) => <VolumeDetails volume={volume} />
-      );
-    case 'environment':
-      return drillIn('resources', 'Environment', environment, (query) => (
-        <EnvironmentPanel environment={query} />
+      return drillIn('resources', 'Network', networks, selection.networkName, (network) => (
+        <NetworkDetails network={network} services={services} onSelectService={selectService} />
       ));
+    case 'volume':
+      return drillIn('resources', 'Volume', volumes, selection.volumeName, (volume) => (
+        <VolumeDetails volume={volume} onSelectService={selectService} />
+      ));
+    case 'environment':
+      return <EnvironmentPanel environment={environment} />;
     case 'stats':
       return (
-        <div className="p-6">
-          <StackStats
-            stats={stats.data}
-            isLoading={stats.isLoading}
-            error={
-              stats.error
-                ? new Error(messageFromApiError(stats.error, 'The server did not answer.'))
-                : null
-            }
-          />
+        <div className="space-y-4 p-4 sm:p-6">
+          <LoadError what="statistics" query={stats} />
+          {(stats.data || !stats.error) && (
+            <StackStats stats={stats.data} isLoading={stats.isLoading} onSelect={selectService} />
+          )}
         </div>
       );
     case 'logs':
@@ -151,8 +147,12 @@ export function StackContent({
       );
     case 'images':
       return (
-        <div className="p-6">
-          <StackImagesTab imageUpdates={imageUpdates.data} />
+        <div className="p-4 sm:p-6">
+          <StackImagesTab
+            services={services}
+            checks={imageUpdates}
+            onSelectService={selectService}
+          />
         </div>
       );
     case 'secrets':

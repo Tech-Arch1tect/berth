@@ -1,4 +1,6 @@
 import { useGetApiV1ServersServeridImageUpdates } from '../../../api/generated/image-updates/image-updates';
+import type { ImageUpdate } from '../../../api/generated/models';
+import type { ImageChecks } from '../imageState';
 
 export function useStackImageUpdates({
   serverid,
@@ -15,13 +17,24 @@ export function useStackImageUpdates({
       refetchOnWindowFocus: true,
     },
   });
-  const updates = (data?.data?.updates ?? []).filter((update) => update.stack_name === stackname);
-  const checks = updates.flatMap(({ last_checked_at: time }) => (time ? [time] : [])).sort();
+  const ofStack = (updates: ImageUpdate[] = []) =>
+    updates.filter((update) => update.stack_name === stackname);
+  const updates = ofStack(data?.data?.updates);
+  const upToDate = ofStack(data?.data?.up_to_date);
+  const checks: ImageChecks | undefined = data && {
+    updates,
+    upToDate,
+    enabled: data.data?.checks_enabled ?? false,
+    skippedRegistries: data.data?.skipped_registries ?? [],
+  };
+  const times = [...updates, ...upToDate]
+    .flatMap(({ last_checked_at: time }) => (time ? [time] : []))
+    .sort();
 
   return {
-    query: { data: data && updates, error, refetch },
+    query: { data: checks, error, refetch },
     updates,
     updateCount: updates.filter((update) => !update.check_error && update.update_available).length,
-    lastChecked: checks[checks.length - 1] ?? null,
+    lastChecked: times[times.length - 1] ?? null,
   };
 }

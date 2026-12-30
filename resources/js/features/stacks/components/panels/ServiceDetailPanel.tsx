@@ -30,6 +30,7 @@ import { serviceUpdateCount } from '../../../image-updates/updateMatching';
 import LogViewer from '../../../logs/components/LogViewer';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
 import { portLabels } from '../../utils/ports';
+import { volumeLabel } from '../../utils/volumes';
 import {
   formatHealthLog,
   getContainerStatus,
@@ -371,7 +372,9 @@ function ContainerDetail({
                       <li key={destination} className="text-sm">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="break-all">
-                            {volume ? link(volume, { type: 'volume', volumeName: volume }) : source}
+                            {volume
+                              ? link(volumeLabel(volume), { type: 'volume', volumeName: volume })
+                              : source}
                           </span>
                           {type !== 'volume' && <Tag>{type}</Tag>}
                           {!rw && <Tag>read-only</Tag>}

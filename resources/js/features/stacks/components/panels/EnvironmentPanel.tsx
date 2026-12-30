@@ -38,7 +38,12 @@ export function EnvironmentPanel({
 }) {
   const [search, setSearch] = useState('');
   const services = Object.entries(environment.data ?? {})
-    .map(([name, entries]) => ({ name, variables: entries[0]?.variables ?? [] }))
+    .map(([name, entries]) => ({
+      name,
+      variables: [...(entries[0]?.variables ?? [])].sort(
+        (a, b) => Number(b.source === 'compose') - Number(a.source === 'compose')
+      ),
+    }))
     .filter(({ variables }) => variables.length > 0);
   const total = services.reduce((sum, { variables }) => sum + variables.length, 0);
   const wanted = search.toLowerCase();

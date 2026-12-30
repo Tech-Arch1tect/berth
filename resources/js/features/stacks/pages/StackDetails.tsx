@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { getRouteApi, useLocation, useRouter } from '@tanstack/react-router';
+import { getRouteApi, useRouter } from '@tanstack/react-router';
 import {
   ArchiveBoxIcon,
   ChartBarIcon,
@@ -10,10 +10,14 @@ import {
   KeyIcon,
   ShieldExclamationIcon,
   Square2StackIcon,
+  VariableIcon,
   ViewColumnsIcon,
 } from '@heroicons/react/24/outline';
 import { useGetApiV1ServersServerid } from '../../../api/generated/servers/servers';
-import type { StackSection } from '../../../routes/_app/servers.$serverid.stacks_.$stackname';
+import type {
+  StackSearch,
+  StackSection,
+} from '../../../routes/_app/servers.$serverid.stacks_.$stackname';
 import { useAuth } from '../../../shared/auth/auth-context';
 import { userIsAdmin } from '../../../shared/auth/roles';
 import { EmptyState } from '../../../shared/components/EmptyState';
@@ -37,30 +41,43 @@ import { useStackDetailsPage } from '../hooks/useStackDetailsPage';
 
 const route = getRouteApi('/_app/servers/$serverid/stacks_/$stackname');
 
-const PARENT_SECTION: Partial<Record<SidebarSelection['type'], StackSection>> = {
-  service: 'overview',
-  network: 'resources',
-  volume: 'resources',
-  environment: 'resources',
-};
-
 const MEASURE_EVERY: Partial<Record<StackSection, number>> = { overview: 10_000, stats: 1000 };
 const MEASURE_SERVICE_EVERY = 3000;
 
-const sectionOf = ({ type }: SidebarSelection) => PARENT_SECTION[type] ?? (type as StackSection);
+const searchFor = (selection: SidebarSelection): StackSearch => {
+  switch (selection.type) {
+    case 'overview':
+      return {};
+    case 'service':
+      return { service: selection.serviceName };
+    case 'network':
+      return { tab: 'resources', network: selection.networkName };
+    case 'volume':
+      return { tab: 'resources', volume: selection.volumeName };
+    default:
+      return { tab: selection.type };
+  }
+};
 
-const searchFor = (section: StackSection, service?: string) => ({
-  tab: section === 'overview' ? undefined : section,
+const selectionFrom = ({
+  tab = 'overview',
   service,
-});
+  network,
+  volume,
+}: StackSearch): SidebarSelection => {
+  if (service) return { type: 'service', serviceName: service };
+  if (network) return { type: 'network', networkName: network };
+  if (volume) return { type: 'volume', volumeName: volume };
+  return { type: tab };
+};
 
 export default function StackDetails() {
   const { serverid: serverParam, stackname } = route.useParams();
   const serverid = Number(serverParam);
-  const { tab = 'overview', service } = route.useSearch();
+  const search = route.useSearch();
+  const { tab = 'overview', service } = search;
   const navigate = route.useNavigate();
   const router = useRouter();
-  const href = useLocation({ select: (location) => location.href });
   const isAdmin = userIsAdmin(useAuth().user);
   const serverQuery = useGetApiV1ServersServerid(serverid, { query: { enabled: serverid > 0 } });
   const server = serverQuery.data?.data?.server;
@@ -80,30 +97,17 @@ export default function StackDetails() {
     stackname,
   });
   const [open, setOpen] = useState<'operations' | 'compose' | null>(null);
-  const [drillIn, setDrillIn] = useState<{ href: string; selection: SidebarSelection }>();
-  const addressed: SidebarSelection = service
-    ? { type: 'service', serviceName: service }
-    : { type: tab };
-  const selection = drillIn?.href === href ? drillIn.selection : addressed;
+  const selection = selectionFrom(search);
 
   const getTabHref = (id: string) =>
     router.buildLocation({
       to: '/servers/$serverid/stacks/$stackname',
       params: { serverid: serverParam, stackname },
-      search: searchFor(id as StackSection),
+      search: searchFor({ type: id as StackSection }),
     }).href;
 
-  const select = (next: SidebarSelection) => {
-    const section = sectionOf(next);
-    if (section === 'overview') {
-      const serviceName = next.type === 'service' ? next.serviceName : undefined;
-      setDrillIn(undefined);
-      void navigate({ search: searchFor(section, serviceName), resetScroll: false });
-      return;
-    }
-    setDrillIn({ href: section === tab ? href : getTabHref(section), selection: next });
-    if (section !== tab) void navigate({ search: searchFor(section), resetScroll: false });
-  };
+  const select = (next: SidebarSelection) =>
+    void navigate({ search: searchFor(next), resetScroll: false });
 
   if (!server) return <ServerPending query={serverQuery} />;
 
@@ -150,6 +154,7 @@ export default function StackDetails() {
       disabled: !permissions.canViewBackups,
     },
     { id: 'resources', label: 'Resources', icon: CircleStackIcon },
+    { id: 'environment', label: 'Environment', icon: VariableIcon },
   ];
 
   return (

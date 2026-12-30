@@ -6,21 +6,21 @@ import {
   ChevronRightIcon,
   CircleStackIcon,
   CpuChipIcon,
-  ExclamationCircleIcon,
   FireIcon,
   ServerIcon,
 } from '@heroicons/react/24/outline';
 import { theme } from '../../../shared/theme';
 import type { ContainerStats, StackStats as StackStatsData } from '../../../api/generated/models';
 import { cn } from '../../../shared/utils/cn';
-import { formatBytes, formatNumber } from '../../../shared/utils/formatters';
+import { formatBytes, formatCpu, formatNumber } from '../../../shared/utils/formatters';
 import { Rows, Section, Tag } from '../../../shared/components/Details';
 import { EmptyState } from '../../../shared/components/EmptyState';
+import { FilterChip } from '../../../shared/components/FilterChip';
 
 interface StackStatsProps {
   stats?: StackStatsData;
   isLoading: boolean;
-  error: Error | null;
+  onSelect: (service: string) => void;
 }
 
 type Tone = 'neutral' | 'ok' | 'warning' | 'danger';
@@ -54,6 +54,7 @@ const measured =
     value === null || value === undefined ? missing : format(value);
 
 const formatDecimal = measured((value) => value.toFixed(2));
+const formatCores = measured(formatCpu);
 const formatPercent = measured((value) => `${value.toFixed(0)}%`);
 const formatExact = measured((value) => `${value.toFixed(1)}%`);
 const formatRate = measured((value) => `${formatBytes(value)}/s`);
@@ -123,7 +124,7 @@ const Metric = ({
 
 const detailsOf = (c: ContainerStats): Record<string, Record<string, string>> => ({
   CPU: {
-    'In use': `${formatDecimal(c.cpu_usage_cores)} cores`,
+    'In use (100% is one core)': formatCores(c.cpu_usage_cores),
     Limit: limitText(
       c.cpu_limit_cores === null ? null : `${c.cpu_limit_cores} cores`,
       c.cpu_user_seconds !== null
@@ -182,7 +183,7 @@ const cpuDetail = (container: ContainerStats): string => {
   if (!isRunning(container)) return container.state;
   if (container.cpu_user_seconds === null) return missing;
   if (container.cpu_limit_cores !== null) {
-    return `${formatPercent(container.cpu_percent_of_limit)} of ${container.cpu_limit_cores} limit`;
+    return `${formatPercent(container.cpu_percent_of_limit)} of its ${container.cpu_limit_cores} core limit`;
   }
   return `no limit, ${formatExact(container.cpu_percent_of_host)} of host`;
 };
@@ -196,7 +197,7 @@ export function UsageMetrics({ container }: { container: ContainerStats }) {
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
       <Metric
         label="CPU"
-        value={running ? `${formatDecimal(container.cpu_usage_cores)} cores` : missing}
+        value={running ? formatCores(container.cpu_usage_cores) : missing}
         detail={cpuDetail(container)}
         tone={toneFor(container.cpu_percent_of_limit)}
         meter={container.cpu_percent_of_limit}
@@ -226,10 +227,12 @@ const ContainerRow = ({
   container,
   isExpanded,
   onToggle,
+  onSelect,
 }: {
   container: ContainerStats;
   isExpanded: boolean;
   onToggle: () => void;
+  onSelect: (service: string) => void;
 }) => {
   const running = isRunning(container);
   const throttled = container.cpu_throttled_percent ?? 0;
@@ -237,7 +240,7 @@ const ContainerRow = ({
   const alarming = oomKills > 0 || throttled >= 1;
 
   return (
-    <div
+    <li
       className={cn(
         'rounded-xl border',
         alarming
@@ -245,18 +248,24 @@ const ContainerRow = ({
           : 'border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900'
       )}
     >
-      <button
-        onClick={onToggle}
-        aria-expanded={isExpanded}
-        className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-zinc-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 dark:hover:bg-zinc-800/50"
-      >
-        <span className={cn('flex-shrink-0', theme.text.subtle)}>
+      <div className="flex items-center gap-3 px-3 py-2">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={isExpanded}
+          aria-label={`Details of ${container.service_name}`}
+          className={cn(
+            'flex h-11 w-11 shrink-0 items-center justify-center',
+            theme.buttons.ghost,
+            theme.text.subtle
+          )}
+        >
           {isExpanded ? (
             <ChevronDownIcon className="h-5 w-5" />
           ) : (
             <ChevronRightIcon className="h-5 w-5" />
           )}
-        </span>
+        </button>
         <span
           className={cn(
             'h-2.5 w-2.5 flex-shrink-0 rounded-full',
@@ -264,9 +273,16 @@ const ContainerRow = ({
           )}
         />
         <span className="min-w-0 flex-1">
-          <span className={cn('block truncate text-sm font-medium', theme.text.strong)}>
+          <button
+            type="button"
+            onClick={() => onSelect(container.service_name)}
+            className={cn(
+              'block max-w-full truncate text-sm font-medium hover:underline',
+              theme.text.strong
+            )}
+          >
             {container.service_name}
-          </span>
+          </button>
           <span className={cn('block truncate font-mono text-xs', theme.text.subtle)}>
             {container.name}
           </span>
@@ -278,7 +294,7 @@ const ContainerRow = ({
           )}
           {throttled >= 1 && <Tag tone="warning">{`throttled ${formatPercent(throttled)}`}</Tag>}
         </span>
-      </button>
+      </div>
 
       <div className="px-3 pb-3">
         <UsageMetrics container={container} />
@@ -295,7 +311,7 @@ const ContainerRow = ({
           ))}
         </div>
       ) : null}
-    </div>
+    </li>
   );
 };
 
@@ -317,11 +333,11 @@ const Summary = ({ stats }: { stats: StackStatsData }) => {
       <StatTile
         icon={CpuChipIcon}
         label="CPU in use"
-        value={formatDecimal(cores)}
+        value={formatCores(cores)}
         detail={
-          hostCores !== null && hostCores > 0
-            ? `of ${hostCores} host cores${cores === null ? '' : ` (${((cores / hostCores) * 100).toFixed(1)}%)`}`
-            : 'cores'
+          cores !== null && hostCores !== null && hostCores > 0
+            ? `of one core, ${((cores / hostCores) * 100).toFixed(1)}% of all ${hostCores}`
+            : 'of one core'
         }
       />
       <StatTile
@@ -400,8 +416,35 @@ const LoadingSkeleton = () => (
   </div>
 );
 
-export const StackStats = ({ stats, isLoading, error }: StackStatsProps) => {
+type SortKey = 'Memory' | 'CPU' | 'Name';
+
+const loadOf: Record<SortKey, (container: ContainerStats) => number> = {
+  Memory: (container) => container.memory_working_set_bytes ?? -1,
+  CPU: (container) => container.cpu_usage_cores ?? -1,
+  Name: () => 0,
+};
+
+const namesInOrder = (containers: ContainerStats[], sort: SortKey) =>
+  [...containers]
+    .sort(
+      (a, b) =>
+        loadOf[sort](b) - loadOf[sort](a) ||
+        a.service_name.localeCompare(b.service_name) ||
+        a.name.localeCompare(b.name)
+    )
+    .map(({ name }) => name);
+
+export const StackStats = ({ stats, isLoading, onSelect }: StackStatsProps) => {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [sort, setSort] = useState<SortKey>('Memory');
+  const [order, setOrder] = useState<string[]>([]);
+  const measuredNow = stats?.containers ?? [];
+  if (
+    measuredNow.length !== order.length ||
+    measuredNow.some(({ name }) => !order.includes(name))
+  ) {
+    setOrder(namesInOrder(measuredNow, sort));
+  }
 
   const toggle = (name: string) => {
     setExpanded((current) => {
@@ -419,18 +462,6 @@ export const StackStats = ({ stats, isLoading, error }: StackStatsProps) => {
     return <LoadingSkeleton />;
   }
 
-  if (error) {
-    return (
-      <EmptyState
-        icon={ExclamationCircleIcon}
-        title="Failed to load statistics"
-        description={error.message}
-        variant="error"
-        size="lg"
-      />
-    );
-  }
-
   if (!stats || stats.containers.length === 0) {
     return (
       <EmptyState
@@ -443,24 +474,41 @@ export const StackStats = ({ stats, isLoading, error }: StackStatsProps) => {
     );
   }
 
-  const containers = [...stats.containers].sort(
-    (a, b) => a.service_name.localeCompare(b.service_name) || a.name.localeCompare(b.name)
+  const containers = order.flatMap(
+    (name) => stats.containers.find((container) => container.name === name) ?? []
   );
 
   return (
     <div className="space-y-4">
       <Summary stats={stats} />
 
-      <div className="space-y-2">
+      <div role="group" aria-label="Sort by" className="flex flex-wrap items-center gap-2">
+        <span className={cn('text-sm', theme.text.muted)}>Sort by</span>
+        {(Object.keys(loadOf) as SortKey[]).map((key) => (
+          <FilterChip
+            key={key}
+            active={key === sort}
+            onClick={() => {
+              setSort(key);
+              setOrder(namesInOrder(stats.containers, key));
+            }}
+          >
+            {key}
+          </FilterChip>
+        ))}
+      </div>
+
+      <ul className="space-y-2">
         {containers.map((container) => (
           <ContainerRow
             key={container.name}
             container={container}
             isExpanded={expanded.has(container.name)}
             onToggle={() => toggle(container.name)}
+            onSelect={onSelect}
           />
         ))}
-      </div>
+      </ul>
     </div>
   );
 };

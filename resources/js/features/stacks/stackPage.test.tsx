@@ -106,6 +106,14 @@ const more = (service: string) => {
   return screen.getAllByRole('menuitem').map(({ textContent }) => textContent);
 };
 const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }));
+const checked = (container_name: string, change: object = {}) => ({
+  stack_name: 'web',
+  container_name,
+  update_available: false,
+  check_error: '',
+  last_checked_at: ago(4),
+  ...change,
+});
 const row = (name: string) =>
   within(screen.getByRole('button', { name }).closest('li') as HTMLElement);
 const ago = (hours: number) => new Date(Date.now() - hours * 3600 * 1000).toISOString();
@@ -607,12 +615,12 @@ describe('the cards on the overview', () => {
     expect((await card(/^Security/)).textContent).toContain('Never scanned');
     expect((await card(/^Backup/)).textContent).toContain('None yet');
     expect((await card(/^Your last/)).textContent).toContain('None yet');
-    expect((await card(/^Image updates/)).textContent).toContain('Not checked yet');
+    expect((await card(/^Image updates/)).textContent).toContain('No containers');
   });
 
   it('show the newest results and open their section', async () => {
     const run = { id: 'b', status: 'failed', started_at: ago(5), size_bytes: 0 };
-    await openStack([], {
+    await openStack([service('app', 'running', container('web-app-1', 'running'))], {
       permissions: [...ALL, 'backups.read'],
       routes: {
         [SCAN]: reply({
@@ -631,14 +639,9 @@ describe('the cards on the overview', () => {
           },
         },
         'GET /api/v1/servers/1/image-updates': reply({
-          updates: [
-            {
-              stack_name: 'web',
-              container_name: 'app',
-              update_available: false,
-              last_checked_at: ago(4),
-            },
-          ],
+          checks_enabled: true,
+          updates: [],
+          up_to_date: [checked('app')],
         }),
       },
     });
@@ -672,7 +675,175 @@ describe('the cards on the overview', () => {
   });
 });
 
+describe('image updates', () => {
+  const UPDATES = 'GET /api/v1/servers/1/image-updates';
+  const services = [
+    {
+      ...service(
+        'app',
+        'running',
+        container('web-app-1', 'running', { image: 'ghcr.io/acme/app:1' })
+      ),
+    },
+    { ...service('db', 'running', container('web-db-1', 'running', { image: 'postgres:17' })) },
+  ];
+  const card = () => screen.findByRole('button', { name: /^Image updates/ });
+
+  it.each([
+    ['off', { checks_enabled: false, updates: [] }, 'Checks are off'],
+    ['waiting', { checks_enabled: true, updates: [] }, 'Not checked'],
+    [
+      'partly left out',
+      {
+        checks_enabled: true,
+        updates: [],
+        up_to_date: [checked('app')],
+        skipped_registries: ['docker.io'],
+      },
+      '1 of 2 up to date',
+    ],
+    [
+      'all current',
+      { checks_enabled: true, updates: [], up_to_date: [checked('app'), checked('db')] },
+      'Up to date',
+    ],
+    [
+      'one new',
+      {
+        checks_enabled: true,
+        updates: [checked('db', { update_available: true })],
+        up_to_date: [checked('app')],
+      },
+      '1 available',
+    ],
+  ])('on the overview: %s', async (_, answer, expected) => {
+    await openStack(services, { routes: { [UPDATES]: reply(answer) } });
+    await waitFor(async () => expect((await card()).textContent).toContain(expected));
+  });
+
+  it('say for each image whether it is current or why it is not checked', async () => {
+    const image = (container_name: string, image_name: string, image_id: string) => ({
+      container_name,
+      image_name,
+      image_id,
+      image_info: { size: 1024, created: ago(48), config: {}, rootfs: {} },
+      image_history: [],
+    });
+    await openStack(
+      [
+        services[0],
+        services[1],
+        service(
+          'worker',
+          'running',
+          container('web-worker-1', 'running', { image: 'ghcr.io/acme/app:1' })
+        ),
+      ],
+      {
+        tab: '?tab=images',
+        ready: 'postgres:17',
+        routes: {
+          [UPDATES]: reply({
+            checks_enabled: true,
+            updates: [],
+            up_to_date: [checked('app'), checked('worker')],
+            skipped_registries: ['docker.io'],
+          }),
+          [`GET ${STACK}/images`]: reply({
+            images: [
+              image('web-app-1', 'ghcr.io/acme/app:1', 'sha256:a'),
+              image('web-worker-1', 'ghcr.io/acme/app:1', 'sha256:a'),
+              image('web-db-1', 'postgres:17', 'sha256:b'),
+            ],
+          }),
+        },
+      }
+    );
+    expect(screen.getAllByRole('article')).toHaveLength(2);
+    const app = within(screen.getByRole('article', { name: 'ghcr.io/acme/app:1' }));
+    expect(app.getByText('Up to date')).toBeTruthy();
+    expect(app.getByText(/checked 4 hours ago/)).toBeTruthy();
+    expect(
+      within(screen.getByRole('article', { name: 'postgres:17' })).getByText(
+        'Images from docker.io are not checked'
+      )
+    ).toBeTruthy();
+    fireEvent.click(app.getByRole('button', { name: 'worker' }));
+    expect(await screen.findByRole('heading', { name: 'worker' })).toBeTruthy();
+  });
+});
+
+describe('the environment section', () => {
+  it('has its own tab and lists the compose file first', async () => {
+    const variable = (key: string, source: string) => ({ key, value: 'x', source });
+    await openStack([], {
+      tab: '?tab=environment',
+      ready: 'MODE',
+      routes: {
+        [`GET ${STACK}/environment`]: reply({
+          services: {
+            app: [{ variables: [variable('A_PATH', 'runtime'), variable('MODE', 'compose')] }],
+          },
+        }),
+      },
+    });
+    expect(screen.getByRole('tab', { name: 'Environment' }).getAttribute('aria-selected')).toBe(
+      'true'
+    );
+    expect(screen.getAllByRole('term').map(({ textContent }) => textContent)).toEqual([
+      'MODE',
+      'A_PATH',
+    ]);
+  });
+});
+
 describe('volumes', () => {
+  const unnamed = 'ab'.repeat(32);
+  const resources = {
+    [`GET ${STACK}/volumes`]: reply({
+      volumes: [
+        {
+          name: unnamed,
+          exists: true,
+          driver: 'local',
+          used_by: [
+            { container_name: 'web-app-1', service_name: 'app', mounts: [{ target: '/export' }] },
+          ],
+        },
+        { name: 'spare', exists: true, driver: 'local', used_by: [] },
+      ],
+    }),
+    [`GET ${STACK}/networks`]: reply({
+      networks: [
+        {
+          name: 'default',
+          exists: true,
+          ipam: { config: [{ subnet: '172.20.0.0/16' }] },
+          containers: { a: { name: 'web-app-1' }, b: { name: 'web-db-1' } },
+        },
+      ],
+    }),
+  };
+
+  it('without a name are told by their path and service', async () => {
+    await openStack([], { tab: '?tab=resources', routes: resources, ready: 'Unnamed volume' });
+    expect(screen.queryByText(unnamed)).toBeNull();
+    expect(screen.getByRole('button', { name: /Unnamed volume.*\/export in app/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /spare.*not used/ })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /default.*172\.20\.0\.0\/16.*2 containers/ })
+    ).toBeTruthy();
+  });
+
+  it.each([
+    [`volume=${unnamed}`, 'Unnamed volume'],
+    ['network=default', 'default'],
+  ])('and networks open from the address: %s', async (search, title) => {
+    await openStack([], { tab: `?tab=resources&${search}`, routes: resources, ready: title });
+    expect(screen.getByRole('heading', { name: title })).toBeTruthy();
+    click('Resources');
+    expect(await screen.findByText('spare')).toBeTruthy();
+  });
   const volumes = [
     { name: 'bind:/stacks/web/conf', exists: true, driver: 'bind' },
     { name: 'data', exists: true, driver: 'local' },
