@@ -3,6 +3,7 @@ import { InboxIcon } from '@heroicons/react/24/outline';
 import { cn } from '../utils/cn';
 import { theme } from '../theme';
 import { useIsDesktop } from '../hooks/useMediaQuery';
+import { DetailPane } from './DetailPane';
 import { EmptyState } from './EmptyState';
 import { PageControls } from './PageControls';
 
@@ -153,23 +154,7 @@ export function RecordList<T>({
         />
       </div>
 
-      {detail !== null && isDesktop && (
-        <div className="w-[400px] flex-shrink-0 overflow-hidden">{detail}</div>
-      )}
-
-      {detail !== null && !isDesktop && (
-        <div className="fixed inset-0 z-[60]">
-          <button
-            type="button"
-            aria-label="Close details"
-            onClick={onCloseDetail}
-            className="absolute inset-0 bg-black/40"
-          />
-          <div className="absolute inset-x-0 bottom-0 top-12 overflow-hidden rounded-t-2xl bg-white shadow-xl dark:bg-zinc-900">
-            {detail}
-          </div>
-        </div>
-      )}
+      {detail !== null && <DetailPane onClose={onCloseDetail}>{detail}</DetailPane>}
     </div>
   );
 }

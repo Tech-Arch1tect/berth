@@ -9,7 +9,7 @@ import { BackupsPanel } from '../../../backups/components';
 import { FileManager } from '../../../files/components/FileManager';
 import LogViewer from '../../../logs/components/LogViewer';
 import { SecretsPanel } from '../../../secrets/components/SecretsPanel';
-import { VulnerabilityScanPanel } from '../../../vulnerability-scan/components';
+import { VulnerabilityScanPanel } from '../../../vulnerability-scan/components/VulnerabilityScanPanel';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
 import { StackImagesTab } from '../images/StackImagesTab';
 import { EnvironmentPanel } from '../panels/EnvironmentPanel';
