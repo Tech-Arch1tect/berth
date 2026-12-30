@@ -16,8 +16,11 @@ const stackSections = [
 export type StackSection = (typeof stackSections)[number];
 
 export const Route = createFileRoute('/_app/servers/$serverid/stacks_/$stackname')({
-  validateSearch: (search: Record<string, unknown>): { tab?: StackSection } => ({
-    tab: stackSections.find((tab) => tab === search.tab),
-  }),
+  validateSearch: (search: Record<string, unknown>): { tab?: StackSection; service?: string } => {
+    const tab = stackSections.find((section) => section === search.tab);
+    const { service } = search;
+    const named = typeof service === 'string' || typeof service === 'number';
+    return { tab, service: !tab && named ? String(service) : undefined };
+  },
   component: StackDetails,
 });

@@ -50,6 +50,7 @@ async function openStack(
     permissions = ALL,
     routes = {} as ApiRoutes,
     ready = /Overview/ as string | RegExp,
+    phone = false,
   } = {}
 ) {
   const root = createRootRoute();
@@ -86,6 +87,13 @@ async function openStack(
     </OperationsProvider>,
     new Proxy(known, { get: (all, key: string) => all[key] ?? reply({}) })
   );
+  if (phone) {
+    window.matchMedia = vi.fn().mockReturnValue({
+      matches: false,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    });
+  }
   await screen.findAllByText(ready, {}, { timeout: 4000 });
   await act(async () => undefined);
   return api;
@@ -254,7 +262,7 @@ describe('services', () => {
     click('app');
     expect(await screen.findByText('Could not start (127)')).toBeTruthy();
     click('Overview');
-    click('db');
+    fireEvent.click(await screen.findByRole('button', { name: 'db' }));
     expect(await screen.findByText('Created', { selector: 'span' })).toBeTruthy();
   });
 
@@ -303,7 +311,7 @@ describe('the overview of a service', () => {
     ]);
     expect(row('db').queryByText(/label/)).toBeNull();
     fireEvent.click(row('app').getByRole('button', { name: '2 labels' }));
-    expect(await screen.findByText('traefik.enable')).toBeTruthy();
+    expect(await screen.findByText('traefik.enable', {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByText('anna')).toBeTruthy();
   });
 
@@ -353,6 +361,169 @@ describe('the overview of a service', () => {
       routes: { [`GET ${STACK}/stats`]: serverError(500, 'no stats') },
     });
     expect(await row('app').findAllByText('unknown', {}, { timeout: 4000 })).toHaveLength(2);
+  });
+});
+
+describe('the page of a service', () => {
+  const PAGE = { tab: '?service=app', ready: 'web-app-1' };
+  const running = (more: Partial<Container> = {}) =>
+    service('app', 'running', container('web-app-1', 'running', more));
+  const section = (title: string) =>
+    within(screen.getByRole('heading', { name: title }).closest('section') as HTMLElement);
+
+  it('opens from its address and leads back to the overview', async () => {
+    await openStack([running()], PAGE);
+    expect(screen.getByRole('heading', { name: 'app' })).toBeTruthy();
+    click('Overview');
+    expect(await screen.findByText('1 of 1 services ready')).toBeTruthy();
+    click('app');
+    expect(await screen.findByRole('heading', { name: 'app' })).toBeTruthy();
+  });
+
+  it('says when the service in the address does not exist', async () => {
+    await openStack([running()], { tab: '?service=gone', ready: 'Service not found' });
+  });
+
+  it('shows its own variables, those from the compose file first', async () => {
+    const variable = (key: string, value: string, source: string) => ({ key, value, source });
+    await openStack([running()], {
+      ...PAGE,
+      routes: {
+        [`GET ${STACK}/environment`]: reply({
+          services: {
+            app: [
+              {
+                variables: [
+                  variable('MODE', 'production', 'compose'),
+                  variable('DATABASE_URL', 'postgres://app:***@db', 'compose'),
+                  variable('PATH', '/usr/bin', 'runtime'),
+                ],
+              },
+            ],
+            db: [{ variables: [variable('PGDATA', '/data', 'compose')] }],
+          },
+        }),
+      },
+    });
+    const variables = section('Environment variables');
+    expect(await variables.findByText('production')).toBeTruthy();
+    expect(variables.getByText('postgres://app:***@db')).toBeTruthy();
+    expect(variables.getByText('1 more in the container')).toBeTruthy();
+    expect(variables.queryByText('PGDATA')).toBeNull();
+  });
+
+  it('says why the variables could not be read', async () => {
+    await openStack([running()], {
+      ...PAGE,
+      routes: { [`GET ${STACK}/environment`]: serverError(500, 'docker is busy') },
+    });
+    expect(await screen.findByText('docker is busy', {}, { timeout: 4000 })).toBeTruthy();
+  });
+
+  it('separates labels by origin and names the version the image states', async () => {
+    const labels = {
+      owner: 'anna',
+      'com.docker.compose.project': 'web',
+      'org.opencontainers.image.version': '8.0.0',
+    };
+    await openStack([{ ...running({ labels }), labels: { owner: 'anna' } }], PAGE);
+    const shown = section('Labels');
+    expect(shown.getByText('anna')).toBeTruthy();
+    expect(shown.getByText('1 in the container')).toBeTruthy();
+    expect(shown.getByText('1 from Compose')).toBeTruthy();
+    expect(screen.getByText('The image says').nextElementSibling?.textContent).toBe('8.0.0');
+  });
+
+  it('names volumes and networks and leads to them', async () => {
+    const project = { 'com.docker.compose.project': 'web' };
+    const more: Partial<Container> = {
+      labels: project,
+      networks: [{ name: 'web_default', ip_address: '172.20.0.2', aliases: ['app', 'api'] }],
+      mounts: [
+        {
+          type: 'volume',
+          source: '/var/lib/docker/volumes/web_data/_data',
+          destination: '/data',
+          rw: true,
+        },
+        { type: 'bind', source: '/srv/conf', destination: '/conf', rw: false },
+      ],
+    };
+    await openStack([running(more)], {
+      ...PAGE,
+      routes: {
+        [`GET ${STACK}/networks`]: reply({ networks: [{ name: 'default', exists: true }] }),
+        [`GET ${STACK}/volumes`]: reply({
+          volumes: [
+            {
+              name: 'data',
+              exists: true,
+              used_by: [
+                { container_name: 'web-app-1', service_name: 'app', mounts: [{ target: '/data' }] },
+              ],
+            },
+          ],
+        }),
+      },
+    });
+    expect(screen.queryByText(/_data/)).toBeNull();
+    expect(screen.getByText('/srv/conf')).toBeTruthy();
+    expect(screen.getByText(/reachable as app, api/)).toBeTruthy();
+    click('data');
+    expect(await screen.findByRole('heading', { name: 'data' })).toBeTruthy();
+  });
+
+  it('tells when a stopped container ended and does not invent a code for a running one', async () => {
+    await openStack(
+      [
+        service(
+          'app',
+          'partial',
+          container('web-app-1', 'exited', { exit_code: 1, finished: ago(2), restart_count: 4 }),
+          container('web-app-2', 'running', { exit_code: 0, finished: ago(9) })
+        ),
+      ],
+      PAGE
+    );
+    expect(screen.getByText('2 hours ago, with code 1')).toBeTruthy();
+    expect(screen.getByText('4 times')).toBeTruthy();
+    expect(screen.getByText('9 hours ago')).toBeTruthy();
+  });
+
+  it('shows the usage of each container', async () => {
+    await openStack([running()], {
+      ...PAGE,
+      routes: {
+        [`GET ${STACK}/stats`]: reply({
+          host: {},
+          containers: [
+            {
+              name: 'web-app-1',
+              service_name: 'app',
+              state: 'running',
+              cpu_usage_cores: 0.5,
+              cpu_user_seconds: 1,
+              cpu_limit_cores: null,
+              cpu_percent_of_host: 5,
+              memory_working_set_bytes: 20 * 1024 ** 2,
+              memory_limit_bytes: null,
+              memory_percent_of_host: 1,
+            },
+          ],
+        }),
+      },
+    });
+    expect(await screen.findByText('20 MiB')).toBeTruthy();
+  });
+
+  it('opens the logs over the whole screen on a phone', async () => {
+    await openStack([running()], { ...PAGE, phone: true });
+    expect(screen.queryByRole('separator')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    click('Logs');
+    expect(screen.getByRole('region', { name: 'Logs of app' })).toBeTruthy();
+    click('Close');
+    expect(screen.queryByRole('region', { name: 'Logs of app' })).toBeNull();
   });
 });
 

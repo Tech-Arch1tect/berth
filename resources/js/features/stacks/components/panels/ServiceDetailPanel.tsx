@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ChevronDownIcon,
   ChevronRightIcon,
@@ -9,18 +9,26 @@ import {
 import type {
   ComposeService,
   Container,
+  ContainerStats,
   HealthStatus,
   ImageUpdate,
 } from '../../../../api/generated/models';
+import { Banner } from '../../../../shared/components/Banner';
+import { Button } from '../../../../shared/components/Button';
+import { DetailPane, DetailPanel } from '../../../../shared/components/DetailPane';
+import { Card, KeyValueCard, Rows, Section, Tag } from '../../../../shared/components/Details';
 import { EmptyState } from '../../../../shared/components/EmptyState';
+import { LoadError } from '../../../../shared/components/LoadError';
 import { ResizableDivider } from '../../../../shared/components/ResizableDivider';
+import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
 import { useResizablePane } from '../../../../shared/hooks/useResizablePane';
 import { cn } from '../../../../shared/utils/cn';
-import { formatBytes, formatUptime } from '../../../../shared/utils/formatters';
+import { formatBytes, formatRelativeTime, formatUptime } from '../../../../shared/utils/formatters';
 import { theme } from '../../../../shared/theme';
 import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
 import { serviceUpdateCount } from '../../../image-updates/updateMatching';
 import LogViewer from '../../../logs/components/LogViewer';
+import type { StackPage } from '../../hooks/useStackDetailsPage';
 import { portLabels } from '../../utils/ports';
 import {
   formatHealthLog,
@@ -29,27 +37,42 @@ import {
   getServiceStateInfo,
   isRunning,
 } from '../../utils/statusHelpers';
-import { QuickActions, type QuickOperations } from '../QuickActions';
-import { KeyValueCard, Rows, Section, Tag } from '../../../../shared/components/Details';
+import { QuickActions } from '../QuickActions';
+import type { SidebarSelection } from '../sidebar/types';
+import { UsageMetrics } from '../StackStats';
+import { VariableList } from './EnvironmentPanel';
 
 interface ServiceDetailPanelProps {
   service: ComposeService;
-  operations?: QuickOperations;
-  canViewLogs: boolean;
+  stack: StackPage;
   imageUpdates?: ImageUpdate[];
+  onSelect: (selection: SidebarSelection) => void;
 }
+
+const COMPOSE_LABEL = 'com.docker.compose.';
+const IMAGE_VERSION = 'org.opencontainers.image.version';
 
 const code = cn('rounded px-2 py-1 font-mono text-xs', theme.surface.code, theme.text.standard);
 const dateOf = (value?: string) => value && new Date(value).toLocaleString();
 const bytesOf = (value?: number) => (value ? formatBytes(value) : undefined);
+const times = (count: number) => (count === 1 ? 'once' : `${count} times`);
+
+const Folded = ({ summary, children }: { summary: string; children: ReactNode }) => (
+  <details>
+    <summary className={cn('cursor-pointer py-3 text-sm', theme.text.muted)}>{summary}</summary>
+    {children}
+  </details>
+);
 
 export function ServiceDetailPanel({
   service,
-  operations,
-  canViewLogs,
+  stack,
   imageUpdates,
+  onSelect,
 }: ServiceDetailPanelProps) {
+  const isDesktop = useIsDesktop();
   const [logsExpanded, setLogsExpanded] = useState(true);
+  const [logsOpen, setLogsOpen] = useState(false);
   const { setContainer, pane } = useResizablePane({
     storageKey: 'berth-service-logs-height',
     initial: 300,
@@ -57,9 +80,13 @@ export function ServiceDetailPanel({
     share: 0.7,
     side: 'offsetHeight',
   });
+  const { permissions, stats } = stack;
   const containers = service.containers ?? [];
-  const { label, bg, color } = getServiceStateInfo(service);
+  const { label, bg, color, problem, reason } = getServiceStateInfo(service);
   const Chevron = logsExpanded ? ChevronDownIcon : ChevronRightIcon;
+  const hasLogs = permissions.canViewLogs && containers.length > 0;
+  const version = containers[0]?.labels?.[IMAGE_VERSION];
+  const logs = <LogViewer key={service.name} service={service.name} containers={containers} />;
 
   return (
     <div ref={setContainer} className="flex h-full flex-col overflow-hidden">
@@ -76,16 +103,37 @@ export function ServiceDetailPanel({
             <UpdateAvailableBadge count={serviceUpdateCount(imageUpdates, service)} />
           </div>
           <p className={cn('break-all font-mono text-sm', theme.text.subtle)}>{service.image}</p>
+          {version && (
+            <p className={cn('text-xs', theme.text.subtle)}>
+              <span>The image says</span> <span className="font-mono">{version}</span>
+            </p>
+          )}
         </div>
-        <span className={cn('text-sm font-medium', theme.text.muted)}>
-          {containers.filter(isRunning).length}/{containers.length} running
-        </span>
-        {operations && <QuickActions target={service} operations={operations} heading="Service" />}
+        {containers.length > 1 && (
+          <span className={cn('text-sm font-medium', theme.text.muted)}>
+            {`${containers.filter(isRunning).length} of ${containers.length} running`}
+          </span>
+        )}
+        {permissions.canManage && (
+          <QuickActions target={service} operations={stack.operations} heading="Service" />
+        )}
+        {hasLogs && !isDesktop && (
+          <Button icon={DocumentTextIcon} onClick={() => setLogsOpen(true)} className="w-full">
+            Logs
+          </Button>
+        )}
       </div>
 
-      <div className="flex-1 space-y-6 overflow-auto p-4 sm:p-6">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-4 sm:p-6">
+        {problem && <Banner tone="danger">{reason}</Banner>}
         {containers.map((container) => (
-          <ContainerDetail key={container.name} container={container} />
+          <ContainerDetail
+            key={container.name}
+            container={container}
+            usage={stats.data?.containers?.find(({ name }) => name === container.name)}
+            stack={stack}
+            onSelect={onSelect}
+          />
         ))}
         {containers.length === 0 && (
           <EmptyState
@@ -94,10 +142,11 @@ export function ServiceDetailPanel({
             description="This service has no running or stopped containers."
           />
         )}
-        <KeyValueCard title="Labels from the compose file" values={service.labels} />
+        <Variables service={service.name} environment={stack.environment} />
+        <Labels service={service} />
       </div>
 
-      {canViewLogs && containers.length > 0 && (
+      {hasLogs && isDesktop && (
         <div
           className="flex shrink-0 flex-col"
           style={logsExpanded ? { height: pane.size } : undefined}
@@ -116,21 +165,78 @@ export function ServiceDetailPanel({
             <DocumentTextIcon className="h-4 w-4" />
             Service Logs
           </button>
-          {logsExpanded && (
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <LogViewer key={service.name} service={service.name} containers={containers} />
-            </div>
-          )}
+          {logsExpanded && <div className="min-h-0 flex-1 overflow-hidden">{logs}</div>}
         </div>
       )}
+      {hasLogs && !isDesktop && logsOpen && (
+        <DetailPane onClose={() => setLogsOpen(false)}>
+          <DetailPanel title={`Logs of ${service.name}`} onClose={() => setLogsOpen(false)}>
+            {logs}
+          </DetailPanel>
+        </DetailPane>
+      )}
     </div>
+  );
+}
+
+function Variables({
+  service,
+  environment,
+}: {
+  service: string;
+  environment: StackPage['environment'];
+}) {
+  const variables = environment.data?.[service]?.[0]?.variables ?? [];
+  const own = variables.filter(({ source }) => source === 'compose');
+  const others = variables.filter(({ source }) => source !== 'compose');
+  if (environment.data && variables.length === 0) return null;
+  return (
+    <Card title="Environment variables">
+      <LoadError what="environment variables" query={environment} />
+      {!environment.data && !environment.error && (
+        <p className={cn('text-sm', theme.text.subtle)}>Loading...</p>
+      )}
+      <VariableList variables={own} />
+      {others.length > 0 && (
+        <Folded summary={`${others.length}${own.length > 0 ? ' more' : ''} in the container`}>
+          <VariableList variables={others} />
+        </Folded>
+      )}
+    </Card>
+  );
+}
+
+function Labels({ service }: { service: ComposeService }) {
+  const own = service.labels ?? {};
+  const others = Object.entries(service.containers?.[0]?.labels ?? {}).filter(
+    ([name]) => !(name in own)
+  );
+  if (Object.keys(own).length + others.length === 0) return null;
+  const folded = (origin: string, entries: [string, string][]) =>
+    entries.length > 0 && (
+      <Folded summary={`${entries.length} ${origin}`}>
+        <KeyValueCard values={Object.fromEntries(entries)} />
+      </Folded>
+    );
+  return (
+    <Card title="Labels">
+      <KeyValueCard values={own} />
+      {folded(
+        'in the container',
+        others.filter(([name]) => !name.startsWith(COMPOSE_LABEL))
+      )}
+      {folded(
+        'from Compose',
+        others.filter(([name]) => name.startsWith(COMPOSE_LABEL))
+      )}
+    </Card>
   );
 }
 
 function HealthCheck({ health }: { health: HealthStatus }) {
   const { icon: Icon, color, label } = getHealthDisplay(health);
   const streak = health.failing_streak ?? 0;
-  const checks = health.log ?? [];
+  const checks = [...(health.log ?? [])].reverse();
   return (
     <Section title="Health Check">
       <div className={cn('flex items-center gap-2 text-sm font-medium', color)}>
@@ -162,11 +268,50 @@ function HealthCheck({ health }: { health: HealthStatus }) {
   );
 }
 
-function ContainerDetail({ container }: { container: Container }) {
+function ContainerDetail({
+  container,
+  usage,
+  stack: { networks, volumes },
+  onSelect,
+}: {
+  container: Container;
+  usage?: ContainerStats;
+  stack: StackPage;
+  onSelect: (selection: SidebarSelection) => void;
+}) {
   const { icon: StatusIcon, color, bg, label } = getContainerStatus(container);
-  const { health, resource_limits: limits, networks = [], mounts = [], command } = container;
+  const { health, resource_limits: limits, command, finished, restart_count: restarts } = container;
   const ports = portLabels(container);
   const cores = limits?.cpu_cores;
+  const running = isRunning(container);
+  const project = container.labels?.[`${COMPOSE_LABEL}project`];
+
+  const link = (text: string, selection: SidebarSelection) => (
+    <button
+      type="button"
+      onClick={() => onSelect(selection)}
+      className={cn('min-h-[44px] text-left hover:underline pointer-fine:min-h-0', theme.text.info)}
+    >
+      {text}
+    </button>
+  );
+  const volumeAt = (destination: string) =>
+    volumes.data?.find(({ used_by: users }) =>
+      users?.some(
+        ({ container_name, mounts }) =>
+          container_name === container.name && mounts?.some(({ target }) => target === destination)
+      )
+    )?.name;
+  const networkFor = (name: string) =>
+    networks.data?.find((network) => [network.name, `${project}_${network.name}`].includes(name))
+      ?.name;
+
+  const settings = {
+    User: container.user,
+    'Working directory': container.working_dir,
+    Command: command?.join(' '),
+    Created: dateOf(container.created),
+  };
 
   return (
     <section className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
@@ -174,7 +319,7 @@ function ContainerDetail({ container }: { container: Container }) {
         <StatusIcon className={cn('h-5 w-5', color)} />
         <span className={cn('break-all font-semibold', theme.text.strong)}>{container.name}</span>
         <span className={cn('rounded px-2 py-0.5 text-xs', bg, color)}>{label}</span>
-        {isRunning(container) && container.started && (
+        {running && container.started && (
           <span className={cn('ml-auto flex items-center gap-1 text-sm', theme.text.subtle)}>
             <ClockIcon className="h-4 w-4" />
             {formatUptime(container.started)}
@@ -182,72 +327,94 @@ function ContainerDetail({ container }: { container: Container }) {
         )}
       </div>
 
-      <div className="grid grid-cols-1 gap-6 p-4 lg:grid-cols-2">
-        <div className="space-y-4">
-          {health && <HealthCheck health={health} />}
-          {ports.length > 0 && (
-            <Section title="Ports">
-              <div className="flex flex-wrap gap-2">
-                {ports.map((port) => (
-                  <span key={port} className={code}>
-                    {port}
-                  </span>
-                ))}
-              </div>
-            </Section>
-          )}
-          <Section title="Configuration">
-            <Rows
-              values={{
-                Restart: container.restart_policy?.name,
-                User: container.user,
-                'Working Dir': container.working_dir,
-                'CPU Limit': cores ? `${cores} ${cores === 1 ? 'core' : 'cores'}` : undefined,
-                'Memory Limit': bytesOf(limits?.memory),
-                'Memory Reservation': bytesOf(limits?.memory_reservation),
-              }}
-            />
-          </Section>
-          {networks.length > 0 && (
-            <Section title="Networks">
+      <div className="space-y-6 p-4">
+        {running && usage && <UsageMetrics container={usage} />}
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="space-y-6">
+            {health && <HealthCheck health={health} />}
+            {ports.length > 0 && (
+              <Section title="Ports">
+                <div className="flex flex-wrap gap-2">
+                  {ports.map((port) => (
+                    <span key={port} className={code}>
+                      {port}
+                    </span>
+                  ))}
+                </div>
+              </Section>
+            )}
+            <Section title="Running">
               <Rows
-                values={Object.fromEntries(
-                  networks.map(({ name, ip_address }) => [name, ip_address || 'no address'])
-                )}
+                values={{
+                  Started: dateOf(container.started),
+                  'Last ended':
+                    finished &&
+                    `${formatRelativeTime(finished)}${running || container.exit_code == null ? '' : `, with code ${container.exit_code}`}`,
+                  Restarted: restarts ? times(restarts) : undefined,
+                  'Restart policy': container.restart_policy?.name,
+                  'CPU limit': cores ? `${cores} ${cores === 1 ? 'core' : 'cores'}` : undefined,
+                  'Memory limit': bytesOf(limits?.memory),
+                  'Memory reservation': bytesOf(limits?.memory_reservation),
+                }}
               />
             </Section>
-          )}
+          </div>
+
+          <div className="space-y-6">
+            {!!container.mounts?.length && (
+              <Section title="Storage">
+                <ul className="space-y-3">
+                  {container.mounts.map(({ type, rw, source, destination }) => {
+                    const volume = type === 'volume' ? volumeAt(destination) : undefined;
+                    return (
+                      <li key={destination} className="text-sm">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="break-all">
+                            {volume ? link(volume, { type: 'volume', volumeName: volume }) : source}
+                          </span>
+                          {type !== 'volume' && <Tag>{type}</Tag>}
+                          {!rw && <Tag>read-only</Tag>}
+                        </div>
+                        <p className={cn('break-all font-mono text-xs', theme.text.subtle)}>
+                          {`at ${destination}`}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Section>
+            )}
+            {!!container.networks?.length && (
+              <Section title="Networks">
+                <ul className="space-y-3">
+                  {container.networks.map(({ name, ip_address: address, aliases = [] }) => {
+                    const network = networkFor(name);
+                    return (
+                      <li key={name} className="text-sm">
+                        {network ? link(name, { type: 'network', networkName: network }) : name}
+                        <p className={cn('break-all font-mono text-xs', theme.text.subtle)}>
+                          {[
+                            address || 'no address',
+                            aliases.length > 0 && `reachable as ${aliases.join(', ')}`,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Section>
+            )}
+          </div>
         </div>
 
-        <div className="space-y-4">
-          <Section title="Timestamps">
-            <Rows
-              values={{ Created: dateOf(container.created), Started: dateOf(container.started) }}
-            />
-          </Section>
-          {mounts.length > 0 && (
-            <Section title={`Mounts (${mounts.length})`}>
-              <div className="max-h-48 space-y-2 overflow-y-auto">
-                {mounts.map(({ type, rw, source, destination }) => (
-                  <div key={destination} className="space-y-1">
-                    <div className="flex gap-2">
-                      <Tag>{type}</Tag>
-                      <Tag>{rw ? 'read and write' : 'read-only'}</Tag>
-                    </div>
-                    <div className={cn('break-all font-mono text-xs', theme.text.subtle)}>
-                      {`${source} → ${destination}`}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </Section>
-          )}
-          {command && command.length > 0 && (
-            <Section title="Command">
-              <div className={cn('break-all', code)}>{command.join(' ')}</div>
-            </Section>
-          )}
-        </div>
+        {Object.values(settings).some(Boolean) && (
+          <Folded summary="More settings">
+            <Rows values={settings} />
+          </Folded>
+        )}
       </div>
     </section>
   );

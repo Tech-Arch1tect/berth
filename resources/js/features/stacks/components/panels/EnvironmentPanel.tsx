@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Cog6ToothIcon } from '@heroicons/react/24/outline';
-import type { StackEnvironmentDataServices } from '../../../../api/generated/models';
+import type {
+  EnvironmentVariable,
+  StackEnvironmentDataServices,
+} from '../../../../api/generated/models';
 import { EmptyState } from '../../../../shared/components/EmptyState';
 import { LoadError } from '../../../../shared/components/LoadError';
 import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
@@ -11,6 +14,22 @@ import type { Loadable } from '../../hooks/stackQueries';
 import { Card, DetailPage, Tag } from '../../../../shared/components/Details';
 
 const count = (number: number, noun: string) => `${number} ${noun}${number === 1 ? '' : 's'}`;
+
+export const VariableList = ({ variables }: { variables: EnvironmentVariable[] }) => (
+  <dl className="divide-y divide-zinc-100 font-mono text-sm dark:divide-zinc-800">
+    {variables.map(({ key, value, source }) => (
+      <div key={key} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2">
+        <dt className={theme.text.strong}>{key}</dt>
+        <dd className={cn('min-w-0 flex-1 break-all', theme.text.muted)}>
+          {value || <span className="italic">(empty)</span>}
+        </dd>
+        <Tag tone={source === 'compose' ? 'info' : 'neutral'}>
+          {source === 'compose' ? 'compose file' : 'container'}
+        </Tag>
+      </div>
+    ))}
+  </dl>
+);
 
 export function EnvironmentPanel({
   environment,
@@ -57,17 +76,7 @@ export function EnvironmentPanel({
       )}
       {shown.map(({ name, variables }) => (
         <Card key={name} title={`${name} (${variables.length})`}>
-          <dl className="divide-y divide-zinc-100 font-mono text-sm dark:divide-zinc-800">
-            {variables.map(({ key, value, source }) => (
-              <div key={key} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2">
-                <dt className={theme.text.strong}>{key}</dt>
-                <dd className={cn('min-w-0 flex-1 break-all', theme.text.muted)}>
-                  {value || <span className="italic">(empty)</span>}
-                </dd>
-                <Tag tone={source === 'compose' ? 'info' : 'neutral'}>{source}</Tag>
-              </div>
-            ))}
-          </dl>
+          <VariableList variables={variables} />
         </Card>
       ))}
     </DetailPage>

@@ -190,6 +190,38 @@ const cpuDetail = (container: ContainerStats): string => {
 const limitText = (limit: string | null, wasMeasured: boolean): string =>
   limit ?? (wasMeasured ? 'none set' : missing);
 
+export function UsageMetrics({ container }: { container: ContainerStats }) {
+  const running = isRunning(container);
+  return (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <Metric
+        label="CPU"
+        value={running ? `${formatDecimal(container.cpu_usage_cores)} cores` : missing}
+        detail={cpuDetail(container)}
+        tone={toneFor(container.cpu_percent_of_limit)}
+        meter={container.cpu_percent_of_limit}
+      />
+      <Metric
+        label="Memory"
+        value={running ? formatSize(container.memory_working_set_bytes) : missing}
+        detail={memoryDetail(container)}
+        tone={toneFor(container.memory_percent_of_limit)}
+        meter={container.memory_percent_of_limit}
+      />
+      <Metric
+        label="Network"
+        value={running ? formatRate(container.network_rx_bytes_per_second) : missing}
+        detail={running ? `${formatRate(container.network_tx_bytes_per_second)} out` : undefined}
+      />
+      <Metric
+        label="Disk"
+        value={running ? formatRate(container.block_read_bytes_per_second) : missing}
+        detail={running ? `${formatRate(container.block_write_bytes_per_second)} write` : undefined}
+      />
+    </div>
+  );
+}
+
 const ContainerRow = ({
   container,
   isExpanded,
@@ -200,8 +232,6 @@ const ContainerRow = ({
   onToggle: () => void;
 }) => {
   const running = isRunning(container);
-  const memoryTone = toneFor(container.memory_percent_of_limit);
-  const cpuTone = toneFor(container.cpu_percent_of_limit);
   const throttled = container.cpu_throttled_percent ?? 0;
   const oomKills = container.oom_kills ?? 0;
   const alarming = oomKills > 0 || throttled >= 1;
@@ -250,33 +280,8 @@ const ContainerRow = ({
         </span>
       </button>
 
-      <div className="grid grid-cols-2 gap-3 px-3 pb-3 sm:grid-cols-4">
-        <Metric
-          label="CPU"
-          value={running ? `${formatDecimal(container.cpu_usage_cores)} cores` : missing}
-          detail={cpuDetail(container)}
-          tone={cpuTone}
-          meter={container.cpu_percent_of_limit}
-        />
-        <Metric
-          label="Memory"
-          value={running ? formatSize(container.memory_working_set_bytes) : missing}
-          detail={memoryDetail(container)}
-          tone={memoryTone}
-          meter={container.memory_percent_of_limit}
-        />
-        <Metric
-          label="Network"
-          value={running ? formatRate(container.network_rx_bytes_per_second) : missing}
-          detail={running ? `${formatRate(container.network_tx_bytes_per_second)} out` : undefined}
-        />
-        <Metric
-          label="Disk"
-          value={running ? formatRate(container.block_read_bytes_per_second) : missing}
-          detail={
-            running ? `${formatRate(container.block_write_bytes_per_second)} write` : undefined
-          }
-        />
+      <div className="px-3 pb-3">
+        <UsageMetrics container={container} />
       </div>
 
       {isExpanded ? (

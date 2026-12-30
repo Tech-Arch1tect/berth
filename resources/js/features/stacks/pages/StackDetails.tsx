@@ -45,17 +45,19 @@ const PARENT_SECTION: Partial<Record<SidebarSelection['type'], StackSection>> = 
 };
 
 const MEASURE_EVERY: Partial<Record<StackSection, number>> = { overview: 10_000, stats: 1000 };
+const MEASURE_SERVICE_EVERY = 3000;
 
 const sectionOf = ({ type }: SidebarSelection) => PARENT_SECTION[type] ?? (type as StackSection);
 
-const searchFor = (section: StackSection) => ({
+const searchFor = (section: StackSection, service?: string) => ({
   tab: section === 'overview' ? undefined : section,
+  service,
 });
 
 export default function StackDetails() {
   const { serverid: serverParam, stackname } = route.useParams();
   const serverid = Number(serverParam);
-  const { tab = 'overview' } = route.useSearch();
+  const { tab = 'overview', service } = route.useSearch();
   const navigate = route.useNavigate();
   const router = useRouter();
   const href = useLocation({ select: (location) => location.href });
@@ -64,7 +66,11 @@ export default function StackDetails() {
   const server = serverQuery.data?.data?.server;
   useDocumentTitle(server ? `${server.name} - ${stackname}` : stackname);
 
-  const stack = useStackDetailsPage({ serverid, stackname, measureEvery: MEASURE_EVERY[tab] });
+  const stack = useStackDetailsPage({
+    serverid,
+    stackname,
+    measureEvery: service ? MEASURE_SERVICE_EVERY : MEASURE_EVERY[tab],
+  });
   const {
     query: imageUpdates,
     updates,
@@ -75,7 +81,10 @@ export default function StackDetails() {
   });
   const [open, setOpen] = useState<'operations' | 'compose' | null>(null);
   const [drillIn, setDrillIn] = useState<{ href: string; selection: SidebarSelection }>();
-  const selection: SidebarSelection = drillIn?.href === href ? drillIn.selection : { type: tab };
+  const addressed: SidebarSelection = service
+    ? { type: 'service', serviceName: service }
+    : { type: tab };
+  const selection = drillIn?.href === href ? drillIn.selection : addressed;
 
   const getTabHref = (id: string) =>
     router.buildLocation({
@@ -86,6 +95,12 @@ export default function StackDetails() {
 
   const select = (next: SidebarSelection) => {
     const section = sectionOf(next);
+    if (section === 'overview') {
+      const serviceName = next.type === 'service' ? next.serviceName : undefined;
+      setDrillIn(undefined);
+      void navigate({ search: searchFor(section, serviceName), resetScroll: false });
+      return;
+    }
     setDrillIn({ href: section === tab ? href : getTabHref(section), selection: next });
     if (section !== tab) void navigate({ search: searchFor(section), resetScroll: false });
   };

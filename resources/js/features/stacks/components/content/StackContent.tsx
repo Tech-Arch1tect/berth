@@ -50,7 +50,6 @@ export function StackContent({
 }: StackContentProps) {
   const { serverId, stackName } = useServerStack();
   const { details, networks, volumes, environment, stats, permissions } = stack;
-  const operations = permissions.canManage ? stack.operations : undefined;
   const services = details.data?.services ?? [];
 
   const drillIn = <T,>(
@@ -93,9 +92,9 @@ export function StackContent({
           <ServiceDetailPanel
             key={service.name}
             service={service}
-            operations={operations}
-            canViewLogs={permissions.canViewLogs}
+            stack={stack}
             imageUpdates={imageUpdates.data}
+            onSelect={onSelect}
           />
         )
       );
