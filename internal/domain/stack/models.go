@@ -97,13 +97,14 @@ type StackDetails struct {
 }
 
 type ComposeService struct {
-	Name       string      `json:"name"`
-	Image      string      `json:"image,omitempty"`
-	Ports      []string    `json:"ports,omitempty"`
-	State      string      `json:"state"`
-	OneShot    bool        `json:"one_shot"`
-	Optional   bool        `json:"optional"`
-	Containers []Container `json:"containers"`
+	Name       string            `json:"name"`
+	Image      string            `json:"image,omitempty"`
+	Ports      []string          `json:"ports,omitempty"`
+	Labels     map[string]string `json:"labels,omitempty"`
+	State      string            `json:"state"`
+	OneShot    bool              `json:"one_shot"`
+	Optional   bool              `json:"optional"`
+	Containers []Container       `json:"containers"`
 }
 
 type Container struct {
@@ -115,6 +116,7 @@ type Container struct {
 	Started        string             `json:"started,omitempty"`
 	Finished       string             `json:"finished,omitempty"`
 	ExitCode       *int               `json:"exit_code,omitempty"`
+	RestartCount   int                `json:"restart_count,omitempty"`
 	RestartPolicy  *RestartPolicy     `json:"restart_policy,omitempty"`
 	ResourceLimits *ResourceLimits    `json:"resource_limits,omitempty"`
 	Health         *HealthStatus      `json:"health,omitempty"`
@@ -173,6 +175,7 @@ type HealthLog struct {
 type Port struct {
 	Private int    `json:"private"`
 	Public  int    `json:"public,omitempty"`
+	HostIP  string `json:"host_ip,omitempty"`
 	Type    string `json:"type"`
 }
 
