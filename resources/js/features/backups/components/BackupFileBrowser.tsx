@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { ArrowDownTrayIcon, DocumentIcon, FolderIcon } from '@heroicons/react/24/outline';
 import { useGetApiV1ServersServeridStacksStacknameBackupsBackupidFiles } from '../../../api/generated/backups/backups';
-import { apiClient, isApiError } from '../../../api/client';
+import { apiClient } from '../../../api/client';
+import { Banner } from '../../../shared/components/Banner';
+import { Button } from '../../../shared/components/Button';
+import { LoadError } from '../../../shared/components/LoadError';
 import { Modal } from '../../../shared/components/Modal';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { cn } from '../../../shared/utils/cn';
 import { downloadBlob } from '../../../shared/utils/download';
 import { theme } from '../../../shared/theme';
@@ -21,13 +25,6 @@ interface BackupFileBrowserProps {
 type SelectedKind = 'file' | 'dir';
 
 const sanitiseForFilename = (value: string) => value.replace(/[^a-zA-Z0-9\-_.]/g, '-');
-
-const errorMessage = (error: unknown, fallback: string) => {
-  if (isApiError<{ error?: { message?: string } }>(error)) {
-    return error.data?.error?.message ?? fallback;
-  }
-  return error instanceof Error ? error.message : fallback;
-};
 
 export function BackupFileBrowser({
   serverid,
@@ -83,11 +80,11 @@ export function BackupFileBrowser({
       const params = new URLSearchParams({ component: componentId });
       paths.forEach((p) => params.append('path', p));
       const blob = await apiClient<Blob>(
-        `/api/v1/servers/${serverid}/stacks/${stackname}/backups/${backupId}/download?${params.toString()}`
+        `/api/v1/servers/${serverid}/stacks/${encodeURIComponent(stackname)}/backups/${encodeURIComponent(backupId)}/download?${params.toString()}`
       );
       downloadBlob(blob, downloadName(paths));
     } catch (error) {
-      setDownloadError(errorMessage(error, 'Failed to download from the backup'));
+      setDownloadError(messageFromApiError(error, 'Failed to download from the backup'));
     } finally {
       setDownloading(false);
     }
@@ -147,21 +144,18 @@ export function BackupFileBrowser({
             {selected.size > 0 ? `${selected.size} selected` : 'Nothing selected'}
           </span>
           <div className="flex gap-2">
-            <button type="button" onClick={onClose} className={theme.buttons.secondary}>
-              Close
-            </button>
-            <button
-              type="button"
+            <Button onClick={onClose}>Close</Button>
+            <Button
+              tone="primary"
               onClick={downloadSelection}
-              disabled={downloading || listingQuery.isLoading}
-              className={cn(theme.buttons.primary, 'disabled:opacity-50')}
+              disabled={!listingQuery.data}
+              pending={downloading}
+              pendingLabel="Downloading…"
             >
-              {downloading
-                ? 'Downloading…'
-                : selected.size > 0
-                  ? `Download selected (${selected.size})`
-                  : 'Download this folder as .tar.gz'}
-            </button>
+              {selected.size > 0
+                ? `Download selected (${selected.size})`
+                : 'Download this folder as .tar.gz'}
+            </Button>
           </div>
         </div>
       }
@@ -169,25 +163,12 @@ export function BackupFileBrowser({
       <div className="space-y-3">
         {breadcrumb}
 
-        {downloadError && (
-          <div
-            className={cn(
-              'rounded-md border p-3 text-sm',
-              theme.intent.danger.surface,
-              theme.intent.danger.border,
-              theme.intent.danger.textStrong
-            )}
-          >
-            {downloadError}
-          </div>
-        )}
+        {downloadError && <Banner tone="danger">{downloadError}</Banner>}
 
         {listingQuery.isLoading ? (
           <LoadingSpinner size="md" text="Reading the backup…" />
         ) : listingQuery.isError ? (
-          <p className={cn('text-sm', theme.text.warning)}>
-            {errorMessage(listingQuery.error, 'Failed to list files in the backup')}
-          </p>
+          <LoadError what="files of this backup" query={listingQuery} />
         ) : entries.length === 0 ? (
           <p className={cn('text-sm', theme.text.muted)}>This folder is empty.</p>
         ) : (

@@ -51,17 +51,19 @@ function Harness({
       <button onClick={() => setIsOpen(true)}>Open</button>
       <button onClick={() => setSelectedRun(second)}>Show second run</button>
       <button onClick={() => setSelectedRun({ ...selectedRun })}>Refetch run</button>
-      <RestoreBackupModal
-        isOpen={isOpen}
-        run={selectedRun}
-        stackname="app"
-        isStarting={false}
-        canStopStack
-        canWriteFiles
-        canManageSecrets
-        onClose={() => setIsOpen(false)}
-        onConfirm={onConfirm}
-      />
+      {isOpen && (
+        <RestoreBackupModal
+          run={selectedRun}
+          stackname="app"
+          pending={false}
+          error={null}
+          canStopStack
+          canWriteFiles
+          canManageSecrets
+          onClose={() => setIsOpen(false)}
+          onConfirm={onConfirm}
+        />
+      )}
     </>
   );
 }
@@ -133,10 +135,10 @@ describe('RestoreBackupModal', () => {
     ]);
     render(
       <RestoreBackupModal
-        isOpen
         run={mixed}
         stackname="app"
-        isStarting={false}
+        pending={false}
+        error={null}
         canStopStack
         canWriteFiles={false}
         canManageSecrets={false}

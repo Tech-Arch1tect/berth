@@ -5,7 +5,7 @@ import { BackBar } from '../../../../shared/components/BackBar';
 import { EmptyState } from '../../../../shared/components/EmptyState';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
-import { BackupsPanel } from '../../../backups/components';
+import { BackupsPanel } from '../../../backups/components/BackupsPanel';
 import { FileManager } from '../../../files/components/FileManager';
 import LogViewer from '../../../logs/components/LogViewer';
 import { SecretsPanel } from '../../../secrets/components/SecretsPanel';

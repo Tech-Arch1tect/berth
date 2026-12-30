@@ -15,9 +15,9 @@ afterEach(cleanup);
 const renderModal = (canStopStack: boolean, onConfirm = vi.fn()) =>
   render(
     <BackupOptionsModal
-      isOpen
       stackname="app"
-      isStarting={false}
+      pending={false}
+      error={null}
       canStopStack={canStopStack}
       onClose={vi.fn()}
       onConfirm={onConfirm}
