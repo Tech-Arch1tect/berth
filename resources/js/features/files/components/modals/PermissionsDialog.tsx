@@ -88,7 +88,7 @@ export function PermissionsDialog({ entry, onChange, onClose }: PermissionsDialo
       {entry.is_directory && (
         <CheckboxField
           label="Apply recursively"
-          hint="Changes all files and folders inside this folder too"
+          hint="Everything inside gets these permissions. Folders can also be opened by everyone who may read them."
           value={recursive}
           onChange={setRecursive}
         />

@@ -45,7 +45,7 @@ func TestCreatingAFileUnderAUsedNameIsRefused(t *testing.T) {
 				continue
 			}
 			assert.Equal(t, http.StatusBadRequest, resp.StatusCode, route)
-			assert.Contains(t, resp.GetString(), "notes already exists", route)
+			assert.Contains(t, resp.GetString(), `"message":"notes already exists"`, route)
 		}
 	}
 }

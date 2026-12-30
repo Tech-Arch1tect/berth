@@ -1116,7 +1116,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/servers/{serverid}/stacks/{stackname}/files/chmod").
 		Tags("files").
 		Summary("Change file permissions").
-		Description("Changes the permissions (mode) of a file or directory").
+		Description("Changes the permissions (mode) of a file or directory. With recursive, files get exactly the mode and directories can also be opened by everyone who may read them").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		PathParam("stackname", "Stack name").Required().
 		Body(files.ChmodRequest{}, "Chmod request").

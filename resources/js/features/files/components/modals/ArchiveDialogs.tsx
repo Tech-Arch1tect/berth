@@ -34,7 +34,7 @@ export function CreateArchiveDialog({
           '--include',
           path,
         ]),
-        ...[...listOf(excludes), output].flatMap((pattern) => ['--exclude', pattern]),
+        ...listOf(excludes).flatMap((pattern) => ['--exclude', pattern]),
         ...(format === 'tar.gz' ? ['--compression', 'gzip'] : []),
       ]);
     },
@@ -68,7 +68,7 @@ export function CreateArchiveDialog({
         mono
         value={output}
         onChange={setOutput}
-        hint="Path inside the stack. The archive never contains itself."
+        hint="Path inside the stack. Only the owner of the archive can read it on the host."
       />
       <TextField
         label="Only include"
@@ -84,7 +84,7 @@ export function CreateArchiveDialog({
         value={excludes}
         onChange={setExcludes}
         placeholder="*.log, temp*, .git"
-        hint="Patterns, separated by commas"
+        hint="Names or patterns to leave out of every folder, separated by commas. One with a slash is a path from the top of the stack."
       />
     </FormModal>
   );

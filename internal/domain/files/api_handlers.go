@@ -3,6 +3,7 @@ package files
 import (
 	"errors"
 	"mime"
+	"strings"
 
 	"berth/internal/domain/authz"
 	"berth/internal/domain/security"
@@ -34,7 +35,7 @@ func NewAPIHandler(service *Service, auditSvc fileAuditLogger) *APIHandler {
 func serviceErrorResponse(c echo.Context, err error) error {
 	message := err.Error()
 	if errors.Is(err, ErrFileRequestRejected) {
-		return response.BadRequest(c, message)
+		return response.BadRequest(c, strings.TrimPrefix(message, ErrFileRequestRejected.Error()+": "))
 	}
 	return response.Internal(c, message)
 }

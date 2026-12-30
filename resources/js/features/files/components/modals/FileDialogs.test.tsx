@@ -330,7 +330,7 @@ describe('deleting', () => {
 describe('archives', () => {
   const options = () => startOperation.mock.calls[0][0];
 
-  it('packs the chosen folder and leaves the archive itself out', async () => {
+  it('packs the chosen folder without what is left out', async () => {
     await openFiles();
     menu('site', 'Create Archive');
     fireEvent.change(dialog().getByLabelText('Format'), { target: { value: 'zip' } });
@@ -343,7 +343,7 @@ describe('archives', () => {
       services: [],
       options: [
         ...['--format', 'zip', '--output', 'archive.zip', '--include', 'site'],
-        ...['--exclude', '*.log', '--exclude', '.git', '--exclude', 'archive.zip'],
+        ...['--exclude', '*.log', '--exclude', '.git'],
       ],
     });
   });
@@ -357,7 +357,7 @@ describe('archives', () => {
     expect(options().options).toEqual([
       ...['--format', 'tar.gz', '--output', 'archive.tar.gz'],
       ...['--include', 'notes.txt', '--include', 'site/css'],
-      ...['--exclude', 'archive.tar.gz', '--compression', 'gzip'],
+      ...['--compression', 'gzip'],
     ]);
   });
 
