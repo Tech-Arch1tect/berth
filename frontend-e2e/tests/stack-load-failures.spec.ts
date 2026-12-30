@@ -54,7 +54,7 @@ test.describe('when something cannot be loaded', () => {
 
     await auth.loginDirectly(admin);
     await page.goto(`/servers/${server.serverId}/stacks/${STACK_NAME}`);
-    await expect(page.getByText(/^unknown\s*networks active$/)).toBeVisible();
+    await expect(page.getByRole('button', { name: /^unknown networks/ })).toBeVisible();
 
     await page.getByRole('tab', { name: 'Resources' }).click();
     await expect(page.getByText('The networks could not be loaded')).toBeVisible();
@@ -89,8 +89,7 @@ test('a container event also refreshes the networks', async ({ page, api, auth }
 
   await auth.loginDirectly(admin);
   await page.goto(`/servers/${server.serverId}/stacks/${STACK_NAME}`);
-  const count = page.locator('span', { hasText: /^\S+\s*networks active$/ }).first();
-  await expect(count).toContainText('0/1');
+  await expect(page.getByRole('button', { name: /^0 of 1 network/ })).toBeVisible();
   await expect(page.getByText('Connected').first()).toBeVisible();
 
   await api.registerAgentHandler(server.agentId, `/stacks/${STACK_NAME}/networks`, 200, [
@@ -107,7 +106,7 @@ test('a container event also refreshes the networks', async ({ page, api, auth }
     status: 'running',
     image: 'nginx:alpine',
   });
-  await expect(count).toContainText('1/1', { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: /^1 network/ })).toBeVisible({ timeout: 10_000 });
 });
 
 test('refreshing the dashboard also loads the activity', async ({ page, api, auth }) => {

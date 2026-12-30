@@ -66,9 +66,9 @@ export const useStackEnvironment = (serverid: number, stackname: string) =>
     query: { staleTime: HALF_A_MINUTE, select: ({ data }) => data?.services ?? {} },
   });
 
-export const useStackStats = (serverid: number, stackname: string, enabled: boolean) =>
+export const useStackStats = (serverid: number, stackname: string, every: number | false) =>
   useGetApiV1ServersServeridStacksStacknameStats(serverid, stackname, {
-    query: { enabled, refetchInterval: 1000, select: ({ data }) => data },
+    query: { enabled: every !== false, refetchInterval: every, select: ({ data }) => data },
   });
 
 export const keysChangedByContainers = (serverid: number, stackname: string) => [

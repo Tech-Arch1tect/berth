@@ -10,6 +10,7 @@ import { FileManager } from '../../../files/components/FileManager';
 import LogViewer from '../../../logs/components/LogViewer';
 import { SecretsPanel } from '../../../secrets/components/SecretsPanel';
 import { VulnerabilityScanPanel } from '../../../vulnerability-scan/components/VulnerabilityScanPanel';
+import type { Loadable } from '../../hooks/stackQueries';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
 import { StackImagesTab } from '../images/StackImagesTab';
 import { EnvironmentPanel } from '../panels/EnvironmentPanel';
@@ -17,14 +18,14 @@ import { OverviewPanel } from '../panels/OverviewPanel';
 import { NetworkDetails, VolumeDetails } from '../panels/ResourceDetails';
 import { ResourcesListPanel } from '../panels/ResourcesListPanel';
 import { ServiceDetailPanel } from '../panels/ServiceDetailPanel';
-import { ServiceList } from '../panels/ServiceList';
 import type { SidebarSelection } from '../sidebar/types';
 import { StackStats } from '../StackStats';
 
 interface StackContentProps {
   selection: SidebarSelection;
   stack: StackPage;
-  imageUpdates?: ImageUpdate[];
+  imageUpdates: Loadable<ImageUpdate[]>;
+  lastChecked: string | null;
   onSelect: (selection: SidebarSelection) => void;
 }
 
@@ -40,22 +41,27 @@ const allowed = (permitted: boolean, action: string, content: () => ReactNode) =
     />
   );
 
-export function StackContent({ selection, stack, imageUpdates, onSelect }: StackContentProps) {
+export function StackContent({
+  selection,
+  stack,
+  imageUpdates,
+  lastChecked,
+  onSelect,
+}: StackContentProps) {
   const { serverId, stackName } = useServerStack();
   const { details, networks, volumes, environment, stats, permissions } = stack;
   const operations = permissions.canManage ? stack.operations : undefined;
   const services = details.data?.services ?? [];
-  const selectService = (serviceName: string) => onSelect({ type: 'service', serviceName });
 
   const drillIn = <T,>(
-    parent: 'services' | 'resources',
+    parent: 'overview' | 'resources',
     what: string,
     item: T | undefined,
     content: (item: T) => ReactNode
   ) => (
     <div className="flex h-full min-h-0 flex-col">
       <BackBar
-        label={parent === 'services' ? 'Services' : 'Resources'}
+        label={parent === 'overview' ? 'Overview' : 'Resources'}
         onBack={() => onSelect({ type: parent })}
       />
       <div className="min-h-0 flex-1 overflow-auto">
@@ -72,23 +78,15 @@ export function StackContent({ selection, stack, imageUpdates, onSelect }: Stack
     case 'overview':
       return (
         <OverviewPanel
-          stackPath={details.data?.path ?? ''}
-          composeFile={details.data?.compose_file ?? ''}
-          services={services}
-          networks={networks}
-          volumes={volumes}
-          operations={operations}
+          stack={stack}
           imageUpdates={imageUpdates}
-          onSelectService={selectService}
+          lastChecked={lastChecked}
+          onSelect={onSelect}
         />
-      );
-    case 'services':
-      return (
-        <ServiceList services={services} imageUpdates={imageUpdates} onSelect={selectService} />
       );
     case 'service':
       return drillIn(
-        'services',
+        'overview',
         'Service',
         services.find(({ name }) => name === selection.serviceName),
         (service) => (
@@ -97,7 +95,7 @@ export function StackContent({ selection, stack, imageUpdates, onSelect }: Stack
             service={service}
             operations={operations}
             canViewLogs={permissions.canViewLogs}
-            imageUpdates={imageUpdates}
+            imageUpdates={imageUpdates.data}
           />
         )
       );
@@ -155,7 +153,7 @@ export function StackContent({ selection, stack, imageUpdates, onSelect }: Stack
     case 'images':
       return (
         <div className="p-6">
-          <StackImagesTab imageUpdates={imageUpdates} />
+          <StackImagesTab imageUpdates={imageUpdates.data} />
         </div>
       );
     case 'secrets':

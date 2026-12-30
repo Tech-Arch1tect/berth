@@ -30,20 +30,20 @@ import { useStackWebSocket } from './useStackWebSocket';
 interface UseStackDetailsPageOptions {
   serverid: number;
   stackname: string;
-  showStats?: boolean;
+  measureEvery?: number | false;
 }
 
 export function useStackDetailsPage({
   serverid,
   stackname,
-  showStats = false,
+  measureEvery = false,
 }: UseStackDetailsPageOptions) {
   const [running, setRunning] = useState<QuickOperations['running']>();
   const details = useStackDetails({ serverid, stackname });
   const networks = useStackNetworks(serverid, stackname);
   const volumes = useStackVolumes(serverid, stackname);
   const environment = useStackEnvironment(serverid, stackname);
-  const stats = useStackStats(serverid, stackname, showStats);
+  const stats = useStackStats(serverid, stackname, measureEvery);
   const { connectionStatus } = useStackWebSocket({ serverid, stackname });
   const { data: granted = [] } = useStackPermissions(serverid, stackname);
 
@@ -87,7 +87,7 @@ export function useStackDetailsPage({
     environment,
     stats,
     connectionStatus,
-    isFetching: [details, networks, volumes, environment, stats].some((query) => query.isFetching),
+    isFetching: [details, networks, volumes, environment].some((query) => query.isFetching),
     permissions: {
       canManage: granted.includes(PERM_STACKS_MANAGE),
       canViewLogs: granted.includes(PERM_LOGS_READ),

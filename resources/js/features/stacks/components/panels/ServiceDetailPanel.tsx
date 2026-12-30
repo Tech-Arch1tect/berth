@@ -30,7 +30,7 @@ import {
   isRunning,
 } from '../../utils/statusHelpers';
 import { QuickActions, type QuickOperations } from '../QuickActions';
-import { Rows, Section, Tag } from '../../../../shared/components/Details';
+import { KeyValueCard, Rows, Section, Tag } from '../../../../shared/components/Details';
 
 interface ServiceDetailPanelProps {
   service: ComposeService;
@@ -94,6 +94,7 @@ export function ServiceDetailPanel({
             description="This service has no running or stopped containers."
           />
         )}
+        <KeyValueCard title="Labels from the compose file" values={service.labels} />
       </div>
 
       {canViewLogs && containers.length > 0 && (

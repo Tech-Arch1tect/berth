@@ -3,7 +3,6 @@ import StackDetails from '../../features/stacks/pages/StackDetails';
 
 const stackSections = [
   'overview',
-  'services',
   'logs',
   'files',
   'secrets',

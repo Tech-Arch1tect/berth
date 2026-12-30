@@ -4,7 +4,6 @@ import {
   ArchiveBoxIcon,
   ChartBarIcon,
   CircleStackIcon,
-  CubeIcon,
   DocumentTextIcon,
   ExclamationTriangleIcon,
   FolderIcon,
@@ -39,11 +38,13 @@ import { useStackDetailsPage } from '../hooks/useStackDetailsPage';
 const route = getRouteApi('/_app/servers/$serverid/stacks_/$stackname');
 
 const PARENT_SECTION: Partial<Record<SidebarSelection['type'], StackSection>> = {
-  service: 'services',
+  service: 'overview',
   network: 'resources',
   volume: 'resources',
   environment: 'resources',
 };
+
+const MEASURE_EVERY: Partial<Record<StackSection, number>> = { overview: 10_000, stats: 1000 };
 
 const sectionOf = ({ type }: SidebarSelection) => PARENT_SECTION[type] ?? (type as StackSection);
 
@@ -63,8 +64,15 @@ export default function StackDetails() {
   const server = serverQuery.data?.data?.server;
   useDocumentTitle(server ? `${server.name} - ${stackname}` : stackname);
 
-  const stack = useStackDetailsPage({ serverid, stackname, showStats: tab === 'stats' });
-  const { updates, lastChecked } = useStackImageUpdates({ serverid, stackname });
+  const stack = useStackDetailsPage({ serverid, stackname, measureEvery: MEASURE_EVERY[tab] });
+  const {
+    query: imageUpdates,
+    updates,
+    lastChecked,
+  } = useStackImageUpdates({
+    serverid,
+    stackname,
+  });
   const [open, setOpen] = useState<'operations' | 'compose' | null>(null);
   const [drillIn, setDrillIn] = useState<{ href: string; selection: SidebarSelection }>();
   const selection: SidebarSelection = drillIn?.href === href ? drillIn.selection : { type: tab };
@@ -114,7 +122,6 @@ export default function StackDetails() {
   const services = details.data.services ?? [];
   const sections: (Tab & { id: StackSection })[] = [
     { id: 'overview', label: 'Overview', icon: ViewColumnsIcon },
-    { id: 'services', label: 'Services', icon: CubeIcon, badge: services.length },
     { id: 'logs', label: 'Logs', icon: DocumentTextIcon, disabled: !permissions.canViewLogs },
     { id: 'files', label: 'Files', icon: FolderIcon, disabled: !permissions.canViewFiles },
     { id: 'secrets', label: 'Secrets', icon: KeyIcon, disabled: !permissions.canManageSecrets },
@@ -158,7 +165,8 @@ export default function StackDetails() {
           <StackContent
             selection={selection}
             stack={stack}
-            imageUpdates={updates}
+            imageUpdates={imageUpdates}
+            lastChecked={lastChecked}
             onSelect={select}
           />
         </div>

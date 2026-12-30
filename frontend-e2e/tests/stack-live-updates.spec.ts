@@ -63,16 +63,7 @@ test.describe('stack live updates', () => {
     await page.goto(`/servers/${server.serverId}/stacks/${STACK_NAME}`);
 
     await expect(page.getByText('nginx').first()).toBeVisible();
-    const containersStat = page
-      .locator('span', { hasText: 'containers running' })
-      .locator('span')
-      .first();
-    await expect(containersStat).toHaveText('1/1');
-    const servicesStat = page
-      .locator('span', { hasText: 'services ready' })
-      .locator('span')
-      .first();
-    await expect(servicesStat).toHaveText('1/1');
+    await expect(page.getByText('1 of 1 services ready')).toBeVisible();
 
     await mockStackDetailEndpoints(api, server, 'exited');
     await api.pushStackEvent({
@@ -87,7 +78,7 @@ test.describe('stack live updates', () => {
       image: 'nginx:alpine',
     });
 
-    await expect(containersStat).toHaveText('0/1', { timeout: 10_000 });
-    await expect(servicesStat).toHaveText('0/1');
+    await expect(page.getByText('0 of 1 services ready')).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('region', { name: 'Problems' })).toContainText('nginx');
   });
 });

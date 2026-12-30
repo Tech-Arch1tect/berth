@@ -5,13 +5,16 @@ import {
   ArrowUpCircleIcon,
   CloudArrowDownIcon,
   CommandLineIcon,
+  EllipsisHorizontalIcon,
   PlayIcon,
   StopCircleIcon,
 } from '@heroicons/react/24/outline';
 import type { ComposeService } from '../../../api/generated/models';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
+import { ContextMenu } from '../../../shared/components/ContextMenu';
 import { useServerStack } from '../../../shared/contexts/ServerStackContext';
 import { cn } from '../../../shared/utils/cn';
+import { menuPosition, type MenuPosition } from '../../../shared/utils/menuPosition';
 import { theme } from '../../../shared/theme';
 import { useTerminalPanel } from '../../terminal/contexts/TerminalPanelContext';
 import { containerActivity, isRunning } from '../utils/statusHelpers';
@@ -78,15 +81,20 @@ const TERMINAL: Action = {
     'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-500/25 dark:text-slate-100 dark:hover:bg-slate-500/40',
 };
 
+const QUIET =
+  'bg-white text-zinc-700 hover:bg-zinc-100 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800';
+
 function ActionButton({
   action: { label, icon: Icon, colour },
   title,
   busy = false,
   disabled,
+  labelled,
   onClick,
 }: {
   action: Action;
   title: string;
+  labelled: boolean;
   busy?: boolean;
   disabled: boolean;
   onClick: () => void;
@@ -110,7 +118,7 @@ function ActionButton({
       ) : (
         <Icon className="h-3.5 w-3.5" />
       )}
-      <span className="hidden lg:inline">{busy ? `${label}...` : label}</span>
+      <span className={cn(!labelled && 'hidden lg:inline')}>{busy ? `${label}...` : label}</span>
     </button>
   );
 }
@@ -119,12 +127,19 @@ interface QuickActionsProps {
   target: ComposeService[] | ComposeService;
   operations: QuickOperations;
   heading?: string;
+  compact?: boolean;
 }
 
-export function QuickActions({ target, operations: { running, run }, heading }: QuickActionsProps) {
+export function QuickActions({
+  target,
+  operations: { running, run },
+  heading,
+  compact = false,
+}: QuickActionsProps) {
   const { serverId, stackName } = useServerStack();
   const { openTerminal } = useTerminalPanel();
   const [askingDown, setAskingDown] = useState(false);
+  const [menu, setMenu] = useState<MenuPosition | null>(null);
 
   const service = Array.isArray(target) ? undefined : target;
   const containers = (Array.isArray(target) ? target : [target]).flatMap(
@@ -133,9 +148,21 @@ export function QuickActions({ target, operations: { running, run }, heading }: 
   const activity = containerActivity(containers);
   const terminalContainer = service && containers.find(isRunning);
   const name = service?.name ?? stackName;
+  const possible = Object.entries(ACTIONS).filter(([, { when }]) => !when || activity[when]);
+  const preferred = ['restart', 'start', 'up'].find((command) =>
+    possible.some(([candidate]) => candidate === command)
+  );
+  const inReach = possible.filter(([command]) => !compact || command === preferred);
+  const start = (command: string) =>
+    command === 'down' ? setAskingDown(true) : run(command, service?.name);
 
   return (
-    <div className="flex w-full items-stretch overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 lg:w-fit">
+    <div
+      className={cn(
+        'flex w-full items-stretch overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700 lg:w-fit',
+        compact && 'divide-x divide-zinc-200 dark:divide-zinc-700 lg:ml-auto'
+      )}
+    >
       {heading && (
         <span
           className={cn(
@@ -147,22 +174,22 @@ export function QuickActions({ target, operations: { running, run }, heading }: 
           {heading}
         </span>
       )}
-      {Object.entries(ACTIONS)
-        .filter(([, { when }]) => !when || activity[when])
-        .map(([command, action]) => (
-          <ActionButton
-            key={command}
-            action={action}
-            title={['docker compose', command, service?.name].filter(Boolean).join(' ')}
-            busy={running?.command === command && running.service === service?.name}
-            disabled={!!running}
-            onClick={() => (command === 'down' ? setAskingDown(true) : run(command, service?.name))}
-          />
-        ))}
+      {inReach.map(([command, action]) => (
+        <ActionButton
+          key={command}
+          action={compact ? { ...action, colour: QUIET } : action}
+          title={['docker compose', command, service?.name].filter(Boolean).join(' ')}
+          labelled={compact}
+          busy={running?.command === command && running.service === service?.name}
+          disabled={!!running}
+          onClick={() => start(command)}
+        />
+      ))}
       {terminalContainer && (
         <ActionButton
-          action={TERMINAL}
+          action={compact ? { ...TERMINAL, colour: QUIET } : TERMINAL}
           title={`Open terminal for ${name}`}
+          labelled={compact}
           disabled={!!running}
           onClick={() =>
             openTerminal({
@@ -172,6 +199,37 @@ export function QuickActions({ target, operations: { running, run }, heading }: 
               containerName: terminalContainer.name,
             })
           }
+        />
+      )}
+      {compact && (
+        <button
+          type="button"
+          aria-label={`More actions for ${name}`}
+          disabled={!!running}
+          onClick={(event) => setMenu(menuPosition(event))}
+          className={cn(
+            'inline-flex min-h-11 w-11 shrink-0 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-50 pointer-fine:min-h-8 lg:w-9',
+            QUIET
+          )}
+        >
+          <EllipsisHorizontalIcon className="h-5 w-5" />
+        </button>
+      )}
+      {menu && (
+        <ContextMenu
+          label={`Actions for ${name}`}
+          position={menu}
+          onClose={() => setMenu(null)}
+          groups={[
+            possible
+              .filter(([command]) => command !== preferred)
+              .map(([command, { label, icon }]) => ({
+                label,
+                icon,
+                danger: command === 'down',
+                onSelect: () => start(command),
+              })),
+          ]}
         />
       )}
       <ConfirmationModal

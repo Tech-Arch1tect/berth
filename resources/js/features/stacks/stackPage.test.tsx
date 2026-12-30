@@ -24,6 +24,7 @@ vi.mock('../../shared/auth/auth-context', () => ({
 
 const STACK = '/api/v1/servers/1/stacks/web';
 const START = `POST ${STACK}/operations`;
+const LOGS = 'GET /api/v1/operation-logs?page_size=50&server_id=1&stack_name=web';
 const ALL = ['stacks.read', 'stacks.manage', 'logs.read', 'files.read', 'files.write'];
 
 const container = (name: string, state: string, more: Partial<Container> = {}): Container => ({
@@ -74,6 +75,8 @@ async function openStack(
     [`GET ${STACK}/permissions`]: reply({ permissions }),
     [`GET ${STACK}/networks`]: reply({ networks: [] }),
     [`GET ${STACK}/volumes`]: reply({ volumes: [] }),
+    [`GET ${STACK}/vulnscan`]: serverError(404, 'no scan'),
+    [LOGS]: { body: { success: true, data: [], meta: { totalCount: 0 } } },
     [START]: reply({ operationId: 'op-1' }),
     ...routes,
   };
@@ -90,6 +93,14 @@ async function openStack(
 
 const quick = (title: string) => screen.queryByTitle(title) as HTMLButtonElement | null;
 const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+const more = (service: string) => {
+  click(`More actions for ${service}`);
+  return screen.getAllByRole('menuitem').map(({ textContent }) => textContent);
+};
+const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }));
+const row = (name: string) =>
+  within(screen.getByRole('button', { name }).closest('li') as HTMLElement);
+const ago = (hours: number) => new Date(Date.now() - hours * 3600 * 1000).toISOString();
 
 beforeEach(() => {
   openTerminal.mockClear();
@@ -138,7 +149,8 @@ describe('quick actions', () => {
       service('app', 'running', container('web-app-1', 'running')),
       service('db', 'running', container('web-db-1', 'running')),
     ]);
-    fireEvent.click(quick('docker compose down db') as HTMLElement);
+    more('db');
+    choose('Down');
     expect(screen.getByRole('dialog', { name: 'Take down db?' })).toBeTruthy();
     click('Take down');
     await waitFor(() => expect(sent('POST')).toHaveLength(1));
@@ -156,14 +168,30 @@ describe('quick actions', () => {
       service('loop', 'starting', container('web-loop-1', 'restarting')),
     ]);
     for (const target of ['', ' app', ' loop']) {
-      expect(quick(`docker compose stop${target}`)).toBeTruthy();
       expect(quick(`docker compose restart${target}`)).toBeTruthy();
     }
-    expect(quick('docker compose start app')).toBeTruthy();
-    expect(quick('docker compose start loop')).toBeNull();
+    expect(quick('docker compose stop')).toBeTruthy();
+    expect(more('app')).toEqual(['Up', 'Start', 'Stop', 'Pull', 'Down']);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(more('loop')).toEqual(['Up', 'Stop', 'Pull', 'Down']);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     fireEvent.click(quick('docker compose restart') as HTMLElement);
     await waitFor(() => expect(sent('POST')).toHaveLength(1));
-    expect(quick('docker compose stop app')?.disabled).toBe(true);
+    expect(quick('docker compose restart app')?.disabled).toBe(true);
+    expect(
+      (screen.getByRole('button', { name: 'More actions for app' }) as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
+
+  it('keep the most useful one of each service in reach', async () => {
+    const { sent } = await openStack([
+      service('app', 'stopped', container('web-app-1', 'exited')),
+      service('db', 'missing', container('web-db-1', 'not created')),
+    ]);
+    expect(quick('docker compose up db')).toBeTruthy();
+    fireEvent.click(quick('docker compose start app') as HTMLElement);
+    await waitFor(() => expect(sent('POST')).toHaveLength(1));
+    expect(sent('POST')[0].body).toEqual({ command: 'start', options: [], services: ['app'] });
   });
 
   it('offers only up and pull before anything exists', async () => {
@@ -171,8 +199,8 @@ describe('quick actions', () => {
     for (const command of ['up', 'pull']) expect(quick(`docker compose ${command}`)).toBeTruthy();
     for (const command of ['start', 'stop', 'restart', 'down']) {
       expect(quick(`docker compose ${command}`)).toBeNull();
-      expect(quick(`docker compose ${command} app`)).toBeNull();
     }
+    expect(more('app')).toEqual(['Pull']);
   });
 
   it('are not shown without permission to manage', async () => {
@@ -180,7 +208,8 @@ describe('quick actions', () => {
       permissions: ['stacks.read'],
     });
     expect(quick('docker compose up')).toBeNull();
-    expect(quick('docker compose up app')).toBeNull();
+    expect(quick('docker compose restart app')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^More actions/ })).toBeNull();
   });
 
   it('open a terminal in a running container', async () => {
@@ -207,11 +236,13 @@ describe('services', () => {
     expect(screen.getAllByText('web-app-1')).not.toHaveLength(0);
   });
 
-  it('show their state in the services section', async () => {
+  it('are on the overview, which old links to the services section open', async () => {
     await openStack(services, { tab: '?tab=services' });
+    expect(screen.queryByRole('tab', { name: /services/i })).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe(
+      'true'
+    );
     expect(screen.getByText('Stopped')).toBeTruthy();
-    click(/^app/);
-    expect(await screen.findByRole('heading', { name: 'app' })).toBeTruthy();
   });
 
   it('say when a container could not start', async () => {
@@ -222,7 +253,7 @@ describe('services', () => {
     expect(screen.getByText('Could not start (code 127)')).toBeTruthy();
     click('app');
     expect(await screen.findByText('Could not start (127)')).toBeTruthy();
-    click('Services');
+    click('Overview');
     click('db');
     expect(await screen.findByText('Created', { selector: 'span' })).toBeTruthy();
   });
@@ -244,6 +275,232 @@ describe('services', () => {
   });
 });
 
+describe('the overview of a service', () => {
+  const statistics = (service_name: string, change: object = {}) => ({
+    name: `web-${service_name}-1`,
+    service_name,
+    state: 'running',
+    cpu_usage_cores: 0.002,
+    memory_working_set_bytes: 20 * 1024 ** 2,
+    memory_limit_bytes: null,
+    memory_percent_of_limit: null,
+    oom_kills: 0,
+    ...change,
+  });
+  const measured = (...containers: object[]) => ({
+    [`GET ${STACK}/stats`]: reply({ host: {}, containers }),
+  });
+
+  it('counts only labels someone wrote, and shows them on the service', async () => {
+    const labels = { 'traefik.enable': 'true', owner: 'anna' };
+    await openStack([
+      { ...service('app', 'running', container('web-app-1', 'running')), labels },
+      service(
+        'db',
+        'running',
+        container('web-db-1', 'running', { labels: { 'com.docker.compose.project': 'web' } })
+      ),
+    ]);
+    expect(row('db').queryByText(/label/)).toBeNull();
+    fireEvent.click(row('app').getByRole('button', { name: '2 labels' }));
+    expect(await screen.findByText('traefik.enable')).toBeTruthy();
+    expect(screen.getByText('anna')).toBeTruthy();
+  });
+
+  it('shows published ports and says when only the server itself can reach one', async () => {
+    const ports = [
+      { private: 80, public: 8080, host_ip: '0.0.0.0', type: 'tcp' },
+      { private: 80, public: 8080, host_ip: '::', type: 'tcp' },
+      { private: 53, public: 5353, host_ip: '0.0.0.0', type: 'udp' },
+      { private: 9000, public: 9000, host_ip: '127.0.0.1', type: 'tcp' },
+      { private: 443, type: 'tcp' },
+    ];
+    await openStack([service('app', 'running', container('web-app-1', 'running', { ports }))]);
+    expect(row('app').getByText('8080, 5353/udp')).toBeTruthy();
+    expect(row('app').getByText('9000 only on this server')).toBeTruthy();
+    expect(row('app').queryByText(/443/)).toBeNull();
+  });
+
+  it('shows usage, a full memory limit and containers killed for lack of memory', async () => {
+    await openStack(
+      [
+        service('app', 'running', container('web-app-1', 'running')),
+        service('db', 'running', container('web-db-1', 'running')),
+      ],
+      {
+        routes: measured(
+          statistics('app'),
+          statistics('db', {
+            cpu_usage_cores: 1.5,
+            memory_working_set_bytes: 61 * 1024 ** 2,
+            memory_limit_bytes: 64 * 1024 ** 2,
+            memory_percent_of_limit: 95.3,
+            oom_kills: 2,
+          })
+        ),
+      }
+    );
+    expect(await row('app').findByText('20 MiB')).toBeTruthy();
+    expect(row('app').getByText('0.2%')).toBeTruthy();
+    expect(row('app').queryByText(/limit|killed/)).toBeNull();
+    expect(row('db').getByText('150%')).toBeTruthy();
+    expect(row('db').getByText('95% of its 64 MiB memory limit')).toBeTruthy();
+    expect(row('db').getByText('killed 2 times for lack of memory')).toBeTruthy();
+  });
+
+  it('never shows a usage it could not read', async () => {
+    await openStack([service('app', 'running', container('web-app-1', 'running'))], {
+      routes: { [`GET ${STACK}/stats`]: serverError(500, 'no stats') },
+    });
+    expect(await row('app').findAllByText('unknown', {}, { timeout: 4000 })).toHaveLength(2);
+  });
+});
+
+describe('problems on the overview', () => {
+  const problems = () => within(screen.getByRole('region', { name: 'Problems' }));
+
+  it('name the exit code and when it ended', async () => {
+    await openStack([
+      service(
+        'app',
+        'stopped',
+        container('web-app-1', 'exited', { exit_code: 137, finished: ago(2) })
+      ),
+    ]);
+    expect(problems().getByText('Stopped with code 137, 2 hours ago')).toBeTruthy();
+  });
+
+  it('show what the failed health check said', async () => {
+    const log = [
+      { start: ago(2), exit_code: 0, output: 'fine' },
+      { start: ago(1), exit_code: 1, output: 'cannot connect to cache\n' },
+    ];
+    await openStack([
+      service(
+        'app',
+        'unhealthy',
+        container('web-app-1', 'running', { health: { status: 'unhealthy', log } })
+      ),
+    ]);
+    expect(problems().getByText('cannot connect to cache')).toBeTruthy();
+    expect(problems().queryByText('fine')).toBeNull();
+  });
+
+  it('include a container that keeps restarting', async () => {
+    await openStack([
+      service(
+        'app',
+        'starting',
+        container('web-app-1', 'restarting', { restart_count: 12, exit_code: 3 })
+      ),
+    ]);
+    expect(problems().getByText('Keeps restarting, last exit code 3')).toBeTruthy();
+    expect(row('app').getByText('restarted 12 times')).toBeTruthy();
+    expect(row('app').getByText('Restarting')).toBeTruthy();
+    fireEvent.click(problems().getByRole('button', { name: 'Logs of app' }));
+    expect(await screen.findByRole('heading', { name: 'app' })).toBeTruthy();
+  });
+
+  it('are absent when everything is fine', async () => {
+    await openStack([service('app', 'running', container('web-app-1', 'running'))]);
+    expect(screen.queryByRole('region', { name: 'Problems' })).toBeNull();
+    expect(screen.queryByText(/restarted/)).toBeNull();
+  });
+});
+
+describe('the cards on the overview', () => {
+  const BACKUPS = `GET ${STACK}/backups?limit=1&offset=0`;
+  const SCAN = `GET ${STACK}/vulnscan`;
+  const card = (name: RegExp) =>
+    screen.findByRole(/last/i.test(name.source) ? 'link' : 'button', { name });
+  const operation = (stack_name: string, change: object = {}) => ({
+    id: 1,
+    stack_name,
+    command: 'up',
+    success: true,
+    is_incomplete: false,
+    start_time: ago(3),
+    created_at: ago(3),
+    ...change,
+  });
+
+  it('say what has never been done', async () => {
+    await openStack([], {
+      permissions: [...ALL, 'backups.read'],
+      routes: {
+        [SCAN]: serverError(404, 'no scan'),
+        [BACKUPS]: reply({ configured: true, enabled: true, runs: [], total: 0 }),
+        [LOGS]: { body: { success: true, data: [], meta: { totalCount: 0 } } },
+      },
+    });
+    expect((await card(/^Security/)).textContent).toContain('Never scanned');
+    expect((await card(/^Backup/)).textContent).toContain('None yet');
+    expect((await card(/^Your last/)).textContent).toContain('None yet');
+    expect((await card(/^Image updates/)).textContent).toContain('Not checked yet');
+  });
+
+  it('show the newest results and open their section', async () => {
+    const run = { id: 'b', status: 'failed', started_at: ago(5), size_bytes: 0 };
+    await openStack([], {
+      permissions: [...ALL, 'backups.read'],
+      routes: {
+        [SCAN]: reply({
+          scan: { status: 'completed', started_at: ago(1), full_coverage: true },
+          summary: { critical: 2, high: 7, total: 40 },
+        }),
+        [BACKUPS]: reply({ configured: true, enabled: true, runs: [run], total: 1 }),
+        [LOGS]: {
+          body: {
+            success: true,
+            data: [
+              operation('web-other', { command: 'down' }),
+              operation('web', { success: false }),
+            ],
+            meta: { totalCount: 2 },
+          },
+        },
+        'GET /api/v1/servers/1/image-updates': reply({
+          updates: [
+            {
+              stack_name: 'web',
+              container_name: 'app',
+              update_available: false,
+              last_checked_at: ago(4),
+            },
+          ],
+        }),
+      },
+    });
+    expect((await card(/^Security/)).textContent).toContain('2 critical, 7 high');
+    expect((await card(/^Backup/)).textContent).toContain('Failed');
+    expect((await card(/^Your last/)).textContent).toMatch(/Up.*failed, 3 hours ago/);
+    expect((await card(/^Image updates/)).textContent).toMatch(/Up to date.*4 hours ago/);
+    fireEvent.click(await card(/^Image updates/));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Images' }).getAttribute('aria-selected')).toBe('true')
+    );
+  });
+
+  it('read unknown when a source fails', async () => {
+    await openStack([], {
+      permissions: [...ALL, 'backups.read'],
+      routes: { [BACKUPS]: serverError(502, 'agent gone') },
+    });
+    await waitFor(
+      () =>
+        expect(screen.getByRole('button', { name: /^Backup/ }).textContent).toContain('agent gone'),
+      { timeout: 4000 }
+    );
+    expect(screen.getByRole('button', { name: /^Backup/ }).textContent).toContain('unknown');
+  });
+
+  it('leave out backups without permission and do not ask for them', async () => {
+    const { requests } = await openStack([]);
+    expect(screen.queryByRole('button', { name: /^Backup/ })).toBeNull();
+    expect(requests.some(({ url }) => url.includes('/backups'))).toBe(false);
+  });
+});
+
 describe('volumes', () => {
   const volumes = [
     { name: 'bind:/stacks/web/conf', exists: true, driver: 'bind' },
@@ -254,7 +511,7 @@ describe('volumes', () => {
 
   it('do not include mounted folders in their number', async () => {
     await openStack([], { routes });
-    expect(screen.getByText(/volumes active/).parentElement?.textContent).toMatch(/^1\/2/);
+    expect(screen.getByRole('button', { name: /1 of 2 volumes/ })).toBeTruthy();
   });
 
   it('are listed apart from mounted folders', async () => {
@@ -275,7 +532,8 @@ it('documents ports without inventing a published one', async () => {
     { private: 443, public: 8443, type: 'tcp' },
   ];
   await openStack([service('app', 'running', container('web-app-1', 'running', { ports }))]);
-  fireEvent.click(screen.getByTitle('Copy documentation to clipboard'));
+  click('Documentation');
+  choose('Copy to clipboard');
   await waitFor(() => expect(writeText).toHaveBeenCalled());
   expect(writeText.mock.calls[0][0]).toContain('**Ports**: 80/tcp, 8443:443/tcp\n');
 });

@@ -3,7 +3,6 @@ import { Link } from '@tanstack/react-router';
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
-  ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ClipboardDocumentIcon,
@@ -11,7 +10,6 @@ import {
   DocumentTextIcon,
   HomeIcon,
   PencilSquareIcon,
-  SignalIcon,
   SignalSlashIcon,
 } from '@heroicons/react/24/outline';
 import { ContextMenu } from '../../../../shared/components/ContextMenu';
@@ -29,25 +27,16 @@ interface StackToolbarProps {
   onOpenComposeEditor: () => void;
 }
 
-const CONNECTION = {
-  connected: { icon: SignalIcon, tone: 'success', label: 'Connected' },
-  connecting: { icon: SignalIcon, tone: 'warning', label: 'Connecting' },
-  disconnected: { icon: SignalSlashIcon, tone: 'neutral', label: 'Disconnected' },
-  error: { icon: SignalSlashIcon, tone: 'danger', label: 'Error' },
-} as const;
-
 function IconButton({
   icon: Icon,
   title,
   onClick,
   spinning = false,
-  narrow = false,
 }: {
   icon: ComponentType<{ className?: string }>;
   title: string;
   onClick: (event: MouseEvent) => void;
   spinning?: boolean;
-  narrow?: boolean;
 }) {
   return (
     <button
@@ -58,11 +47,10 @@ function IconButton({
       onClick={onClick}
       className={cn(
         theme.buttons.icon,
-        'h-11 p-0 disabled:opacity-50 pointer-fine:h-8',
-        narrow ? 'w-8 pointer-fine:w-5' : 'w-11 pointer-fine:w-8'
+        'h-11 w-11 p-0 disabled:opacity-50 pointer-fine:h-8 pointer-fine:w-8'
       )}
     >
-      <Icon className={cn(narrow ? 'h-3 w-3' : 'h-4 w-4', spinning && 'animate-spin')} />
+      <Icon className={cn('h-4 w-4', spinning && 'animate-spin')} />
     </button>
   );
 }
@@ -76,7 +64,7 @@ export function StackToolbar({
   const { serverId, serverName, stackName } = useServerStack();
   const [docsMenu, setDocsMenu] = useState<MenuPosition | null>(null);
   const { permissions } = stack;
-  const { icon: ConnectionIcon, tone, label } = CONNECTION[stack.connectionStatus];
+  const lost = stack.connectionStatus === 'disconnected' || stack.connectionStatus === 'error';
   const toStacks = {
     to: '/servers/$serverid/stacks',
     params: { serverid: String(serverId) },
@@ -115,10 +103,15 @@ export function StackToolbar({
           {separator}
         </div>
         <span className={cn('truncate text-sm font-semibold', theme.text.strong)}>{stackName}</span>
-        <span className={cn(theme.badges.tag.base, theme.badges.tag[tone], 'shrink-0')}>
-          <ConnectionIcon className="h-3 w-3" />
-          <span className="hidden sm:inline">{label}</span>
-        </span>
+        {lost && (
+          <span
+            title="Changes appear with a delay until the connection is back"
+            className={cn(theme.badges.tag.base, theme.badges.tag.warning, 'shrink-0')}
+          >
+            <SignalSlashIcon className="h-3 w-3" />
+            <span className="hidden sm:inline">Connection lost</span>
+          </span>
+        )}
       </nav>
 
       {showStackActions && permissions.canManage && (
@@ -138,19 +131,11 @@ export function StackToolbar({
           spinning={stack.isFetching}
           onClick={() => void stack.refresh()}
         />
-        <div className="flex">
-          <IconButton
-            icon={DocumentTextIcon}
-            title="Copy documentation to clipboard"
-            onClick={() => void stack.copyDocumentation()}
-          />
-          <IconButton
-            narrow
-            icon={ChevronDownIcon}
-            title="More documentation options"
-            onClick={(event) => setDocsMenu(menuPosition(event))}
-          />
-        </div>
+        <IconButton
+          icon={DocumentTextIcon}
+          title="Documentation"
+          onClick={(event) => setDocsMenu(menuPosition(event))}
+        />
         {permissions.canViewFiles && permissions.canWriteFiles && (
           <IconButton
             icon={PencilSquareIcon}

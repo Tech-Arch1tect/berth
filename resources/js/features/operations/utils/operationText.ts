@@ -27,6 +27,8 @@ const WORDS: Record<string, { name: string; starting: string; done?: string }> =
 const wordsFor = (command: string) =>
   WORDS[command] ?? { name: command, starting: `Running ${command} on` };
 
+export const operationName = (command: string) => wordsFor(command).name;
+
 export const startingText = (command: string, target: string) =>
   `${wordsFor(command).starting} ${target}...`;
 

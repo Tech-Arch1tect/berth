@@ -97,7 +97,7 @@ test.describe('stack details page', () => {
     await page.goto(`/servers/${server.serverId}/stacks/${STACK_NAME}`);
 
     await expect(page.getByText('broken').first()).toBeVisible();
-    await expect(page.getByText(/health issues/i)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Problems' })).toContainText('broken');
   });
 
   test('has nothing wider than a phone screen', async ({ page, api, auth }) => {

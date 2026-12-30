@@ -107,8 +107,15 @@ const serviceStates = new Map<string, StateEntry>([
 
 const unknownServiceState: StateEntry = [ExclamationTriangleIcon, 'bad', 'Unknown'];
 
+const crashLoopOf = ({ containers }: ComposeService) =>
+  (containers ?? []).find(
+    (container) => stateOf(container) === 'restarting' && (container.restart_count ?? 0) > 0
+  );
+
 const serviceStateReason = (service: ComposeService): string => {
   const containers = service.containers ?? [];
+  const crashLoop = crashLoopOf(service);
+  if (crashLoop) return `Keeps restarting, last exit code ${crashLoop.exit_code ?? 'unknown'}`;
   switch (service.state) {
     case 'running':
       return 'Every container is running';
@@ -129,8 +136,10 @@ const serviceStateReason = (service: ComposeService): string => {
         ? `Could not start (code ${failed.exit_code})`
         : `Exited with code ${failed.exit_code}`;
     }
-    case 'stopped':
-      return 'No container is running';
+    case 'stopped': {
+      const code = containers.find(({ exit_code }) => exit_code != null)?.exit_code;
+      return code == null ? 'No container is running' : `Stopped with code ${code}`;
+    }
     case 'missing':
       return 'Service has no containers';
     default:
@@ -139,7 +148,9 @@ const serviceStateReason = (service: ComposeService): string => {
 };
 
 export const getServiceStateInfo = (service: ComposeService) => {
-  const entry = serviceStates.get(service.state) ?? unknownServiceState;
+  const entry: StateEntry = crashLoopOf(service)
+    ? [ArrowPathIcon, 'bad', 'Restarting']
+    : (serviceStates.get(service.state) ?? unknownServiceState);
   const severity = entry[1];
   return {
     ...displayOf(entry),

@@ -7,7 +7,7 @@ export function useStackImageUpdates({
   serverid: number;
   stackname: string;
 }) {
-  const { data } = useGetApiV1ServersServeridImageUpdates(serverid, {
+  const { data, error, refetch } = useGetApiV1ServersServeridImageUpdates(serverid, {
     query: {
       enabled: !!serverid,
       staleTime: 30 * 1000,
@@ -19,6 +19,7 @@ export function useStackImageUpdates({
   const checks = updates.flatMap(({ last_checked_at: time }) => (time ? [time] : [])).sort();
 
   return {
+    query: { data: data && updates, error, refetch },
     updates,
     updateCount: updates.filter((update) => !update.check_error && update.update_available).length,
     lastChecked: checks[checks.length - 1] ?? null,
