@@ -1034,15 +1034,19 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/servers/{serverid}/stacks/{stackname}/files/upload").
 		Tags("files").
 		Summary("Upload a file").
-		Description("Uploads a file to a stack's file system using multipart form data").
+		Description("Uploads a file to a stack's file system using multipart form data. mode is octal, owner_id and group_id are numeric. An existing file is replaced and keeps its permissions and owner unless the request sets them. With create_only set to true the request is refused when the path is already in use").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		PathParam("stackname", "Stack name").Required().
 		BodyMultipart("File upload with optional destination path").
 		FileField("file", true).
 		Field("filePath", false).
+		Field("mode", false).
+		Field("owner_id", false).
+		Field("group_id", false).
+		Field("create_only", false).
 		Done().
 		Response(http.StatusOK, response.Response[files.FileMessageData]{}, "File uploaded successfully").
-		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "File is required").
+		Response(http.StatusBadRequest, response.ErrorResponseBody{}, "File is missing, a field is invalid or the agent refused the upload").
 		Response(http.StatusUnauthorized, response.ErrorResponseBody{}, "Not authenticated").
 		Response(http.StatusForbidden, response.ErrorResponseBody{}, "Insufficient permissions").
 		Response(http.StatusInternalServerError, response.ErrorResponseBody{}, "Internal server error").

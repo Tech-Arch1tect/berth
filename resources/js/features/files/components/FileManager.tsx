@@ -501,6 +501,7 @@ export const FileManager: React.FC<FileManagerProps> = ({ canRead, canWrite }) =
         targetDirectory={fm.targetDirectory}
         onClose={fm.closeUploadModal}
         onUpload={fm.handleFileUpload}
+        listDirectory={fm.listDirectory}
         getDirectoryStats={fm.getDirectoryStats}
       />
 

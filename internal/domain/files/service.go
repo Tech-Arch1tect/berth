@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strconv"
 
 	"go.uber.org/zap"
 )
@@ -28,9 +29,28 @@ func validateFileMode(mode string) error {
 	return nil
 }
 
+var uploadFieldValidators = map[string]func(string) error{
+	"mode":     validateFileMode,
+	"owner_id": validateNumericID,
+	"group_id": validateNumericID,
+	"create_only": func(value string) error {
+		if value != "true" && value != "false" {
+			return fmt.Errorf("invalid create_only %q: must be true or false", value)
+		}
+		return nil
+	},
+}
+
+func validateNumericID(value string) error {
+	if _, err := strconv.ParseUint(value, 10, 32); err != nil {
+		return fmt.Errorf("invalid owner or group ID %q: must be a number", value)
+	}
+	return nil
+}
+
 type filesAgentClient interface {
 	MakeRequest(ctx context.Context, server *server.Server, method, endpoint string, payload any) (*http.Response, error)
-	MakeMultipartRequest(ctx context.Context, server *server.Server, method, endpoint, path string, fileHeader *multipart.FileHeader) (*http.Response, error)
+	MakeMultipartRequest(ctx context.Context, server *server.Server, method, endpoint string, fields map[string]string, fileHeader *multipart.FileHeader) (*http.Response, error)
 }
 
 type filesServerProvider interface {
@@ -422,7 +442,8 @@ func (s *Service) DownloadFile(ctx context.Context, p authz.Principal, serverID 
 	return resp, nil
 }
 
-func (s *Service) UploadFile(ctx context.Context, p authz.Principal, serverID uint, stackname, path string, fileHeader *multipart.FileHeader) error {
+func (s *Service) UploadFile(ctx context.Context, p authz.Principal, serverID uint, stackname string, fields map[string]string, fileHeader *multipart.FileHeader) error {
+	path := fields["path"]
 	s.logger.Info("file upload operation initiated",
 		zap.Uint("user_id", p.UserID()),
 		zap.Uint("server_id", serverID),
@@ -452,7 +473,7 @@ func (s *Service) UploadFile(ctx context.Context, p authz.Principal, serverID ui
 	}
 
 	endpoint := fmt.Sprintf("/stacks/%s/files/upload", stackname)
-	resp, err := s.agentSvc.MakeMultipartRequest(ctx, server, "POST", endpoint, path, fileHeader)
+	resp, err := s.agentSvc.MakeMultipartRequest(ctx, server, "POST", endpoint, fields, fileHeader)
 	if err != nil {
 		s.logger.Error("failed to upload file via agent",
 			zap.Error(err),

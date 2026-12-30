@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+  getApiV1ServersServeridStacksStacknameFiles,
   getGetApiV1ServersServeridStacksStacknameFilesQueryKey,
   getGetApiV1ServersServeridStacksStacknameFilesReadQueryKey,
   postApiV1ServersServeridStacksStacknameFilesWrite,
@@ -19,6 +20,7 @@ import type {
   CopyRequest,
   ChmodRequest,
   ChownRequest,
+  PostApiV1ServersServeridStacksStacknameFilesUploadBody,
 } from '../../../api/generated/models';
 
 interface UseFileQueriesOptions {
@@ -138,17 +140,25 @@ export function useFileMutations({ serverid, stackname }: UseFileQueriesOptions)
   });
 
   const uploadFile = useMutation({
-    mutationFn: async ({ file, path }: { file: File; path: string }) => {
-      await postApiV1ServersServeridStacksStacknameFilesUpload(serverid, stackname, {
-        file,
-        filePath: path,
-      });
+    mutationFn: async (
+      request: PostApiV1ServersServeridStacksStacknameFilesUploadBody & { filePath: string }
+    ) => {
+      await postApiV1ServersServeridStacksStacknameFilesUpload(serverid, stackname, request);
     },
     onSuccess: (_, variables) => {
-      const parentPath = variables.path.split('/').slice(0, -1).join('/');
+      const parentPath = variables.filePath.split('/').slice(0, -1).join('/');
       invalidateDirectory(parentPath);
     },
   });
+
+  const listDirectory = async (path: string) => {
+    const response = await getApiV1ServersServeridStacksStacknameFiles(
+      serverid,
+      stackname,
+      path ? { filePath: path } : undefined
+    );
+    return response.data.entries ?? [];
+  };
 
   return {
     writeFile,
@@ -159,6 +169,7 @@ export function useFileMutations({ serverid, stackname }: UseFileQueriesOptions)
     chmodFile,
     chownFile,
     uploadFile,
+    listDirectory,
     invalidateDirectory,
   };
 }

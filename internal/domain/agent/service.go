@@ -180,13 +180,13 @@ func (s *Service) doRequest(ctx context.Context, server *server.Server, method, 
 	return resp, nil
 }
 
-func (s *Service) MakeMultipartRequest(ctx context.Context, server *server.Server, method, endpoint, path string, fileHeader *multipart.FileHeader) (*http.Response, error) {
+func (s *Service) MakeMultipartRequest(ctx context.Context, server *server.Server, method, endpoint string, fields map[string]string, fileHeader *multipart.FileHeader) (*http.Response, error) {
 	url := server.GetAPIURL() + endpoint
 
 	s.logger.Debug("making multipart agent request",
 		zap.String("method", method),
 		zap.String("endpoint", endpoint),
-		zap.String("path", path),
+		zap.Any("fields", fields),
 		zap.String("filename", fileHeader.Filename),
 		zap.Int64("file_size", fileHeader.Size),
 		zap.Uint("server_id", server.ID),
@@ -225,13 +225,10 @@ func (s *Service) MakeMultipartRequest(ctx context.Context, server *server.Serve
 		return nil, fmt.Errorf("failed to copy file data: %w", err)
 	}
 
-	err = writer.WriteField("path", path)
-	if err != nil {
-		s.logger.Error("failed to write path field",
-			zap.Error(err),
-			zap.String("path", path),
-		)
-		return nil, fmt.Errorf("failed to write path field: %w", err)
+	for name, value := range fields {
+		if err := writer.WriteField(name, value); err != nil {
+			return nil, fmt.Errorf("failed to write %s field: %w", name, err)
+		}
 	}
 
 	err = writer.Close()

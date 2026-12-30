@@ -252,7 +252,19 @@ func (h *APIHandler) UploadFile(c echo.Context) error {
 		return response.BadRequest(c, "file is required")
 	}
 
-	if err := h.service.UploadFile(c.Request().Context(), p, serverID, stackname, filePath, file); err != nil {
+	fields := map[string]string{"path": filePath}
+	for name, validate := range uploadFieldValidators {
+		value := c.FormValue(name)
+		if value == "" {
+			continue
+		}
+		if err := validate(value); err != nil {
+			return response.BadRequest(c, err.Error())
+		}
+		fields[name] = value
+	}
+
+	if err := h.service.UploadFile(c.Request().Context(), p, serverID, stackname, fields, file); err != nil {
 		return serviceErrorResponse(c, err)
 	}
 

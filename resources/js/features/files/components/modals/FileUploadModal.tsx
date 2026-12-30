@@ -1,19 +1,25 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import type { DirectoryStats } from '../../../../api/generated/models';
+import type { DirectoryStats, FileEntry } from '../../../../api/generated/models';
+import type { UploadOptions } from '../../hooks/useFileManager';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { formatBytes } from '../../../../shared/utils/formatters';
+import { Banner } from '../../../../shared/components/Banner';
+import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { Modal } from '../../../../shared/components/Modal';
+
+type Attributes = Omit<UploadOptions, 'create_only'>;
+
+const withoutEmpty = (attributes: Attributes): Attributes =>
+  Object.fromEntries(Object.entries(attributes).filter(([, value]) => value));
 
 interface FileUploadModalProps {
   isOpen: boolean;
   targetDirectory: string;
   onClose: () => void;
-  onUpload: (
-    file: File,
-    path: string,
-    options?: { mode?: string; owner_id?: number; group_id?: number }
-  ) => Promise<void>;
+  onUpload: (file: File, path: string, options: UploadOptions) => Promise<void>;
+  listDirectory: (path: string) => Promise<FileEntry[]>;
   getDirectoryStats?: (path?: string) => Promise<DirectoryStats>;
 }
 
@@ -22,15 +28,18 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
   targetDirectory,
   onClose,
   onUpload,
+  listDirectory,
   getDirectoryStats,
 }) => {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploading, setUploading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
-  const [mode, setMode] = useState('644');
-  const [ownerId, setOwnerId] = useState('');
-  const [groupId, setGroupId] = useState('');
+  const [defaults, setDefaults] = useState<Attributes>({ mode: '644' });
+  const [edited, setEdited] = useState<Attributes>({});
+  const [replacing, setReplacing] = useState<string[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
+  const attributes = { ...defaults, ...edited };
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const openedWith = { isOpen, targetDirectory, getDirectoryStats };
@@ -45,11 +54,10 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
     setDefaultsSetFor(openedWith);
     if (isOpen) {
       setShowAdvanced(false);
-      if (!getDirectoryStats) {
-        setMode('644');
-        setOwnerId('');
-        setGroupId('');
-      }
+      setEdited({});
+      setReplacing([]);
+      setError(null);
+      if (!getDirectoryStats) setDefaults({ mode: '644' });
     }
   }
 
@@ -59,15 +67,15 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
     }
     getDirectoryStats(targetDirectory || '.').then(
       (stats) => {
-        setMode(stats.most_common_mode === '755' ? '644' : stats.most_common_mode || '644');
-        setOwnerId(stats.most_common_owner?.toString() || '');
-        setGroupId(stats.most_common_group?.toString() || '');
+        setDefaults({
+          mode: stats.most_common_mode === '755' ? '644' : stats.most_common_mode || '644',
+          owner_id: stats.most_common_owner?.toString(),
+          group_id: stats.most_common_group?.toString(),
+        });
       },
       (error) => {
         console.warn('Failed to load directory stats, using basic defaults:', error);
-        setMode('644');
-        setOwnerId('');
-        setGroupId('');
+        setDefaults({ mode: '644' });
       }
     );
   }, [isOpen, targetDirectory, getDirectoryStats]);
@@ -76,6 +84,7 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
     if (files) {
       const fileArray = Array.from(files);
       setSelectedFiles(fileArray);
+      setError(null);
     }
   }, []);
 
@@ -98,32 +107,58 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
     setDragOver(false);
   };
 
-  const handleUpload = async () => {
-    if (selectedFiles.length === 0) return;
-
-    try {
-      setUploading(true);
-
-      const options: { mode?: string; owner_id?: number; group_id?: number } = {};
-      if (mode.trim()) options.mode = mode.trim();
-      if (ownerId.trim()) options.owner_id = parseInt(ownerId.trim());
-      if (groupId.trim()) options.group_id = parseInt(groupId.trim());
-
-      for (const file of selectedFiles) {
-        const filePath = targetDirectory ? `${targetDirectory}/${file.name}` : file.name;
-        await onUpload(file, filePath, options);
+  const sendFiles = async (replaced: string[]) => {
+    setReplacing([]);
+    setUploading(true);
+    for (const file of selectedFiles) {
+      const filePath = targetDirectory ? `${targetDirectory}/${file.name}` : file.name;
+      try {
+        await onUpload(
+          file,
+          filePath,
+          replaced.includes(file.name)
+            ? withoutEmpty(edited)
+            : { ...withoutEmpty(attributes), create_only: 'true' }
+        );
+      } catch (failure) {
+        setError(`${file.name}: ${messageFromApiError(failure, 'the upload failed')}`);
+        setUploading(false);
+        return;
       }
-      setSelectedFiles([]);
-      onClose();
-    } catch (error) {
-      console.error('Upload failed:', error);
-    } finally {
+      setSelectedFiles((files) => files.filter((other) => other !== file));
+    }
+    setUploading(false);
+    onClose();
+  };
+
+  const handleUpload = async () => {
+    setError(null);
+    setUploading(true);
+    let entries: FileEntry[];
+    try {
+      entries = await listDirectory(targetDirectory);
+    } catch (failure) {
+      setError(messageFromApiError(failure, 'Could not check which files already exist'));
       setUploading(false);
+      return;
+    }
+    const names = new Set(selectedFiles.map((file) => file.name));
+    const inUse = entries.filter((entry) => names.has(entry.name));
+    const folder = inUse.find((entry) => entry.is_directory);
+    if (folder) {
+      setError(`${folder.name} is a folder, so a file with that name cannot be uploaded here`);
+      setUploading(false);
+    } else if (inUse.length > 0) {
+      setReplacing(inUse.map((entry) => entry.name));
+      setUploading(false);
+    } else {
+      await sendFiles([]);
     }
   };
 
   const removeFile = (index: number) => {
     setSelectedFiles((files) => files.filter((_, i) => i !== index));
+    setError(null);
   };
 
   if (!isOpen) return null;
@@ -175,9 +210,27 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
       title="Upload Files"
       subtitle={`Add files to ${targetDirectory || 'root directory'}`}
       size="lg"
+      showCloseButton={!uploading}
+      closeOnOverlayClick={!uploading}
       footer={footer}
     >
+      <ConfirmationModal
+        isOpen={replacing.length > 0}
+        onClose={() => setReplacing([])}
+        onConfirm={() => sendFiles(replacing)}
+        title={
+          replacing.length === 1 ? `Replace ${replacing[0]}?` : `Replace ${replacing.length} files?`
+        }
+        message={
+          replacing.length === 1
+            ? `This file already exists in /${targetDirectory}. Its contents will be replaced.`
+            : `These files already exist in /${targetDirectory}: ${replacing.join(', ')}. Their contents will be replaced.`
+        }
+        confirmText="Replace"
+        variant="danger"
+      />
       <div className="space-y-4">
+        {error && <Banner tone="danger">{error}</Banner>}
         <div
           className={cn(
             'border-2 border-dashed rounded-lg p-8 text-center transition-colors',
@@ -260,6 +313,9 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
                     </div>
                   </div>
                   <button
+                    type="button"
+                    aria-label={`Remove ${file.name}`}
+                    disabled={uploading}
                     onClick={() => removeFile(index)}
                     className={cn(theme.text.danger, 'hover:opacity-80 p-1')}
                   >
@@ -316,10 +372,10 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
                 <label className={cn(theme.forms.label, 'mb-1')}>Permissions (octal)</label>
                 <input
                   type="text"
-                  value={mode}
+                  value={attributes.mode ?? ''}
                   onChange={(e) => {
                     if (e.target.value.match(/^[0-7]{0,3}$/)) {
-                      setMode(e.target.value);
+                      setEdited({ ...edited, mode: e.target.value });
                     }
                   }}
                   className={cn(theme.forms.input, 'w-full')}
@@ -336,8 +392,8 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
                   <label className={cn(theme.forms.label, 'mb-1')}>Owner ID</label>
                   <input
                     type="number"
-                    value={ownerId}
-                    onChange={(e) => setOwnerId(e.target.value)}
+                    value={attributes.owner_id ?? ''}
+                    onChange={(e) => setEdited({ ...edited, owner_id: e.target.value })}
                     className={cn(theme.forms.input, 'w-full')}
                     placeholder="1000"
                   />
@@ -346,14 +402,17 @@ export const FileUploadModal: React.FC<FileUploadModalProps> = ({
                   <label className={cn(theme.forms.label, 'mb-1')}>Group ID</label>
                   <input
                     type="number"
-                    value={groupId}
-                    onChange={(e) => setGroupId(e.target.value)}
+                    value={attributes.group_id ?? ''}
+                    onChange={(e) => setEdited({ ...edited, group_id: e.target.value })}
                     className={cn(theme.forms.input, 'w-full')}
                     placeholder="1000"
                   />
                 </div>
               </div>
-              <p className={cn('text-xs', theme.text.subtle)}>Leave empty to use server defaults</p>
+              <p className={cn('text-xs', theme.text.subtle)}>
+                Leave empty to use server defaults. Replaced files keep their own permissions and
+                owner, except for the fields you change here.
+              </p>
             </div>
           )}
         </div>

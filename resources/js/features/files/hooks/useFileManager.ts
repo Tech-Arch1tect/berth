@@ -13,8 +13,14 @@ import type {
   DeleteRequest2,
   ChmodRequest,
   ChownRequest,
+  PostApiV1ServersServeridStacksStacknameFilesUploadBody,
 } from '../../../api/generated/models';
 import { FileOperation, CreateArchiveRequest, ExtractArchiveRequest } from '../types';
+
+export type UploadOptions = Omit<
+  PostApiV1ServersServeridStacksStacknameFilesUploadBody,
+  'file' | 'filePath'
+>;
 
 export interface UseFileManagerOptions {
   serverid: number;
@@ -172,33 +178,9 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
   );
 
   const handleFileUpload = useCallback(
-    async (
-      file: File,
-      path: string,
-      options?: { mode?: string; owner_id?: number; group_id?: number }
-    ) => {
-      try {
-        await mutations.uploadFile.mutateAsync({ file, path });
-
-        if (options?.mode) {
-          await mutations.chmodFile.mutateAsync({ path, mode: options.mode, recursive: false });
-        }
-        if (options?.owner_id || options?.group_id) {
-          const chownRequest: ChownRequest = {
-            path,
-            recursive: false,
-          };
-          if (options.owner_id) chownRequest.owner_id = options.owner_id;
-          if (options.group_id) chownRequest.group_id = options.group_id;
-          await mutations.chownFile.mutateAsync(chownRequest);
-        }
-
-        showToast.success(`Uploaded ${file.name} successfully`);
-      } catch (error) {
-        console.error('Failed to upload file:', error);
-        showToast.error(`Failed to upload ${file.name}`);
-        throw error;
-      }
+    async (file: File, filePath: string, options: UploadOptions) => {
+      await mutations.uploadFile.mutateAsync({ file, filePath, ...options });
+      showToast.success(`Uploaded ${file.name} successfully`);
     },
     [mutations]
   );
@@ -371,5 +353,6 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
     closeArchiveModal,
 
     getDirectoryStats: files.getDirectoryStats,
+    listDirectory: mutations.listDirectory,
   };
 }
