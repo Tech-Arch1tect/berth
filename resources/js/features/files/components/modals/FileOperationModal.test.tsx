@@ -68,6 +68,7 @@ describe('FileOperationModal', () => {
     await confirm('Create Directory');
     expect(onConfirm).toHaveBeenCalledWith({
       path: 'docs/assets',
+      create_only: true,
       mode: '750',
       owner_id: 1000,
       group_id: 1001,
@@ -86,6 +87,7 @@ describe('FileOperationModal', () => {
       path: 'docs/notes.md',
       content: '',
       encoding: 'utf-8',
+      create_only: true,
       mode: '644',
       owner_id: 1000,
       group_id: 1001,
@@ -104,7 +106,11 @@ describe('FileOperationModal', () => {
     await openOp('mkdir');
     fireEvent.change(field('my-directory'), { target: { value: 'assets' } });
     await confirm('Create Directory');
-    expect(onConfirm).toHaveBeenCalledWith({ path: 'docs/assets', mode: '755' });
+    expect(onConfirm).toHaveBeenCalledWith({
+      path: 'docs/assets',
+      create_only: true,
+      mode: '755',
+    });
   });
 
   it('uses basic permissions when no directory inspection is available', async () => {
@@ -117,6 +123,7 @@ describe('FileOperationModal', () => {
       path: 'docs/notes.md',
       content: '',
       encoding: 'utf-8',
+      create_only: true,
       mode: '644',
     });
   });

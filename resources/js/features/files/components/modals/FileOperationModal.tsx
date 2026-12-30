@@ -118,7 +118,7 @@ export const FileOperationModal: React.FC<FileOperationModalProps> = ({
       switch (operation) {
         case 'mkdir': {
           const dirPath = targetDirectory ? `${targetDirectory}/${inputValue}` : inputValue;
-          const request: CreateDirectoryRequest = { path: dirPath };
+          const request: CreateDirectoryRequest = { path: dirPath, create_only: true };
           if (mode.trim()) request.mode = mode.trim();
           if (ownerId.trim()) request.owner_id = parseInt(ownerId.trim());
           if (groupId.trim()) request.group_id = parseInt(groupId.trim());
@@ -132,6 +132,7 @@ export const FileOperationModal: React.FC<FileOperationModalProps> = ({
             path: filePath,
             content: '',
             encoding: 'utf-8',
+            create_only: true,
           };
           if (mode.trim()) request.mode = mode.trim();
           if (ownerId.trim()) request.owner_id = parseInt(ownerId.trim());

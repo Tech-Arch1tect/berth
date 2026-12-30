@@ -18,6 +18,8 @@ type WriteFileRequest struct {
 	Mode     *string `json:"mode,omitempty"`
 	OwnerID  *uint32 `json:"owner_id,omitempty"`
 	GroupID  *uint32 `json:"group_id,omitempty"`
+
+	CreateOnly bool `json:"create_only,omitempty"`
 }
 
 func (r *WriteFileRequest) Validate() error {
@@ -28,10 +30,11 @@ func (r *WriteFileRequest) Validate() error {
 }
 
 type CreateDirectoryRequest struct {
-	Path    string  `json:"path"`
-	Mode    *string `json:"mode,omitempty"`
-	OwnerID *uint32 `json:"owner_id,omitempty"`
-	GroupID *uint32 `json:"group_id,omitempty"`
+	Path       string  `json:"path"`
+	Mode       *string `json:"mode,omitempty"`
+	OwnerID    *uint32 `json:"owner_id,omitempty"`
+	GroupID    *uint32 `json:"group_id,omitempty"`
+	CreateOnly bool    `json:"create_only,omitempty"`
 }
 
 func (r *CreateDirectoryRequest) Validate() error {

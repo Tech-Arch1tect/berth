@@ -3,6 +3,7 @@ import { useFiles } from './useFiles';
 import { useFileMutations } from './useFileQueries';
 import { useOperations } from '../../operations/hooks/useOperations';
 import { showToast } from '../../../shared/utils/toast';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 import type {
   FileEntry,
   CreateDirectoryRequest,
@@ -133,7 +134,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
             break;
         }
       } catch (error) {
-        console.error('Operation failed:', error);
+        showToast.error(messageFromApiError(error, 'The operation failed'));
         throw error;
       }
     },

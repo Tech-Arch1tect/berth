@@ -1019,7 +1019,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/servers/{serverid}/stacks/{stackname}/files/write").
 		Tags("files").
 		Summary("Write file contents").
-		Description("Writes content to a file within a stack's file system").
+		Description("Writes content to a file within a stack's file system. An existing file keeps its permissions and owner unless the request sets them. With create_only the request is refused when the path is already in use").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		PathParam("stackname", "Stack name").Required().
 		Body(files.WriteFileRequest{}, "File write request").
@@ -1052,7 +1052,7 @@ func RegisterAPIDocs(apiDoc *apidocs.OpenAPI) {
 	apiDoc.Document("POST", "/api/v1/servers/{serverid}/stacks/{stackname}/files/mkdir").
 		Tags("files").
 		Summary("Create directory").
-		Description("Creates a new directory within a stack's file system").
+		Description("Creates a new directory within a stack's file system. With create_only the request is refused when the path is already in use").
 		PathParam("serverid", "Server ID").TypeInt().Required().
 		PathParam("stackname", "Stack name").Required().
 		Body(files.CreateDirectoryRequest{}, "Directory creation request").
