@@ -46,15 +46,18 @@ type ImageSummary struct {
 }
 
 type ContainerInfo struct {
-	ID      string            `json:"id"`
-	Name    string            `json:"name"`
-	Image   string            `json:"image"`
-	State   string            `json:"state"`
-	Status  string            `json:"status"`
-	Created time.Time         `json:"created"`
-	Size    int64             `json:"size"`
-	Labels  map[string]string `json:"labels"`
-	Removal Removal           `json:"removal"`
+	ID       string            `json:"id"`
+	Name     string            `json:"name"`
+	Image    string            `json:"image"`
+	ImageID  string            `json:"image_id"`
+	Volumes  []string          `json:"volumes"`
+	Networks []string          `json:"networks"`
+	State    string            `json:"state"`
+	Status   string            `json:"status"`
+	Created  time.Time         `json:"created"`
+	Size     int64             `json:"size"`
+	Labels   map[string]string `json:"labels"`
+	Removal  Removal           `json:"removal"`
 }
 
 type ContainerSummary struct {
