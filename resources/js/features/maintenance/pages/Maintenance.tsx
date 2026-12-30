@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useParams } from '@tanstack/react-router';
 import { ServerNavigation } from '../../../shared/layout/ServerNavigation';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
+import { ServerPending } from '../../../shared/components/ServerPending';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
@@ -50,10 +51,10 @@ type DeleteResourceType = 'image' | 'container' | 'volume' | 'network';
 export default function Maintenance() {
   const params = useParams({ strict: false }) as { serverid?: string };
   const serverid = Number(params.serverid);
-  const { data: serverResponse, isLoading: serverLoading } = useGetApiV1ServersServerid(serverid, {
+  const serverQuery = useGetApiV1ServersServerid(serverid, {
     query: { enabled: Number.isFinite(serverid) && serverid > 0 },
   });
-  const server = serverResponse?.data?.server;
+  const server = serverQuery.data?.data?.server;
   useDocumentTitle(server ? `Docker Maintenance - ${server.name}` : 'Docker Maintenance');
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [selectedPruneType, setSelectedPruneType] = useState<PruneType>('images');
@@ -178,9 +179,7 @@ export default function Maintenance() {
     }
   };
 
-  if (serverLoading || !server) {
-    return <LoadingSpinner size="lg" text="Loading server..." fullScreen />;
-  }
+  if (!server) return <ServerPending query={serverQuery} />;
 
   const summary = maintenanceInfo
     ? {

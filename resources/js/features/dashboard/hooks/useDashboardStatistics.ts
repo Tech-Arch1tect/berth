@@ -1,5 +1,6 @@
 import { useQueries } from '@tanstack/react-query';
 import { HealthSummary, DashboardServer } from '../types';
+import { oldestUpdate } from '../../../shared/utils/oldestUpdate';
 import { ServerStatus, deriveServerStatus } from '../../../shared/utils/serverStatus';
 import {
   getApiV1ServersServeridStatistics,
@@ -18,6 +19,8 @@ export interface DashboardStatistics {
   serverStatus: Map<number, ServerStatus>;
   healthSummary: HealthSummary;
   isLoading: boolean;
+  isFetching: boolean;
+  updatedAt: number;
   refetch: () => void;
 }
 
@@ -94,6 +97,8 @@ export const useDashboardStatistics = (servers: DashboardServer[]): DashboardSta
     serverStatus,
     healthSummary,
     isLoading: serversLoading > 0,
+    isFetching: statisticsQueries.some((query) => query.isFetching),
+    updatedAt: oldestUpdate(statisticsQueries),
     refetch,
   };
 };

@@ -86,7 +86,7 @@ export const StacksContent: React.FC<StacksContentProps> = ({
             )}
 
             {/* Empty State or Grid */}
-            {stacks.length === 0 ? (
+            {stacks.length === 0 && hasError && !hasActiveFilters ? null : stacks.length === 0 ? (
               <EmptyState
                 icon={hasActiveFilters ? MagnifyingGlassIcon : CircleStackIcon}
                 title="No stacks found"

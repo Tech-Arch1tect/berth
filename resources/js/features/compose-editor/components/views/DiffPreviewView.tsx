@@ -4,7 +4,8 @@ import ReactDiffViewer from 'react-diff-viewer-continued';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
-import { StackService } from '../../../stacks/services/stackService';
+import { patchApiV1ServersServeridStacksStacknameCompose } from '../../../../api/generated/compose/compose';
+import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { ComposeChanges } from '../../types';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 
@@ -25,15 +26,17 @@ export const DiffPreviewView: React.FC<DiffPreviewViewProps> = ({
   const [splitView, setSplitView] = useState(isDesktop);
   const preview = useQuery({
     queryKey: ['compose-preview', serverId, stackName, changes],
-    queryFn: () => StackService.updateCompose(serverId, stackName, { changes, preview: true }),
+    queryFn: async () => {
+      const { data } = await patchApiV1ServersServeridStacksStacknameCompose(serverId, stackName, {
+        changes,
+        preview: true,
+      });
+      return data;
+    },
     enabled: hasChanges,
   });
   const loading = preview.isFetching;
-  const error = preview.error
-    ? preview.error instanceof Error
-      ? preview.error.message
-      : 'Failed to generate preview'
-    : null;
+  const error = preview.error && messageFromApiError(preview.error, 'Failed to generate preview');
   const originalYaml = preview.data?.original_yaml ?? '';
   const modifiedYaml = preview.data?.modified_yaml ?? '';
 

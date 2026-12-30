@@ -10,7 +10,8 @@ import { Modal } from '../../../shared/components/Modal';
 import { SectionTabs } from '../../../shared/components/SectionTabs';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { StackService } from '../../stacks/services/stackService';
+import { patchApiV1ServersServeridStacksStacknameCompose } from '../../../api/generated/compose/compose';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { useComposeConfig } from '../hooks/useComposeConfig';
 import type { ResourceKind } from '../types';
 import { normaliseComposeConfig } from '../utils/composeNormaliser';
@@ -68,7 +69,9 @@ function EditorWindow({
 
   const save = useMutation({
     mutationFn: async () => {
-      await StackService.updateCompose(serverId, stackName, { changes: apiChanges });
+      await patchApiV1ServersServeridStacksStacknameCompose(serverId, stackName, {
+        changes: apiChanges,
+      });
       await query.refetch();
     },
     onSuccess: resetChanges,
@@ -143,7 +146,7 @@ function EditorWindow({
 
           {save.error && (
             <Banner tone="danger" className="mb-4 shrink-0">
-              {save.error.message}
+              {messageFromApiError(save.error, 'The changes could not be saved')}
             </Banner>
           )}
 
@@ -175,7 +178,7 @@ function EditorWindow({
         <EmptyState
           variant="error"
           title="Could not load the compose file"
-          description={query.error.message}
+          description={messageFromApiError(query.error, 'The server did not answer.')}
           action={{ label: 'Try again', onClick: () => query.refetch() }}
         />
       ) : (

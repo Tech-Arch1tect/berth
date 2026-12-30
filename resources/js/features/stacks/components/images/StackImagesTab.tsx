@@ -1,4 +1,5 @@
-import { useStackImages } from '../../hooks/useStackImages';
+import { messageFromApiError } from '../../../../shared/utils/api-errors';
+import { useStackImages } from '../../hooks/stackQueries';
 import { updateForContainer } from '../../../image-updates/updateMatching';
 import { ContainerImageCard } from './ContainerImageCard';
 import { ArrowPathIcon, Square2StackIcon } from '@heroicons/react/24/outline';
@@ -22,7 +23,7 @@ export const StackImagesTab: React.FC<StackImagesTabProps> = ({ imageUpdates }) 
     error,
     refetch,
     isFetching,
-  } = useStackImages({ serverid: serverId, stackname: stackName });
+  } = useStackImages(serverId, stackName);
 
   if (isLoading) {
     return (
@@ -38,7 +39,7 @@ export const StackImagesTab: React.FC<StackImagesTabProps> = ({ imageUpdates }) 
         <EmptyState
           variant="error"
           title="Error loading image details"
-          description={error?.message || 'Unable to fetch container image information.'}
+          description={messageFromApiError(error, 'The server did not answer.')}
           action={{
             label: 'Try Again',
             onClick: () => refetch(),

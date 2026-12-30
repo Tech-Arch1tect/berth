@@ -6,14 +6,25 @@ import type {
 import { Cog6ToothIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import { LoadError } from '../../../../shared/components/LoadError';
+import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
+import type { Loadable } from '../../hooks/stackQueries';
 
-interface EnvironmentPanelProps {
-  environment: StackEnvironmentDataServices;
-}
-
-export const EnvironmentPanel: React.FC<EnvironmentPanelProps> = ({ environment }) => {
+export const EnvironmentPanel: React.FC<{
+  environment: Loadable<StackEnvironmentDataServices>;
+}> = ({ environment: query }) => {
   const [searchQuery, setSearchQuery] = useState('');
 
+  if (!query.data) {
+    return (
+      <div className="p-6">
+        <LoadError what="environment variables" query={query} />
+        {!query.error && <LoadingSpinner size="sm" text="Loading environment variables..." />}
+      </div>
+    );
+  }
+
+  const environment = query.data;
   const serviceNames = Object.keys(environment);
   const totalVars = serviceNames.reduce(
     (sum, name) => sum + (environment[name]?.[0]?.variables?.length || 0),

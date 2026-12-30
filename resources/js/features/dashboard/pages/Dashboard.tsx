@@ -34,27 +34,22 @@ export default function Dashboard() {
   const isAdmin = userRoles.includes('admin');
 
   const [activeSection, setActiveSection] = useState<string>(SECTION_IDS.servers);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(new Date());
-  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const {
     serverStats,
     serverStatus,
     healthSummary,
     isLoading: statisticsLoading,
+    isFetching: statisticsFetching,
+    updatedAt,
     refetch: refetchStatistics,
   } = useDashboardStatistics(servers);
   const activitySummary = useDashboardActivity();
 
-  const handleRefresh = useCallback(() => {
-    setIsRefreshing(true);
-
+  const handleRefresh = () => {
     refetchStatistics();
-    setTimeout(() => {
-      setIsRefreshing(false);
-      setLastUpdated(new Date());
-    }, 500);
-  }, [refetchStatistics]);
+    activitySummary.refetch();
+  };
 
   const handleSectionChange = useCallback((sectionId: string) => {
     setActiveSection(sectionId);
@@ -90,7 +85,7 @@ export default function Dashboard() {
       <div className="flex-shrink-0 border-b border-zinc-200 dark:border-zinc-800">
         <DashboardToolbar
           title="Dashboard"
-          isRefreshing={isRefreshing}
+          isRefreshing={statisticsFetching || activitySummary.isFetching}
           onRefresh={handleRefresh}
           isAdmin={isAdmin}
         />
@@ -116,7 +111,7 @@ export default function Dashboard() {
       <div className="flex-shrink-0 border-t border-zinc-200 dark:border-zinc-800">
         <DashboardStatusBar
           healthSummary={healthSummary}
-          lastUpdated={lastUpdated}
+          updatedAt={updatedAt}
           isLoading={isLoading}
         />
       </div>

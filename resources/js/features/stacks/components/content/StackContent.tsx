@@ -8,6 +8,7 @@ import type {
   StackStats as StackStatsData,
   ImageUpdate,
 } from '../../../../api/generated/models';
+import type { Loadable } from '../../hooks/stackQueries';
 import { OverviewPanel } from '../panels/OverviewPanel';
 import { BackBar } from '../../../../shared/components/BackBar';
 import { ServicesListPanel } from '../panels/ServicesListPanel';
@@ -35,9 +36,9 @@ interface StackContentProps {
   stackPath: string;
   composeFile: string;
   services: ComposeService[];
-  networks: Network[];
-  volumes: Volume[];
-  environment: StackEnvironmentDataServices;
+  networks: Loadable<Network[]>;
+  volumes: Loadable<Volume[]>;
+  environment: Loadable<StackEnvironmentDataServices>;
   stats?: StackStatsData;
   logContainers: Array<{ name: string; service_name: string }>;
   permissions: {
@@ -172,7 +173,7 @@ export const StackContent: FC<StackContentProps> = ({
     }
 
     case 'network': {
-      const network = networks.find((n) => n.name === selection.networkName);
+      const network = networks.data?.find((n) => n.name === selection.networkName);
       if (!network) {
         return (
           <div className="flex items-center justify-center h-full">
@@ -193,7 +194,7 @@ export const StackContent: FC<StackContentProps> = ({
     }
 
     case 'volume': {
-      const volume = volumes.find((v) => v.name === selection.volumeName);
+      const volume = volumes.data?.find((v) => v.name === selection.volumeName);
       if (!volume) {
         return (
           <div className="flex items-center justify-center h-full">

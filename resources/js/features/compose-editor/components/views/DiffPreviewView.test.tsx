@@ -4,11 +4,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 import { DiffPreviewView } from './DiffPreviewView';
-import { StackService } from '../../../stacks/services/stackService';
+import { ApiError } from '../../../../api/client';
+import { patchApiV1ServersServeridStacksStacknameCompose } from '../../../../api/generated/compose/compose';
 import type { ComposeChanges } from '../../types';
 
-vi.mock('../../../stacks/services/stackService', () => ({
-  StackService: { updateCompose: vi.fn() },
+vi.mock('../../../../api/generated/compose/compose', () => ({
+  patchApiV1ServersServeridStacksStacknameCompose: vi.fn(),
 }));
 vi.mock('react-diff-viewer-continued', () => ({
   default: ({ oldValue, newValue }: { oldValue: string; newValue: string }) => (
@@ -19,7 +20,11 @@ vi.mock('react-diff-viewer-continued', () => ({
   ),
 }));
 
-const updateCompose = vi.mocked(StackService.updateCompose);
+const updateCompose = vi.mocked(patchApiV1ServersServeridStacksStacknameCompose);
+const answer = (original_yaml: string, modified_yaml: string) => ({
+  success: true,
+  data: { success: true, original_yaml, modified_yaml },
+});
 const imageChange = { service_changes: { web: { image: 'nginx:1.27' } } } as ComposeChanges;
 const portChange = {
   service_changes: { web: { ports: [{ target: '80', published: '8080' }] } },
@@ -38,11 +43,9 @@ beforeEach(() => {
   window.matchMedia = vi
     .fn()
     .mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() });
-  updateCompose.mockImplementation(async (_server, _stack, request) => ({
-    success: true,
-    original_yaml: 'image: nginx:1.25\n',
-    modified_yaml: `changed: ${JSON.stringify(request.changes)}\n`,
-  }));
+  updateCompose.mockImplementation(async (_server, _stack, request) =>
+    answer('image: nginx:1.25\n', `changed: ${JSON.stringify(request.changes)}\n`)
+  );
 });
 
 afterEach(() => {
@@ -79,18 +82,16 @@ describe('DiffPreviewView', () => {
   });
 
   it('says when the preview shows no differences', async () => {
-    updateCompose.mockResolvedValue({
-      success: true,
-      original_yaml: 'same\n',
-      modified_yaml: 'same\n',
-    });
+    updateCompose.mockResolvedValue(answer('same\n', 'same\n'));
     render(view(imageChange), { wrapper: Providers });
     await waitFor(() => expect(screen.getByTestId('old').textContent).toBe('same\n'));
     expect(screen.getByText('No differences detected')).toBeTruthy();
   });
 
   it('shows a failed preview and recovers on retry', async () => {
-    updateCompose.mockRejectedValueOnce(new Error('compose file is invalid'));
+    updateCompose.mockRejectedValueOnce(
+      new ApiError(400, { error: { message: 'compose file is invalid' } })
+    );
     render(view(imageChange), { wrapper: Providers });
     await waitFor(() => expect(screen.getByText('compose file is invalid')).toBeTruthy());
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
@@ -101,11 +102,7 @@ describe('DiffPreviewView', () => {
   it('asks again when refreshed', async () => {
     render(view(imageChange), { wrapper: Providers });
     await waitFor(() => expect(screen.getByTestId('new')).toBeTruthy());
-    updateCompose.mockResolvedValue({
-      success: true,
-      original_yaml: 'image: nginx:1.26\n',
-      modified_yaml: 'image: nginx:1.27\n',
-    });
+    updateCompose.mockResolvedValue(answer('image: nginx:1.26\n', 'image: nginx:1.27\n'));
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     await waitFor(() => expect(screen.getByTestId('old').textContent).toBe('image: nginx:1.26\n'));
     expect(updateCompose).toHaveBeenCalledTimes(2);
@@ -119,7 +116,7 @@ describe('DiffPreviewView', () => {
     const { rerender } = render(view(imageChange), { wrapper: Providers });
     rerender(view(portChange));
     await waitFor(() => expect(screen.getByTestId('new').textContent).toContain('8080'));
-    answerOld({ success: true, original_yaml: 'old\n', modified_yaml: 'stale preview\n' });
+    answerOld(answer('old\n', 'stale preview\n'));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(screen.getByTestId('new').textContent).toContain('8080');
   });

@@ -1,12 +1,14 @@
 import { useState, useCallback } from 'react';
 import { useStackDetails } from './useStackDetails';
-import { useStackNetworks } from './useStackNetworks';
-import { useStackVolumes } from './useStackVolumes';
-import { useStackEnvironmentVariables } from './useStackEnvironmentVariables';
-import { useStackStats } from './useStackStats';
+import {
+  useStackEnvironment,
+  useStackNetworks,
+  useStackPermissions,
+  useStackStats,
+  useStackVolumes,
+} from './stackQueries';
 import { useStackWebSocket } from './useStackWebSocket';
 import { showOutcome, useOperations } from '../../operations/hooks/useOperations';
-import { useStackPermissions } from './useStackPermissions';
 import { showToast } from '../../../shared/utils/toast';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { OperationRequest } from '../../operations/types';
@@ -17,32 +19,34 @@ import {
   copyToClipboard,
 } from '../utils/generateStackDocumentation';
 
-export type StackTab = 'services' | 'stats';
-
 export interface UseStackDetailsPageOptions {
   serverid: number;
   stackname: string;
+  showStats?: boolean;
 }
 
-export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPageOptions) {
-  const [activeTab, setActiveTab] = useState<StackTab>('services');
+export function useStackDetailsPage({
+  serverid,
+  stackname,
+  showStats = false,
+}: UseStackDetailsPageOptions) {
   const [advancedOperationsOpen, setAdvancedOperationsOpen] = useState(false);
   const [quickOperation, setQuickOperation] = useState<string>();
 
   const stackDetailsQuery = useStackDetails({ serverid, stackname });
-  const networksQuery = useStackNetworks({ serverid, stackname });
-  const volumesQuery = useStackVolumes({ serverid, stackname });
-  const environmentVariablesQuery = useStackEnvironmentVariables({ serverid, stackname });
-  const stackStatsQuery = useStackStats(serverid, stackname, activeTab === 'stats');
+  const networksQuery = useStackNetworks(serverid, stackname);
+  const volumesQuery = useStackVolumes(serverid, stackname);
+  const environmentQuery = useStackEnvironment(serverid, stackname);
+  const stackStatsQuery = useStackStats(serverid, stackname, showStats);
   const { connectionStatus } = useStackWebSocket({ serverid, stackname });
-  const stackPermissionsQuery = useStackPermissions({ serverid, stackname });
+  const { data: permissions = [] } = useStackPermissions(serverid, stackname);
 
   const handleRefreshAll = async () => {
     const results = await Promise.all([
       stackDetailsQuery.refetch(),
       networksQuery.refetch(),
       volumesQuery.refetch(),
-      environmentVariablesQuery.refetch(),
+      environmentQuery.refetch(),
     ]);
     if (results.some((result) => result.isError)) showToast.error('Some data failed to refresh');
   };
@@ -97,17 +101,17 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
   }, [stackDetailsQuery.data]);
 
   return {
-    setActiveTab,
     advancedOperationsOpen,
     setAdvancedOperationsOpen,
     quickOperationState: { isRunning: !!quickOperation, operation: quickOperation },
 
     stackDetails: stackDetailsQuery.data,
-    networks: networksQuery.data,
-    volumes: volumesQuery.data,
-    environmentVariables: environmentVariablesQuery.data,
+    updatedAt: stackDetailsQuery.dataUpdatedAt,
+    networks: networksQuery,
+    volumes: volumesQuery,
+    environment: environmentQuery,
     stackStats: stackStatsQuery.data,
-    stackPermissions: stackPermissionsQuery.data,
+    permissions,
     connectionStatus,
 
     loading: stackDetailsQuery.isLoading,
@@ -117,11 +121,13 @@ export function useStackDetailsPage({ serverid, stackname }: UseStackDetailsPage
       stackDetailsQuery.isFetching ||
       networksQuery.isFetching ||
       volumesQuery.isFetching ||
-      environmentVariablesQuery.isFetching ||
+      environmentQuery.isFetching ||
       stackStatsQuery.isFetching,
 
     error: stackDetailsQuery.error,
-    statsError: stackStatsQuery.error,
+    statsError: stackStatsQuery.error
+      ? new Error(messageFromApiError(stackStatsQuery.error, 'The server did not answer.'))
+      : null,
 
     handleQuickOperation,
     handleRefreshAll,

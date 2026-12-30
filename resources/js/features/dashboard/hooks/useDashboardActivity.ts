@@ -6,39 +6,33 @@ export interface ActivitySummary {
   failedOperations: OperationLogInfo[];
   loading: boolean;
   error: string | null;
+  isFetching: boolean;
+  refetch: () => void;
 }
 
 export const useDashboardActivity = (): ActivitySummary => {
-  const {
-    data: recentResponse,
-    isLoading: recentLoading,
-    error: recentError,
-  } = useGetApiV1OperationLogs({
+  const recent = useGetApiV1OperationLogs({
     page: 1,
     page_size: 10,
     days_back: 7,
   });
 
-  const {
-    data: failedResponse,
-    isLoading: failedLoading,
-    error: failedError,
-  } = useGetApiV1OperationLogs({
+  const failed = useGetApiV1OperationLogs({
     page: 1,
     page_size: 5,
     status: 'failed',
     days_back: 7,
   });
 
-  const recentOperations = recentResponse?.data ?? [];
-  const failedOperations = failedResponse?.data ?? [];
-  const loading = recentLoading || failedLoading;
-  const error = recentError || failedError ? 'Failed to load activity data' : null;
-
   return {
-    recentOperations,
-    failedOperations,
-    loading,
-    error,
+    recentOperations: recent.data?.data ?? [],
+    failedOperations: failed.data?.data ?? [],
+    loading: recent.isLoading || failed.isLoading,
+    error: recent.error || failed.error ? 'Failed to load activity data' : null,
+    isFetching: recent.isFetching || failed.isFetching,
+    refetch: () => {
+      void recent.refetch();
+      void failed.refetch();
+    },
   };
 };

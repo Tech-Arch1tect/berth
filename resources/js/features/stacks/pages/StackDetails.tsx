@@ -1,10 +1,11 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import { getRouteApi, useLocation, useParams, useRouter } from '@tanstack/react-router';
 import type { StackSection } from '../../../routes/_app/servers.$serverid.stacks_.$stackname';
 import { useStackDetailsPage } from '../hooks/useStackDetailsPage';
 import { AdvancedOperationsModal } from '../../operations/components/AdvancedOperationsModal';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
+import { ServerPending } from '../../../shared/components/ServerPending';
 import { ServerStackProvider } from '../../../shared/contexts/ServerStackContext';
 import { ImageUpdateBanner } from '../../image-updates/components';
 import { useStackImageUpdates } from '../../image-updates/hooks/useStackImageUpdates';
@@ -67,13 +68,13 @@ export default function StackDetails() {
   const params = useParams({ strict: false }) as { serverid?: string; stackname?: string };
   const serverid = Number(params.serverid);
   const stackname = params.stackname ?? '';
-  const { data: serverResponse, isLoading: serverLoading } = useGetApiV1ServersServerid(serverid, {
+  const serverQuery = useGetApiV1ServersServerid(serverid, {
     query: { enabled: Number.isFinite(serverid) && serverid > 0 },
   });
-  const server = serverResponse?.data?.server;
+  const server = serverQuery.data?.data?.server;
   useDocumentTitle(server ? `${server.name} - ${stackname}` : stackname || 'Stack');
-  const stack = useStackDetailsPage({ serverid, stackname });
   const { tab = 'overview' } = route.useSearch();
+  const stack = useStackDetailsPage({ serverid, stackname, showStats: tab === 'stats' });
   const navigate = route.useNavigate();
   const router = useRouter();
   const isAdmin = userIsAdmin(useAuth().user);
@@ -107,40 +108,22 @@ export default function StackDetails() {
     },
     [tab, href, getTabHref, navigate]
   );
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(new Date());
   const [composeEditorOpen, setComposeEditorOpen] = useState(false);
 
-  const canManageStack = stack.stackPermissions?.permissions?.includes(PERM_STACKS_MANAGE) ?? false;
-  const canViewLogs = stack.stackPermissions?.permissions?.includes(PERM_LOGS_READ) ?? false;
-  const canViewFiles = stack.stackPermissions?.permissions?.includes(PERM_FILES_READ) ?? false;
-  const canWriteFiles = stack.stackPermissions?.permissions?.includes(PERM_FILES_WRITE) ?? false;
-  const canViewBackups = stack.stackPermissions?.permissions?.includes(PERM_BACKUPS_READ) ?? false;
-  const canManageBackups =
-    stack.stackPermissions?.permissions?.includes(PERM_BACKUPS_MANAGE) ?? false;
-  const canRestoreBackups =
-    stack.stackPermissions?.permissions?.includes(PERM_BACKUPS_RESTORE) ?? false;
-  const canManageSecrets =
-    stack.stackPermissions?.permissions?.includes(PERM_SECRETS_MANAGE) ?? false;
+  const canManageStack = stack.permissions.includes(PERM_STACKS_MANAGE);
+  const canViewLogs = stack.permissions.includes(PERM_LOGS_READ);
+  const canViewFiles = stack.permissions.includes(PERM_FILES_READ);
+  const canWriteFiles = stack.permissions.includes(PERM_FILES_WRITE);
+  const canViewBackups = stack.permissions.includes(PERM_BACKUPS_READ);
+  const canManageBackups = stack.permissions.includes(PERM_BACKUPS_MANAGE);
+  const canRestoreBackups = stack.permissions.includes(PERM_BACKUPS_RESTORE);
+  const canManageSecrets = stack.permissions.includes(PERM_SECRETS_MANAGE);
 
   const { updates, lastChecked } = useStackImageUpdates({
     serverid,
     stackname,
     enabled: true,
   });
-
-  const handleRefresh = useCallback(() => {
-    stack.handleRefreshAll();
-    setLastUpdated(new Date());
-  }, [stack]);
-
-  const setDataTab = stack.setActiveTab;
-  useEffect(() => {
-    if (tab === 'stats') {
-      setDataTab('stats');
-    } else {
-      setDataTab('services');
-    }
-  }, [tab, setDataTab]);
 
   const sectionTabs: Tab[] = [
     { id: 'overview', label: 'Overview', icon: ViewColumnsIcon },
@@ -165,9 +148,7 @@ export default function StackDetails() {
     [setSelection]
   );
 
-  if (serverLoading || !server) {
-    return <LoadingSpinner size="lg" text="Loading server..." fullScreen />;
-  }
+  if (!server) return <ServerPending query={serverQuery} />;
 
   return (
     <>
@@ -222,7 +203,7 @@ export default function StackDetails() {
                   isRefreshing={stack.isFetching}
                   selection={selection}
                   onQuickOperation={stack.handleQuickOperation}
-                  onRefresh={handleRefresh}
+                  onRefresh={stack.handleRefreshAll}
                   onCopyDocs={stack.handleCopyDocumentation}
                   onDownloadDocs={stack.handleDownloadDocumentation}
                   onAdvancedOperations={() => stack.setAdvancedOperationsOpen(true)}
@@ -246,9 +227,9 @@ export default function StackDetails() {
                   stackPath={stack.stackDetails.path || ''}
                   composeFile={stack.stackDetails.compose_file || ''}
                   services={stack.stackDetails.services || []}
-                  networks={stack.networks || []}
-                  volumes={stack.volumes || []}
-                  environment={stack.environmentVariables || {}}
+                  networks={stack.networks}
+                  volumes={stack.volumes}
+                  environment={stack.environment}
                   stats={stack.stackStats}
                   logContainers={
                     stack.stackDetails.services?.flatMap((s) =>
@@ -280,7 +261,7 @@ export default function StackDetails() {
                 <StackStatusBar
                   services={stack.stackDetails.services || []}
                   connectionStatus={stack.connectionStatus}
-                  lastUpdated={lastUpdated}
+                  updatedAt={stack.updatedAt}
                   isOperationRunning={stack.quickOperationState.isRunning}
                   runningOperation={stack.quickOperationState.operation}
                 />

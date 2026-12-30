@@ -3,12 +3,13 @@ import type { ComposeService } from '../../../../api/generated/models';
 import { WebSocketConnectionStatus } from '../../../../shared/websocket/connection';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import { UpdatedAgo } from '../../../../shared/components/UpdatedAgo';
 import { countReadyServices } from '../../utils/statusHelpers';
 
 interface StackStatusBarProps {
   services: ComposeService[];
   connectionStatus: WebSocketConnectionStatus;
-  lastUpdated: Date | null;
+  updatedAt: number;
   isOperationRunning: boolean;
   runningOperation?: string;
 }
@@ -16,7 +17,7 @@ interface StackStatusBarProps {
 export const StackStatusBar: React.FC<StackStatusBarProps> = ({
   services,
   connectionStatus,
-  lastUpdated,
+  updatedAt,
   isOperationRunning,
   runningOperation,
 }) => {
@@ -42,21 +43,6 @@ export const StackStatusBar: React.FC<StackStatusBarProps> = ({
   };
 
   const conn = connectionConfig[connectionStatus];
-
-  const formatLastUpdated = (date: Date | null): string => {
-    if (!date) return 'Never';
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffSec = Math.floor(diffMs / 1000);
-
-    if (diffSec < 5) return 'Just now';
-    if (diffSec < 60) return `${diffSec}s ago`;
-    const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin}m ago`;
-    const diffHr = Math.floor(diffMin / 60);
-    if (diffHr < 24) return `${diffHr}h ago`;
-    return date.toLocaleDateString();
-  };
 
   return (
     <div
@@ -97,8 +83,7 @@ export const StackStatusBar: React.FC<StackStatusBarProps> = ({
           </div>
         )}
 
-        {/* Last updated */}
-        <div className={theme.text.subtle}>Updated {formatLastUpdated(lastUpdated)}</div>
+        <UpdatedAgo at={updatedAt} />
       </div>
     </div>
   );

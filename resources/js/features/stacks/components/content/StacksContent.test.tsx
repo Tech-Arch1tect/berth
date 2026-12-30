@@ -103,7 +103,7 @@ describe('StacksContent loading gating', () => {
     expect(screen.getByText(/Loading stacks from 1 more server/)).toBeTruthy();
   });
 
-  it('surfaces per-server errors alongside the empty state without blocking on a spinner', () => {
+  it('never claims there are no stacks when a server could not be read', () => {
     renderContent({
       isLoading: false,
       hasError: true,
@@ -112,7 +112,7 @@ describe('StacksContent loading gating', () => {
 
     expect(screen.getByText('Failed to load stacks from some servers')).toBeTruthy();
     expect(screen.getByText(/web-1: timeout/)).toBeTruthy();
-    expect(screen.getByText('No stacks found')).toBeTruthy();
+    expect(screen.queryByText('No stacks found')).toBeNull();
     expect(screen.queryByText(FULL_SPINNER_TEXT)).toBeNull();
   });
 });

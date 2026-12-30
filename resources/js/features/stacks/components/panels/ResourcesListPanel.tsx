@@ -1,5 +1,7 @@
 import type { FC, ReactNode } from 'react';
 import type { Network, Volume } from '../../../../api/generated/models';
+import { LoadError } from '../../../../shared/components/LoadError';
+import type { Loadable } from '../../hooks/stackQueries';
 import {
   ChevronRightIcon,
   CircleStackIcon,
@@ -8,8 +10,8 @@ import {
 } from '@heroicons/react/24/outline';
 
 interface ResourcesListPanelProps {
-  networks: Network[];
-  volumes: Volume[];
+  networks: Loadable<Network[]>;
+  volumes: Loadable<Volume[]>;
   onSelectNetwork: (name: string) => void;
   onSelectVolume: (name: string) => void;
   onSelectEnvironment: () => void;
@@ -57,12 +59,13 @@ export const ResourcesListPanel: FC<ResourcesListPanelProps> = ({
   return (
     <div className="space-y-2 p-4">
       <SectionHeading>Networks</SectionHeading>
-      {networks.length === 0 && (
+      <LoadError what="networks" query={networks} />
+      {networks.data?.length === 0 && (
         <div className="px-1 text-sm italic text-zinc-500 dark:text-zinc-400">
           No networks defined.
         </div>
       )}
-      {networks.map((network) => (
+      {networks.data?.map((network) => (
         <Row
           key={network.name}
           icon={<GlobeAltIcon className="h-5 w-5" />}
@@ -73,12 +76,13 @@ export const ResourcesListPanel: FC<ResourcesListPanelProps> = ({
       ))}
 
       <SectionHeading>Volumes</SectionHeading>
-      {volumes.length === 0 && (
+      <LoadError what="volumes" query={volumes} />
+      {volumes.data?.length === 0 && (
         <div className="px-1 text-sm italic text-zinc-500 dark:text-zinc-400">
           No volumes defined.
         </div>
       )}
-      {volumes.map((volume) => (
+      {volumes.data?.map((volume) => (
         <Row
           key={volume.name}
           icon={<CircleStackIcon className="h-5 w-5" />}

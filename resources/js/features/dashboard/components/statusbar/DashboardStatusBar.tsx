@@ -1,41 +1,20 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
+import { UpdatedAgo } from '../../../../shared/components/UpdatedAgo';
 import { HealthSummary } from '../../types';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 
 interface DashboardStatusBarProps {
   healthSummary: HealthSummary;
-  lastUpdated: Date | null;
+  updatedAt: number;
   isLoading: boolean;
 }
 
 export const DashboardStatusBar: React.FC<DashboardStatusBarProps> = ({
   healthSummary,
-  lastUpdated,
+  updatedAt,
   isLoading,
 }) => {
-  const [, setTick] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => setTick((t) => t + 1), 30000);
-    return () => clearInterval(interval);
-  }, []);
-
-  const formatLastUpdated = (date: Date | null): string => {
-    if (!date) return 'Never';
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffSec = Math.floor(diffMs / 1000);
-
-    if (diffSec < 5) return 'Just now';
-    if (diffSec < 60) return `${diffSec}s ago`;
-    const diffMin = Math.floor(diffSec / 60);
-    if (diffMin < 60) return `${diffMin}m ago`;
-    const diffHr = Math.floor(diffMin / 60);
-    if (diffHr < 24) return `${diffHr}h ago`;
-    return date.toLocaleDateString();
-  };
-
   return (
     <div className={cn('h-6 px-3 flex items-center justify-between text-xs', theme.surface.muted)}>
       {/* Left side */}
@@ -106,8 +85,7 @@ export const DashboardStatusBar: React.FC<DashboardStatusBarProps> = ({
           </div>
         )}
 
-        {/* Last updated */}
-        <div className={theme.text.subtle}>Updated {formatLastUpdated(lastUpdated)}</div>
+        <UpdatedAgo at={updatedAt} />
       </div>
     </div>
   );

@@ -19,14 +19,15 @@ import {
 } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import type { Loadable } from '../../hooks/stackQueries';
 import { countReadyServices, getServiceStateInfo } from '../../utils/statusHelpers';
 
 interface OverviewPanelProps {
   stackPath: string;
   composeFile: string;
   services: ComposeService[];
-  networks: Network[];
-  volumes: Volume[];
+  networks: Loadable<Network[]>;
+  volumes: Loadable<Volume[]>;
   canManage: boolean;
   onQuickOperation: (operation: OperationRequest) => void;
   isOperationRunning: boolean;
@@ -110,6 +111,11 @@ const HealthIssuesSection: React.FC<{ services: ComposeService[] }> = ({ service
   );
 };
 
+const activeCount = ({ data, error }: Loadable<{ exists: boolean }[]>) => {
+  if (data) return `${data.filter(({ exists }) => exists).length}/${data.length}`;
+  return error ? 'unknown' : '...';
+};
+
 export const OverviewPanel: React.FC<OverviewPanelProps> = ({
   stackPath,
   composeFile,
@@ -129,8 +135,6 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
       sum + (s.containers?.filter((c) => c.state?.toLowerCase() === 'running').length || 0),
     0
   );
-  const activeNetworks = networks.filter((n) => n.exists).length;
-  const activeVolumes = volumes.filter((v) => v.exists).length;
 
   const { ready: readyServices, required: requiredServices } = countReadyServices(services);
 
@@ -163,14 +167,14 @@ export const OverviewPanel: React.FC<OverviewPanelProps> = ({
               alert: false,
             },
             {
-              value: `${activeNetworks}/${networks.length}`,
+              value: activeCount(networks),
               label: 'networks active',
-              alert: false,
+              alert: !networks.data,
             },
             {
-              value: `${activeVolumes}/${volumes.length}`,
+              value: activeCount(volumes),
               label: 'volumes active',
-              alert: false,
+              alert: !volumes.data,
             },
           ].map((stat, index) => (
             <React.Fragment key={stat.label}>

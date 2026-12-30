@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 
+import { ApiError } from '../../../api/client';
 import { CreateStackModal } from './CreateStackModal';
 
 afterEach(cleanup);
@@ -45,7 +46,9 @@ describe('CreateStackModal', () => {
   });
 
   it('shows a failed create, then starts clean when reopened', async () => {
-    const onConfirm = vi.fn().mockRejectedValue(new Error('stack already exists'));
+    const onConfirm = vi
+      .fn()
+      .mockRejectedValue(new ApiError(409, { error: { message: 'stack already exists' } }));
     render(<Harness onConfirm={onConfirm} />);
     open();
     typeName('web');

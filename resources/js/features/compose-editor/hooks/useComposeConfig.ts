@@ -1,6 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
-import { StackService } from '../../stacks/services/stackService';
-import { RawComposeConfig } from '../types';
+import { useGetApiV1ServersServeridStacksStacknameCompose } from '../../../api/generated/compose/compose';
 
 interface UseComposeConfigOptions {
   serverId: number;
@@ -8,11 +6,7 @@ interface UseComposeConfigOptions {
 }
 
 export const useComposeConfig = ({ serverId, stackName }: UseComposeConfigOptions) => {
-  return useQuery<RawComposeConfig, Error>({
-    queryKey: ['composeConfig', serverId, stackName],
-    queryFn: () => StackService.getComposeConfig(serverId, stackName),
-    refetchOnReconnect: false,
-    staleTime: 30000,
-    gcTime: 300000,
+  return useGetApiV1ServersServeridStacksStacknameCompose(serverId, stackName, {
+    query: { refetchOnReconnect: false, staleTime: 30_000, select: ({ data }) => data },
   });
 };

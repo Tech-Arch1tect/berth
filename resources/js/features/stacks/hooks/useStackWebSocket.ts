@@ -2,11 +2,8 @@ import { useEffect, useCallback, useRef } from 'react';
 import { useWebSocket } from '../../../shared/hooks/useWebSocket';
 import { useQueryClient } from '@tanstack/react-query';
 import type { ContainerStatusEvent, StackStatusEvent } from '../../../api/generated/models';
-import {
-  getGetApiV1ServersServeridStacksQueryKey,
-  getGetApiV1ServersServeridStacksStacknameQueryKey,
-} from '../../../api/generated/stacks/stacks';
 import { getGetApiV1ServersServeridImageUpdatesQueryKey } from '../../../api/generated/image-updates/image-updates';
+import { keysChangedByContainers } from './stackQueries';
 
 export interface UseStackWebSocketOptions {
   serverid: number;
@@ -23,17 +20,10 @@ export const useStackWebSocket = ({ serverid, stackname }: UseStackWebSocketOpti
     }
 
     invalidationTimeoutRef.current = setTimeout(() => {
-      queryClient.invalidateQueries({
-        queryKey: getGetApiV1ServersServeridStacksStacknameQueryKey(serverid, stackname),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: getGetApiV1ServersServeridStacksQueryKey(serverid),
-      });
-
-      queryClient.invalidateQueries({
-        queryKey: getGetApiV1ServersServeridImageUpdatesQueryKey(serverid),
-      });
+      [
+        ...keysChangedByContainers(serverid, stackname),
+        getGetApiV1ServersServeridImageUpdatesQueryKey(serverid),
+      ].forEach((queryKey) => void queryClient.invalidateQueries({ queryKey }));
 
       invalidationTimeoutRef.current = null;
     }, 300);

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Modal } from '../../../shared/components/Modal';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 
@@ -52,7 +53,7 @@ const CreateStackForm: React.FC<CreateStackModalProps> = ({ isOpen, onClose, onC
       await onConfirm(name);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create stack');
+      setError(messageFromApiError(err, 'Failed to create stack'));
     } finally {
       setLoading(false);
     }

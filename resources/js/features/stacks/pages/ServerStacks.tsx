@@ -9,27 +9,27 @@ import {
   getStackHealth,
   type StackHealthFilter,
 } from '../utils/statusHelpers';
-import { useServerStacks } from '../hooks/useServerStacks';
-import { useCanCreateStack } from '../hooks/useCanCreateStack';
+import { useCanCreateStack, useServerStacks } from '../hooks/stackQueries';
+import { stacksError } from '../hooks/useAllStacks';
 import { StorageManager } from '../../../shared/utils/storage';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { useGetApiV1ServersServerid } from '../../../api/generated/servers/servers';
-import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
+import { ServerPending } from '../../../shared/components/ServerPending';
 import { FilterLayout } from '../../../shared/components/FilterLayout';
 import { StacksToolbar } from '../components/toolbar/StacksToolbar';
 import { StacksSidebar } from '../components/sidebar/StacksSidebar';
 import { StacksContent } from '../components/content/StacksContent';
 import { StacksStatusBar } from '../components/statusbar/StacksStatusBar';
 import { CreateStackModal } from '../components/CreateStackModal';
-import { StackService } from '../services/stackService';
+import { postApiV1ServersServeridStacks } from '../../../api/generated/stacks/stacks';
 
 export default function ServerStacks() {
   const params = useParams({ strict: false }) as { serverid?: string };
   const serverid = Number(params.serverid);
-  const { data: serverResponse, isLoading: serverLoading } = useGetApiV1ServersServerid(serverid, {
+  const serverQuery = useGetApiV1ServersServerid(serverid, {
     query: { enabled: Number.isFinite(serverid) && serverid > 0 },
   });
-  const server = serverResponse?.data?.server;
+  const server = serverQuery.data?.data?.server;
   useDocumentTitle(server ? `${server.name} - Stacks` : 'Stacks');
   const [searchTerm, setSearchTerm] = useState('');
   const [healthFilter, setHealthFilter] = useState<StackHealthFilter>('all');
@@ -39,7 +39,6 @@ export default function ServerStacks() {
   const [sortBy, setSortBy] = useState<SortOption>(() => StorageManager.stacksSort.get());
   const [negativeFilters, setNegativeFilters] = useState<string[]>([]);
   const [showExclusionFilter, setShowExclusionFilter] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(new Date());
   const [showCreateModal, setShowCreateModal] = useState(false);
 
   const {
@@ -48,9 +47,10 @@ export default function ServerStacks() {
     error,
     refetch,
     isFetching,
-  } = useServerStacks({ serverid });
+    dataUpdatedAt,
+  } = useServerStacks(serverid);
 
-  const { data: canCreateStack = false } = useCanCreateStack({ serverid });
+  const { data: canCreateStack = false } = useCanCreateStack(serverid);
 
   const toggleLayout = useCallback(() => {
     const newLayout = layoutMode === 'compact' ? 'normal' : 'compact';
@@ -63,19 +63,10 @@ export default function ServerStacks() {
     StorageManager.stacksSort.set(newSort);
   }, []);
 
-  const handleRefresh = useCallback(() => {
-    refetch();
-    setLastUpdated(new Date());
-  }, [refetch]);
-
-  const handleCreateStack = useCallback(
-    async (name: string) => {
-      await StackService.createStack(serverid, name);
-      refetch();
-      setLastUpdated(new Date());
-    },
-    [serverid, refetch]
-  );
+  const handleCreateStack = async (name: string) => {
+    await postApiV1ServersServeridStacks(serverid, { name });
+    void refetch();
+  };
 
   const filteredAndSortedStacks = useMemo(() => {
     const filtered = stacks.filter((stack) => {
@@ -135,11 +126,9 @@ export default function ServerStacks() {
     (searchTerm !== '' ? 1 : 0) + (healthFilter !== 'all' ? 1 : 0) + negativeFilters.length;
 
   const hasError = !!error;
-  const errors = error && server ? [{ server, error: error as Error }] : [];
+  const errors = error && server ? [{ server, error: stacksError(error) }] : [];
 
-  if (serverLoading || !server) {
-    return <LoadingSpinner size="lg" text="Loading server..." fullScreen />;
-  }
+  if (!server) return <ServerPending query={serverQuery} />;
 
   return (
     <>
@@ -166,7 +155,7 @@ export default function ServerStacks() {
             <StacksToolbar
               title={`${server.name} - Docker Stacks`}
               isRefreshing={isFetching}
-              onRefresh={handleRefresh}
+              onRefresh={() => void refetch()}
               layoutMode={layoutMode}
               onLayoutToggle={toggleLayout}
               onCreateStack={canCreateStack ? () => setShowCreateModal(true) : undefined}
@@ -202,7 +191,7 @@ export default function ServerStacks() {
             <StacksStatusBar
               filteredCount={filteredAndSortedStacks.length}
               totalCount={stacks.length}
-              lastUpdated={lastUpdated}
+              updatedAt={dataUpdatedAt}
               activeFilterCount={activeFilterCount}
             />
           }

@@ -30,7 +30,6 @@ export default function Stacks() {
   const [sortBy, setSortBy] = useState<SortOption>(() => StorageManager.stacksSort.get());
   const [negativeFilters, setNegativeFilters] = useState<string[]>([]);
   const [showExclusionFilter, setShowExclusionFilter] = useState(false);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(new Date());
 
   const {
     stacks,
@@ -38,7 +37,7 @@ export default function Stacks() {
     isLoading,
     isFetching,
     loadingCount,
-    hasError,
+    updatedAt,
     errors,
     refetchAll,
   } = useAllStacks({
@@ -55,11 +54,6 @@ export default function Stacks() {
     setSortBy(newSort);
     StorageManager.stacksSort.set(newSort);
   }, []);
-
-  const handleRefresh = useCallback(() => {
-    refetchAll();
-    setLastUpdated(new Date());
-  }, [refetchAll]);
 
   const filteredAndSortedStacks = useMemo(() => {
     const filtered = stacks.filter((stack) => {
@@ -145,7 +139,7 @@ export default function Stacks() {
           <StacksToolbar
             title="All Stacks"
             isRefreshing={isFetching}
-            onRefresh={handleRefresh}
+            onRefresh={refetchAll}
             layoutMode={layoutMode}
             onLayoutToggle={toggleLayout}
           />
@@ -176,7 +170,7 @@ export default function Stacks() {
             layoutMode={layoutMode}
             isLoading={isLoading || serversLoading}
             loadingCount={loadingCount}
-            hasError={hasError}
+            hasError={errors.length > 0}
             errors={errors}
             hasActiveFilters={hasActiveFilters}
           />
@@ -185,7 +179,7 @@ export default function Stacks() {
           <StacksStatusBar
             filteredCount={filteredAndSortedStacks.length}
             totalCount={stacks.length}
-            lastUpdated={lastUpdated}
+            updatedAt={updatedAt}
             activeFilterCount={activeFilterCount}
           />
         }
