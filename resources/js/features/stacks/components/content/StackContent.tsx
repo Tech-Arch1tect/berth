@@ -137,11 +137,7 @@ export function StackContent({ selection, stack, imageUpdates, onSelect }: Stack
       );
     case 'logs':
       return allowed(permissions.canViewLogs, 'view logs', () => (
-        <LogViewer
-          containers={services.flatMap(({ name, containers }) =>
-            containers.map((container) => ({ name: container.name, service_name: name }))
-          )}
-        />
+        <LogViewer containers={services.flatMap(({ containers }) => containers)} />
       ));
     case 'files':
       return allowed(permissions.canViewFiles, 'view files', () => (

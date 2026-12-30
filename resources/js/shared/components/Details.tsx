@@ -1,6 +1,6 @@
 import type { ComponentType, ReactNode } from 'react';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
+import { cn } from '../utils/cn';
+import { theme } from '../theme';
 
 type IconType = ComponentType<{ className?: string }>;
 
@@ -78,6 +78,36 @@ export function Rows({ values }: { values: Record<string, string | undefined | n
           )
       )}
     </dl>
+  );
+}
+
+export function DetailList({ rows }: { rows: [label: string, value: ReactNode][] }) {
+  return (
+    <dl className="divide-y divide-zinc-200 dark:divide-zinc-700">
+      {rows.map(
+        ([label, value]) =>
+          value && (
+            <div key={label} className="py-2">
+              <dt className={cn('text-xs font-medium uppercase tracking-wider', theme.text.muted)}>
+                {label}
+              </dt>
+              <dd className={cn('mt-1 text-sm', theme.text.standard)}>{value}</dd>
+            </div>
+          )
+      )}
+    </dl>
+  );
+}
+
+export function JsonBlock({ text }: { text: string }) {
+  let shown = text;
+  try {
+    shown = JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    shown = text;
+  }
+  return (
+    <pre className={cn('overflow-x-auto rounded p-3 text-xs', theme.surface.code)}>{shown}</pre>
   );
 }
 

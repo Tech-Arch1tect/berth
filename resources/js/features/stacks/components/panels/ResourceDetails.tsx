@@ -3,7 +3,7 @@ import type { Network, Volume } from '../../../../api/generated/models';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import { isMount, volumeLabel } from '../../utils/volumes';
-import { Card, DetailPage, KeyValueCard, Rows, Tag } from './details';
+import { Card, DetailPage, KeyValueCard, Rows, Tag } from '../../../../shared/components/Details';
 
 const dateOf = (value?: string) => value && new Date(value).toLocaleString();
 

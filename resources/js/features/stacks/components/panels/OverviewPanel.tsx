@@ -11,7 +11,7 @@ import type { Loadable } from '../../hooks/stackQueries';
 import { countReadyServices, getServiceStateInfo, isRunning } from '../../utils/statusHelpers';
 import { isMount } from '../../utils/volumes';
 import type { QuickOperations } from '../QuickActions';
-import { Card, DetailPage, Rows } from './details';
+import { Card, DetailPage, Rows } from '../../../../shared/components/Details';
 import { ServiceList } from './ServiceList';
 
 interface OverviewPanelProps {

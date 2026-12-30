@@ -8,7 +8,7 @@ import { TextField } from '../../../../shared/components/TextField';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import type { Loadable } from '../../hooks/stackQueries';
-import { Card, DetailPage, Tag } from './details';
+import { Card, DetailPage, Tag } from '../../../../shared/components/Details';
 
 const count = (number: number, noun: string) => `${number} ${noun}${number === 1 ? '' : 's'}`;
 

@@ -30,7 +30,7 @@ import {
   isRunning,
 } from '../../utils/statusHelpers';
 import { QuickActions, type QuickOperations } from '../QuickActions';
-import { Rows, Section, Tag } from './details';
+import { Rows, Section, Tag } from '../../../../shared/components/Details';
 
 interface ServiceDetailPanelProps {
   service: ComposeService;
@@ -117,11 +117,7 @@ export function ServiceDetailPanel({
           </button>
           {logsExpanded && (
             <div className="min-h-0 flex-1 overflow-hidden">
-              <LogViewer
-                containers={containers.map(({ name }) => ({ name, service_name: service.name }))}
-                containerName={containers[0].name}
-                compact
-              />
+              <LogViewer key={service.name} service={service.name} containers={containers} />
             </div>
           )}
         </div>

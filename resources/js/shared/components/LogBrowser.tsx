@@ -13,6 +13,7 @@ import { cn } from '../utils/cn';
 import { theme } from '../theme';
 import { Button } from './Button';
 import { EmptyState } from './EmptyState';
+import { FilterChip, type ChipTone } from './FilterChip';
 import { FilterLayout } from './FilterLayout';
 import { RecordList, type RecordListColumn } from './RecordList';
 
@@ -20,7 +21,7 @@ interface StatusChip {
   value: string;
   label: string;
   count: number;
-  tone?: 'success' | 'danger' | 'warning';
+  tone?: ChipTone;
 }
 
 interface LogBrowserProps<T> {
@@ -36,6 +37,7 @@ interface LogBrowserProps<T> {
     dataUpdatedAt: number;
   };
   onRefresh: () => void;
+  banner?: ReactNode;
   search: string;
   onSearchChange: (search: string) => void;
   chips?: StatusChip[];
@@ -60,6 +62,7 @@ export function LogBrowser<T extends { id: number }>({
   emptyDescription,
   query,
   onRefresh,
+  banner,
   search,
   onSearchChange,
   chips = [],
@@ -120,26 +123,16 @@ export function LogBrowser<T extends { id: number }>({
     <div className="flex flex-wrap items-center gap-2 border-b border-zinc-200 bg-white px-4 py-2 dark:border-zinc-800 dark:bg-zinc-900">
       {chips
         .filter(({ value, count }) => value === '' || count > 0)
-        .map(({ value, label, count, tone }) => {
-          const active = selectedChip === value;
-          return (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onChipChange(active ? '' : value)}
-              className={cn(
-                'min-h-[44px] rounded-full border px-3 font-mono text-xs transition-colors',
-                theme.text[tone ?? 'muted'],
-                active
-                  ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/30'
-                  : 'border-zinc-200 hover:border-zinc-400 dark:border-zinc-700 dark:hover:border-zinc-500'
-              )}
-            >
-              {count.toLocaleString()} {label}
-            </button>
-          );
-        })}
+        .map(({ value, label, count, tone }) => (
+          <FilterChip
+            key={value}
+            tone={tone}
+            active={selectedChip === value}
+            onClick={() => onChipChange(selectedChip === value ? '' : value)}
+          >
+            {`${count.toLocaleString()} ${label}`}
+          </FilterChip>
+        ))}
     </div>
   );
 
@@ -210,6 +203,7 @@ export function LogBrowser<T extends { id: number }>({
       }
       content={
         <div className="flex h-full min-h-0 flex-col">
+          {banner}
           {statusChips}
           <div className="min-h-0 flex-1">{records}</div>
         </div>

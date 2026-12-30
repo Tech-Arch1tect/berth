@@ -20,7 +20,7 @@ interface FilterOptionsProps<Value> {
   onSelect: (value: Value) => void;
 }
 
-export function FilterOptions<Value extends string | number | null>({
+export function FilterOptions<Value extends string | number | undefined>({
   title,
   options,
   selected,

@@ -1,16 +1,9 @@
 import type { ReactNode } from 'react';
+import { DetailList, JsonBlock } from '../../../../shared/components/Details';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import type { SecurityAuditLogInfo } from '../../../../api/generated/models';
 import { CategoryBadge, OutcomeBadge, SeverityBadge } from './badges';
-
-function prettyJson(text: string) {
-  try {
-    return JSON.stringify(JSON.parse(text), null, 2);
-  } catch {
-    return text;
-  }
-}
 
 export function AuditDetail({ log }: { log: SecurityAuditLogInfo }) {
   const mono = cn('break-all font-mono text-xs', theme.text.muted);
@@ -40,31 +33,10 @@ export function AuditDetail({ log }: { log: SecurityAuditLogInfo }) {
       'Failure Reason',
       log.failure_reason && <span className={theme.text.danger}>{log.failure_reason}</span>,
     ],
-    [
-      'Metadata',
-      log.metadata && log.metadata !== '{}' && (
-        <pre className={cn('overflow-x-auto rounded p-3 text-xs', theme.surface.code)}>
-          {prettyJson(log.metadata)}
-        </pre>
-      ),
-    ],
+    ['Metadata', log.metadata && log.metadata !== '{}' && <JsonBlock text={log.metadata} />],
     ['User Agent', log.actor_user_agent && <span className={mono}>{log.actor_user_agent}</span>],
     ['Session ID', log.session_id && <span className={mono}>{log.session_id}</span>],
   ];
 
-  return (
-    <dl className="divide-y divide-zinc-200 dark:divide-zinc-700">
-      {rows.map(
-        ([label, value]) =>
-          value && (
-            <div key={label} className="py-2">
-              <dt className={cn('text-xs font-medium uppercase tracking-wider', theme.text.muted)}>
-                {label}
-              </dt>
-              <dd className={cn('mt-1 text-sm', theme.text.standard)}>{value}</dd>
-            </div>
-          )
-      )}
-    </dl>
-  );
+  return <DetailList rows={rows} />;
 }

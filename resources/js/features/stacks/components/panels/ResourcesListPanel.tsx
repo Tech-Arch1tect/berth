@@ -13,7 +13,7 @@ import { theme } from '../../../../shared/theme';
 import type { Loadable } from '../../hooks/stackQueries';
 import { isMount, volumeLabel } from '../../utils/volumes';
 import type { SidebarSelection } from '../sidebar/types';
-import { Section } from './details';
+import { Section } from '../../../../shared/components/Details';
 
 interface RowProps {
   icon: ComponentType<{ className?: string }>;

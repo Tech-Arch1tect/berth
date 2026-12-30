@@ -1,8 +1,7 @@
 import type { OperationLogInfo } from '../../api/generated/models';
 
 export function formatOperationDuration(durationMs: number | null | undefined, partial = false) {
-  if (durationMs === null || durationMs === undefined || durationMs === 0) return 'N/A';
-  if (durationMs < 0) return 'N/A';
+  if (!durationMs || durationMs < 0) return 'n/a';
 
   let formatted: string;
   if (durationMs < 1000) formatted = `${durationMs}ms`;
@@ -19,11 +18,7 @@ export function formatOperationDuration(durationMs: number | null | undefined, p
 }
 
 export function operationDuration(log: OperationLogInfo) {
-  if (log.duration_ms !== null && log.duration_ms !== undefined) {
-    return formatOperationDuration(log.duration_ms);
-  }
-  if (log.partial_duration_ms !== null && log.partial_duration_ms !== undefined) {
-    return formatOperationDuration(log.partial_duration_ms, true);
-  }
-  return 'N/A';
+  return log.duration_ms == null
+    ? formatOperationDuration(log.partial_duration_ms, true)
+    : formatOperationDuration(log.duration_ms);
 }
