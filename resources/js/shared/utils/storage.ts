@@ -1,3 +1,14 @@
+const STACK_SORTS = [
+  'name-asc',
+  'name-desc',
+  'health-asc',
+  'health-desc',
+  'containers-asc',
+  'containers-desc',
+] as const;
+
+export type StackSort = (typeof STACK_SORTS)[number];
+
 type StorageKey =
   | 'darkMode'
   | 'sidebar_collapsed'
@@ -9,8 +20,7 @@ interface StorageValue {
   darkMode: 'true' | 'false';
   sidebar_collapsed: 'true' | 'false';
   stacks_layout: 'compact' | 'normal';
-  stacks_sort:
-    'name-asc' | 'name-desc' | 'health-asc' | 'health-desc' | 'containers-asc' | 'containers-desc';
+  stacks_sort: StackSort;
   stacks_negative_filters_history: string;
 }
 
@@ -68,34 +78,12 @@ class StorageManagerClass {
   };
 
   stacksSort = {
-    get: ():
-      | 'name-asc'
-      | 'name-desc'
-      | 'health-asc'
-      | 'health-desc'
-      | 'containers-asc'
-      | 'containers-desc' => {
+    get: (): StackSort => {
       const value = this.getItem('stacks_sort');
-      const validSorts = [
-        'name-asc',
-        'name-desc',
-        'health-asc',
-        'health-desc',
-        'containers-asc',
-        'containers-desc',
-      ];
-      return validSorts.includes(value || '') ? (value as any) : 'name-asc';
+      return STACK_SORTS.find((sort) => sort === value) ?? 'name-asc';
     },
 
-    set: (
-      sort:
-        | 'name-asc'
-        | 'name-desc'
-        | 'health-asc'
-        | 'health-desc'
-        | 'containers-asc'
-        | 'containers-desc'
-    ): void => {
+    set: (sort: StackSort): void => {
       this.setItem('stacks_sort', sort);
     },
   };

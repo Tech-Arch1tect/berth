@@ -1,4 +1,3 @@
-import { useQuery } from '@tanstack/react-query';
 import {
   getApiV1ServersServeridStacks,
   getGetApiV1ServersServeridStacksQueryKey,
@@ -36,8 +35,6 @@ export const serverStacksQuery = (serverid: number) => ({
   refetchInterval: 60 * 1000,
   refetchOnWindowFocus: true,
 });
-
-export const useServerStacks = (serverid: number) => useQuery(serverStacksQuery(serverid));
 
 export const useCanCreateStack = (serverid: number) =>
   useGetApiV1ServersServeridStacksCanCreate(serverid, {

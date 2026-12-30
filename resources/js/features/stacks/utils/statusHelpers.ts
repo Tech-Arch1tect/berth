@@ -173,7 +173,6 @@ export const getStackStatusInfo = (status: string): { tone: StackTone; label: st
 };
 
 export type StackHealth = 'healthy' | 'starting' | 'unhealthy';
-export type StackHealthFilter = 'all' | StackHealth;
 
 const stackHealthByTone: Record<StackTone, StackHealth> = {
   success: 'healthy',

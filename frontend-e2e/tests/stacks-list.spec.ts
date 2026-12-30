@@ -11,9 +11,7 @@ test.describe('server stacks list', () => {
 
     await expect(page.getByRole('heading', { name: /atlas-prod.*Docker Stacks/i })).toBeVisible();
     await expect(page.getByText(/no stacks found/i)).toBeVisible();
-    await expect(
-      page.getByText(/no docker compose stacks configured on any server/i)
-    ).toBeVisible();
+    await expect(page.getByText(/no docker compose stacks on atlas-prod/i)).toBeVisible();
   });
 
   test('renders stacks returned by the agent', async ({ page, api, auth }) => {

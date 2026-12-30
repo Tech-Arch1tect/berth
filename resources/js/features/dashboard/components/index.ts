@@ -5,9 +5,6 @@ export { DashboardPage, SECTION_IDS } from './content/DashboardPage';
 export { DashboardToolbar } from './toolbar/DashboardToolbar';
 export { DashboardStatusBar } from './statusbar/DashboardStatusBar';
 
-// Shared components (used by other pages)
-export { StackCard } from './StackCard';
-
 // Hooks
 export { useDashboardActivity } from '../hooks/useDashboardActivity';
 
