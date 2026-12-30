@@ -1,38 +1,62 @@
-import React, { useEffect, useRef, useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
-import { useTerminal } from '../hooks/useTerminal';
-import { useDarkMode } from '../../../shared/hooks/useDarkMode';
-import toast from 'react-hot-toast';
 import '@xterm/xterm/css/xterm.css';
-import { cn } from '../../../shared/utils/cn';
+import { useDarkMode } from '../../../shared/hooks/useDarkMode';
 import { theme } from '../../../shared/theme';
-import { TerminalKeyBar } from './TerminalKeyBar';
+import { cn } from '../../../shared/utils/cn';
+import { showToast } from '../../../shared/utils/toast';
+import { useTerminal } from '../hooks/useTerminal';
 import { applyStickyCtrl } from '../utils/keySequences';
+import { TerminalKeyBar } from './TerminalKeyBar';
 
 interface TerminalProps {
   serverid: number;
   stackname: string;
   serviceName: string;
   containerName?: string;
-  className?: string;
+  active: boolean;
 }
 
-export const Terminal: React.FC<TerminalProps> = ({
+const COLOURS = {
+  dark: {
+    background: '#18181b',
+    foreground: '#fafafa',
+    cursor: '#fafafa',
+    selectionBackground: '#52525b',
+  },
+  light: {
+    background: '#ffffff',
+    foreground: '#18181b',
+    cursor: '#18181b',
+    selectionBackground: '#d4d4d8',
+  },
+};
+
+const STATUS = {
+  connecting: { text: 'Connecting...', dot: 'bg-amber-500', colour: theme.text.warning },
+  starting: { text: 'Starting session...', dot: 'bg-amber-500', colour: theme.text.warning },
+  connected: { text: 'Connected', dot: 'bg-emerald-500', colour: theme.text.success },
+  ended: { text: 'Session ended', dot: 'bg-zinc-400', colour: theme.text.muted },
+  error: { text: 'Connection error', dot: 'bg-red-500', colour: theme.text.danger },
+};
+
+const green = (text: string) => `\x1b[32m✓ ${text}\x1b[0m`;
+const red = (text: string) => `\x1b[31m✗ ${text}\x1b[0m`;
+
+export function Terminal({
   serverid,
   stackname,
   serviceName,
   containerName,
-  className = '',
-}) => {
+  active,
+}: TerminalProps) {
   const { isDark } = useDarkMode();
-  const terminalRef = useRef<HTMLDivElement>(null);
+  const colours = isDark ? COLOURS.dark : COLOURS.light;
+  const containerRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<XTerm | null>(null);
-  const fitAddonRef = useRef<FitAddon | null>(null);
-  const sendInputRef = useRef<(input: string | Uint8Array) => boolean>(() => false);
-  const resizeTerminalRef = useRef<(cols: number, rows: number) => boolean>(() => false);
-  const closeTerminalRef = useRef<() => void>(() => {});
+  const fitRef = useRef<FitAddon | null>(null);
   const [ctrlArmed, setCtrlArmed] = useState(false);
   const ctrlArmedRef = useRef(false);
   const errorShownRef = useRef(false);
@@ -42,266 +66,117 @@ export const Terminal: React.FC<TerminalProps> = ({
     setCtrlArmed(armed);
   }, []);
 
-  const handleOutput = useCallback((data: Uint8Array) => {
-    if (xtermRef.current) {
-      const text = new TextDecoder().decode(data);
-      xtermRef.current.write(text);
-    }
-  }, []);
-
-  const handleResize = useCallback(() => {
-    if (fitAddonRef.current && xtermRef.current && terminalRef.current?.offsetParent) {
-      try {
-        fitAddonRef.current.fit();
-        const dims = fitAddonRef.current.proposeDimensions();
-        if (dims) {
-          resizeTerminalRef.current?.(dims.cols, dims.rows);
-        }
-      } catch {
-        // fit() can throw if terminal element is not attached - expected during resize
-      }
-    }
-  }, []);
-
-  const handleConnect = useCallback(
-    (sessionId: string) => {
-      errorShownRef.current = false;
-      toast.success(`Terminal session started: ${sessionId.substring(0, 8)}...`);
-      if (xtermRef.current) {
-        xtermRef.current.clear();
-        xtermRef.current.writeln(
-          `\x1b[32m✓ Connected to ${serviceName}${containerName ? `:${containerName}` : ''}\x1b[0m`
-        );
-      }
-      setTimeout(handleResize, 100);
-    },
-    [serviceName, containerName, handleResize]
-  );
-
-  const handleDisconnect = useCallback((exitCode?: number) => {
-    const message =
-      exitCode !== undefined
-        ? `Terminal session ended (exit code: ${exitCode})`
-        : 'Terminal session disconnected';
-    if (exitCode !== 0 && (exitCode !== undefined || !errorShownRef.current)) toast.error(message);
-    xtermRef.current?.writeln(
-      exitCode === 0 ? `\x1b[32m✓ ${message}\x1b[0m` : `\x1b[31m✗ ${message}\x1b[0m`
-    );
-  }, []);
-
-  const handleError = useCallback((error: string) => {
-    errorShownRef.current = true;
-    toast.error(`Terminal error: ${error}`);
-    if (xtermRef.current) {
-      xtermRef.current.writeln(`\x1b[31mError: ${error}\x1b[0m`);
-    }
-  }, []);
-
-  const { session, sendInput, resizeTerminal, closeTerminal, connectionStatus } = useTerminal({
+  const { state, error, sendInput, resizeTerminal, closeTerminal } = useTerminal({
     serverid,
     stackname,
     serviceName,
     containerName,
-    enabled: true,
-    onOutput: handleOutput,
-    onConnect: handleConnect,
-    onDisconnect: handleDisconnect,
-    onError: handleError,
+    onOutput: (bytes) => xtermRef.current?.write(bytes),
+    onConnect: () => {
+      errorShownRef.current = false;
+      xtermRef.current?.clear();
+      xtermRef.current?.writeln(
+        green(`Connected to ${[serviceName, containerName].filter(Boolean).join(':')}`)
+      );
+      setTimeout(fitToContainer, 100);
+    },
+    onDisconnect: (exitCode) => {
+      const message =
+        exitCode === undefined
+          ? 'Terminal session disconnected'
+          : `Terminal session ended (exit code: ${exitCode})`;
+      if (exitCode === undefined ? !errorShownRef.current : exitCode !== 0) {
+        showToast.error(message);
+      }
+      xtermRef.current?.writeln(exitCode === 0 ? green(message) : red(message));
+    },
+    onError: (message) => {
+      errorShownRef.current = true;
+      showToast.error(`Terminal error: ${message}`);
+      xtermRef.current?.writeln(red(`Error: ${message}`));
+    },
   });
 
-  // Moving to useEffect breaks terminal session persistence across page navigations.
-  /* eslint-disable react-hooks/refs */
-  sendInputRef.current = sendInput;
-  resizeTerminalRef.current = resizeTerminal;
-  closeTerminalRef.current = closeTerminal;
-  /* eslint-enable react-hooks/refs */
-
-  useEffect(() => {
-    if (!terminalRef.current) return;
-
-    const containerElement = terminalRef.current;
-    if (!containerElement.offsetParent) {
+  const fitToContainer = useCallback(() => {
+    if (!containerRef.current?.offsetParent) return;
+    try {
+      fitRef.current?.fit();
+      const size = fitRef.current?.proposeDimensions();
+      if (size) resizeTerminal(size.cols, size.rows);
+    } catch {
       return;
     }
+  }, [resizeTerminal]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container?.offsetParent) return;
 
     const terminal = new XTerm({
       cursorBlink: true,
       fontFamily: 'Menlo, Monaco, "Courier New", monospace',
       fontSize: 14,
       lineHeight: 1.2,
-      theme: isDark
-        ? {
-            background: '#18181b',
-            foreground: '#fafafa',
-            cursor: '#fafafa',
-            selectionBackground: '#52525b',
-          }
-        : {
-            background: '#ffffff',
-            foreground: '#18181b',
-            cursor: '#18181b',
-            selectionBackground: '#d4d4d8',
-          },
       scrollback: 1000,
     });
+    const fit = new FitAddon();
+    terminal.loadAddon(fit);
+    terminal.loadAddon(new WebLinksAddon());
+    terminal.open(container);
+    terminal.onData((data) => {
+      const { output, consumed } = applyStickyCtrl(data, ctrlArmedRef.current);
+      if (consumed) armCtrl(false);
+      sendInput(output);
+    });
+    terminal.onResize(({ cols, rows }) => resizeTerminal(cols, rows));
+    xtermRef.current = terminal;
+    fitRef.current = fit;
 
-    const fitAddon = new FitAddon();
-    const webLinksAddon = new WebLinksAddon();
+    const observer = new ResizeObserver(() => setTimeout(fitToContainer, 50));
+    observer.observe(container);
 
-    terminal.loadAddon(fitAddon);
-    terminal.loadAddon(webLinksAddon);
-
-    let resizeObserver: ResizeObserver | null = null;
-
-    try {
-      terminal.open(containerElement);
-
-      terminal.onData((data) => {
-        const { output, consumed } = applyStickyCtrl(data, ctrlArmedRef.current);
-        if (consumed) {
-          ctrlArmedRef.current = false;
-          setCtrlArmed(false);
-        }
-        sendInputRef.current?.(output);
-      });
-
-      terminal.onResize((size) => {
-        resizeTerminalRef.current?.(size.cols, size.rows);
-      });
-
-      xtermRef.current = terminal;
-      fitAddonRef.current = fitAddon;
-
-      setTimeout(() => {
-        if (xtermRef.current && fitAddonRef.current) {
-          try {
-            fitAddonRef.current.fit();
-          } catch {
-            // fit() can throw during initial setup if container dimensions not ready
-          }
-        }
-      }, 100);
-
-      resizeObserver = new ResizeObserver(() => {
-        setTimeout(handleResize, 50);
-      });
-      resizeObserver.observe(containerElement);
-    } catch {
+    return () => {
+      observer.disconnect();
       terminal.dispose();
-    }
-
-    return () => {
-      resizeObserver?.disconnect();
-      if (xtermRef.current) {
-        xtermRef.current.dispose();
-        xtermRef.current = null;
-      }
-      fitAddonRef.current = null;
+      xtermRef.current = null;
+      fitRef.current = null;
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [armCtrl, fitToContainer, resizeTerminal, sendInput]);
 
   useEffect(() => {
-    if (!xtermRef.current) return;
-
-    const themeColors = isDark
-      ? {
-          background: '#18181b',
-          foreground: '#fafafa',
-          cursor: '#fafafa',
-          selectionBackground: '#52525b',
-        }
-      : {
-          background: '#ffffff',
-          foreground: '#18181b',
-          cursor: '#18181b',
-          selectionBackground: '#d4d4d8',
-        };
-
-    xtermRef.current.options.theme = themeColors;
-  }, [isDark]);
+    if (xtermRef.current) xtermRef.current.options.theme = colours;
+  }, [colours]);
 
   useEffect(() => {
-    const handleWindowResize = () => {
-      setTimeout(handleResize, 100);
-    };
+    if (active) xtermRef.current?.focus();
+  }, [active]);
 
-    window.addEventListener('resize', handleWindowResize);
-    return () => window.removeEventListener('resize', handleWindowResize);
-  }, [handleResize]);
+  useEffect(() => closeTerminal, [closeTerminal]);
 
-  useEffect(() => {
-    return () => {
-      closeTerminalRef.current();
-    };
-  }, []);
-
-  const getStatusColor = () => {
-    switch (connectionStatus) {
-      case 'connected':
-        return session.isConnected ? theme.text.success : theme.text.warning;
-      case 'connecting':
-        return theme.text.warning;
-      case 'error':
-        return theme.text.danger;
-      default:
-        return theme.text.muted;
-    }
-  };
-
-  const getStatusText = () => {
-    if (connectionStatus === 'connected' && session.isConnected) {
-      return 'Connected';
-    }
-    switch (connectionStatus) {
-      case 'connecting':
-        return session.isConnecting ? 'Starting session...' : 'Connecting...';
-      case 'connected':
-        return 'Starting session...';
-      case 'error':
-        return session.error || 'Connection error';
-      default:
-        return 'Disconnected';
-    }
-  };
+  const { text, dot, colour } = STATUS[state];
 
   return (
-    <div
-      className={cn(
-        'flex flex-col h-full rounded-lg overflow-hidden',
-        'bg-white dark:bg-zinc-900',
-        className
-      )}
-    >
-      <div
-        className={cn(
-          'flex items-center justify-between px-4 py-2',
-          'bg-zinc-50 dark:bg-zinc-800',
-          'border-b border-zinc-200 dark:border-zinc-700'
-        )}
-      >
-        <div className="flex items-center space-x-2">
-          <div className="flex items-center space-x-2">
-            <div className={cn('w-2 h-2 rounded-full', getStatusColor())} />
-            <span className={cn('text-sm font-medium', theme.text.standard)}>
-              {serviceName}
-              {containerName && <span className={theme.text.muted}>:{containerName}</span>}
-            </span>
-          </div>
-        </div>
-        <div className="flex items-center space-x-2">
-          <span className={cn('text-xs', getStatusColor())}>{getStatusText()}</span>
-        </div>
+    <div className="flex h-full flex-col overflow-hidden bg-white dark:bg-zinc-900">
+      <div className="flex items-center justify-between gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2 dark:border-zinc-700 dark:bg-zinc-800">
+        <span className={cn('flex items-center gap-2 text-sm font-medium', theme.text.standard)}>
+          <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} />
+          <span>
+            {serviceName}
+            {containerName && <span className={theme.text.muted}>:{containerName}</span>}
+          </span>
+        </span>
+        <span className={cn('text-xs', colour)}>{error ?? text}</span>
       </div>
 
       <div className="flex-1 overflow-hidden">
-        <div ref={terminalRef} className="w-full h-full" />
+        <div ref={containerRef} className="h-full w-full" />
       </div>
 
       <TerminalKeyBar
-        onSend={(sequence) => sendInputRef.current?.(sequence)}
+        onSend={sendInput}
         ctrlArmed={ctrlArmed}
-        onToggleCtrl={() => armCtrl(!ctrlArmedRef.current)}
+        onToggleCtrl={() => armCtrl(!ctrlArmed)}
       />
     </div>
   );
-};
+}

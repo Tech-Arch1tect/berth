@@ -20,6 +20,7 @@ vi.mock('@xterm/xterm', () => ({
     write = vi.fn();
     writeln = vi.fn();
     clear = vi.fn();
+    focus = vi.fn();
     loadAddon = vi.fn();
     data?: (input: string) => void;
     constructor() {
@@ -47,8 +48,7 @@ const session = vi.hoisted(() => ({
 }));
 vi.mock('../hooks/useTerminal', () => ({
   useTerminal: () => ({
-    session: { isConnected: true, isConnecting: false },
-    connectionStatus: 'connected',
+    state: 'connected',
     ...session,
   }),
 }));
@@ -81,7 +81,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-const terminal = <Terminal serverid={1} stackname="app" serviceName="web" />;
+const terminal = <Terminal serverid={1} stackname="app" serviceName="web" active />;
 
 describe('Terminal', () => {
   it('refits and sends the new size when its container resizes', () => {

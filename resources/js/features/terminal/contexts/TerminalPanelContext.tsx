@@ -6,6 +6,7 @@ import React, {
   useEffect,
   ReactNode,
 } from 'react';
+import { showToast } from '../../../shared/utils/toast';
 
 export interface TerminalTab {
   id: string;
@@ -36,7 +37,9 @@ const TerminalPanelContext = createContext<TerminalPanelContextValue | null>(nul
 
 const STORAGE_KEY = 'berth_terminal_panel_state';
 const DEFAULT_HEIGHT = 400;
-const MAX_TERMINALS = 10;
+export const MAX_TERMINALS = 10;
+export const MIN_HEIGHT = 200;
+export const maxHeight = () => window.innerHeight - 100;
 
 const generateTabLabel = (tab: Omit<TerminalTab, 'id' | 'label'>): string => {
   if (tab.containerName) {
@@ -95,12 +98,13 @@ export const TerminalPanelProvider: React.FC<{ children: ReactNode }> = ({ child
     };
   }, [state.tabs.length]);
 
-  const openTerminal = useCallback((tab: Omit<TerminalTab, 'id' | 'label'>) => {
+  const isFull = state.tabs.length >= MAX_TERMINALS;
+  const openTerminal = (tab: Omit<TerminalTab, 'id' | 'label'>) => {
+    if (isFull) {
+      showToast.error(`${MAX_TERMINALS} terminals are open. Close one to open another.`);
+      return;
+    }
     setState((prev) => {
-      if (prev.tabs.length >= MAX_TERMINALS) {
-        return prev;
-      }
-
       const sameServiceTabs = prev.tabs.filter(
         (t) =>
           t.serverid === tab.serverid &&
@@ -127,7 +131,7 @@ export const TerminalPanelProvider: React.FC<{ children: ReactNode }> = ({ child
         tabs: [...prev.tabs, newTab],
       };
     });
-  }, []);
+  };
 
   const closeTerminal = useCallback((tabId: string) => {
     setState((prev) => {
@@ -170,7 +174,7 @@ export const TerminalPanelProvider: React.FC<{ children: ReactNode }> = ({ child
   const setPanelHeight = useCallback((height: number) => {
     setState((prev) => ({
       ...prev,
-      height: Math.max(200, Math.min(height, window.innerHeight - 100)),
+      height: Math.round(Math.max(MIN_HEIGHT, Math.min(height, maxHeight()))),
     }));
   }, []);
 

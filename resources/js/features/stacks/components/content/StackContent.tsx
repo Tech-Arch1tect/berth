@@ -11,7 +11,7 @@ import LogViewer from '../../../logs/components/LogViewer';
 import { SecretsPanel } from '../../../secrets/components/SecretsPanel';
 import { VulnerabilityScanPanel } from '../../../vulnerability-scan/components';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
-import { StackImagesTab } from '../images';
+import { StackImagesTab } from '../images/StackImagesTab';
 import { EnvironmentPanel } from '../panels/EnvironmentPanel';
 import { OverviewPanel } from '../panels/OverviewPanel';
 import { NetworkDetails, VolumeDetails } from '../panels/ResourceDetails';
@@ -19,7 +19,7 @@ import { ResourcesListPanel } from '../panels/ResourcesListPanel';
 import { ServiceDetailPanel } from '../panels/ServiceDetailPanel';
 import { ServiceList } from '../panels/ServiceList';
 import type { SidebarSelection } from '../sidebar/types';
-import StackStats from '../StackStats';
+import { StackStats } from '../StackStats';
 
 interface StackContentProps {
   selection: SidebarSelection;

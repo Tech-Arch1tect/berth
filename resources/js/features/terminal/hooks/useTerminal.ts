@@ -1,282 +1,159 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
-import { useWebSocket } from '../../../shared/hooks/useWebSocket';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
-  UseTerminalOptions,
-  TerminalSession,
-  TerminalStartMessage,
-  TerminalInputMessage,
-  TerminalResizeMessage,
   TerminalCloseMessage,
-  TerminalOutputMessage,
-  TerminalSuccessMessage,
   TerminalErrorMessage,
-} from '../types';
+  TerminalInputMessage,
+  TerminalOutputMessage,
+  TerminalResizeMessage,
+  TerminalStartMessage,
+  TerminalSuccessMessage,
+} from '../../../api/generated/models';
+import { useWebSocket } from '../../../shared/hooks/useWebSocket';
 
-export const useTerminal = ({
+interface UseTerminalOptions {
+  serverid: number;
+  stackname: string;
+  serviceName: string;
+  containerName?: string;
+  onOutput: (data: Uint8Array) => void;
+  onConnect: () => void;
+  onDisconnect: (exitCode?: number) => void;
+  onError: (error: string) => void;
+}
+
+type State = 'connecting' | 'starting' | 'connected' | 'ended' | 'error';
+type Incoming =
+  | (TerminalSuccessMessage & { type: 'success' })
+  | (TerminalOutputMessage & { type: 'terminal_output' })
+  | (TerminalCloseMessage & { type: 'terminal_close' })
+  | (TerminalErrorMessage & { type: 'error' });
+
+const bytesOf = (base64: string) =>
+  Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
+
+export function useTerminal({
   serverid,
   stackname,
   serviceName,
   containerName,
-  enabled = true,
   onOutput,
   onConnect,
   onDisconnect,
   onError,
-}: UseTerminalOptions) => {
-  const [session, setSession] = useState<TerminalSession>({
-    id: '',
-    isConnected: false,
-    isConnecting: false,
-    serverid,
-    stackname,
-    serviceName,
-    containerName,
-  });
+}: UseTerminalOptions) {
+  const [state, setState] = useState<State>('connecting');
+  const [error, setError] = useState<string>();
+  const sessionId = useRef('');
+  const finished = useRef(false);
+  const errorReported = useRef(false);
 
-  const sessionIdRef = useRef('');
-  const sessionActiveRef = useRef(false);
-  const sessionEndedRef = useRef(false);
-  const errorReportedRef = useRef(false);
-  const deliberateCloseRef = useRef(false);
-  const terminalRef = useRef<{ cols: number; rows: number }>({ cols: 80, rows: 24 });
-
-  const handleMessage = useCallback(
-    (raw: unknown) => {
-      const message = raw as { type?: string };
-      switch (message.type) {
-        case 'success': {
-          const successEvent = message as TerminalSuccessMessage;
-          if (successEvent.session_id && !sessionEndedRef.current && !deliberateCloseRef.current) {
-            sessionIdRef.current = successEvent.session_id;
-            sessionActiveRef.current = true;
-            errorReportedRef.current = false;
-            setSession((prev) => ({
-              ...prev,
-              id: successEvent.session_id,
-              isConnected: true,
-              isConnecting: false,
-              error: undefined,
-            }));
-            onConnect?.(successEvent.session_id);
-          }
-          break;
+  const handleMessage = (raw: unknown) => {
+    const message = raw as Incoming;
+    if (finished.current) return;
+    switch (message.type) {
+      case 'success':
+        if (!message.session_id) return;
+        sessionId.current = message.session_id;
+        errorReported.current = false;
+        setError(undefined);
+        setState('connected');
+        onConnect();
+        return;
+      case 'terminal_output':
+        if (message.session_id === sessionId.current) onOutput(bytesOf(message.output));
+        return;
+      case 'terminal_close':
+        if (message.session_id !== sessionId.current) return;
+        sessionId.current = '';
+        finished.current = true;
+        setState('ended');
+        onDisconnect(message.exit_code ?? undefined);
+        return;
+      case 'error': {
+        const reason = message.error || 'Unknown terminal error';
+        errorReported.current = true;
+        if (!sessionId.current) {
+          setError(reason);
+          setState('error');
         }
-
-        case 'terminal_output': {
-          const outputEvent = message as TerminalOutputMessage;
-          if (
-            outputEvent.session_id === sessionIdRef.current &&
-            !sessionEndedRef.current &&
-            !deliberateCloseRef.current
-          ) {
-            const binaryString = atob(outputEvent.output);
-            const bytes = new Uint8Array(binaryString.length);
-            for (let i = 0; i < binaryString.length; i++) {
-              bytes[i] = binaryString.charCodeAt(i);
-            }
-            onOutput?.(bytes);
-          }
-          break;
-        }
-
-        case 'terminal_close': {
-          const closeEvent = message as TerminalCloseMessage;
-          if (
-            closeEvent.session_id === sessionIdRef.current &&
-            !sessionEndedRef.current &&
-            !deliberateCloseRef.current
-          ) {
-            sessionActiveRef.current = false;
-            sessionEndedRef.current = true;
-            setSession((prev) => ({
-              ...prev,
-              isConnected: false,
-              isConnecting: false,
-            }));
-            onDisconnect?.(
-              typeof closeEvent.exit_code === 'number' ? closeEvent.exit_code : undefined
-            );
-          }
-          break;
-        }
-
-        case 'error': {
-          if (sessionEndedRef.current || deliberateCloseRef.current) break;
-          const errorMessage = (message as TerminalErrorMessage).error || 'Unknown terminal error';
-          errorReportedRef.current = true;
-          if (!sessionActiveRef.current) {
-            setSession((prev) => ({
-              ...prev,
-              isConnected: false,
-              isConnecting: false,
-              error: errorMessage,
-            }));
-          }
-          onError?.(errorMessage);
-          break;
-        }
+        onError(reason);
       }
-    },
-    [onOutput, onConnect, onDisconnect, onError]
-  );
+    }
+  };
 
-  const handleConnect = useCallback(() => {
-    setSession((prev) => ({ ...prev, error: undefined }));
-    sessionIdRef.current = '';
-    sessionActiveRef.current = false;
-    sessionEndedRef.current = false;
-    errorReportedRef.current = false;
-    deliberateCloseRef.current = false;
-  }, []);
-
-  const handleDisconnect = useCallback(() => {
-    const notify =
-      !sessionEndedRef.current &&
-      !deliberateCloseRef.current &&
-      (sessionActiveRef.current || !errorReportedRef.current);
-    sessionIdRef.current = '';
-    sessionActiveRef.current = false;
-    sessionEndedRef.current = true;
-    setSession((prev) => ({
-      ...prev,
-      id: '',
-      isConnected: false,
-      isConnecting: false,
-    }));
-    if (notify) onDisconnect?.();
-  }, [onDisconnect]);
-
-  const {
-    isConnected: wsConnected,
-    sendMessage,
-    connectionStatus,
-  } = useWebSocket({
+  const { sendMessage, connectionStatus } = useWebSocket({
     path: `/ws/api/servers/${serverid}/stacks/${encodeURIComponent(stackname)}/terminal`,
     onMessage: handleMessage,
-    onConnect: handleConnect,
-    onDisconnect: handleDisconnect,
+    onConnect: () => setState('starting'),
+    onDisconnect: () => {
+      const unexpected = !finished.current && (!!sessionId.current || !errorReported.current);
+      sessionId.current = '';
+      finished.current = true;
+      setState((current) => (current === 'error' ? current : 'ended'));
+      if (unexpected) onDisconnect();
+    },
     autoReconnect: false,
   });
 
-  const startTerminal = useCallback(
-    (cols: number = 80, rows: number = 24) => {
-      if (
-        !wsConnected ||
-        session.isConnecting ||
-        sessionActiveRef.current ||
-        sessionEndedRef.current ||
-        deliberateCloseRef.current
-      ) {
-        return;
-      }
-
-      terminalRef.current = { cols, rows };
-
-      const startMessage: TerminalStartMessage = {
+  useEffect(() => {
+    if (state !== 'starting') return;
+    const timer = setTimeout(() => {
+      const start: TerminalStartMessage = {
         type: 'terminal_start',
         service_name: serviceName,
         container_name: containerName,
-        cols,
-        rows,
+        cols: 80,
+        rows: 24,
       };
-
-      const success = sendMessage(startMessage);
-      if (success) {
-        setSession((prev) => ({ ...prev, isConnecting: true }));
-      }
-    },
-    [wsConnected, session.isConnecting, serviceName, containerName, sendMessage]
-  );
+      sendMessage(start);
+    }, 100);
+    return () => clearTimeout(timer);
+  }, [state, serviceName, containerName, sendMessage]);
 
   const sendInput = useCallback(
-    (input: string | Uint8Array) => {
-      if (!sessionActiveRef.current || !sessionIdRef.current) {
-        return false;
-      }
-
-      const inputData = typeof input === 'string' ? new TextEncoder().encode(input) : input;
-
-      const inputMessage: TerminalInputMessage = {
+    (input: string) => {
+      if (!sessionId.current) return;
+      const message: TerminalInputMessage = {
         type: 'terminal_input',
         timestamp: new Date().toISOString(),
-        session_id: sessionIdRef.current,
-        input: Array.from(inputData),
+        session_id: sessionId.current,
+        input: Array.from(new TextEncoder().encode(input)),
       };
-
-      return sendMessage(inputMessage);
+      sendMessage(message);
     },
     [sendMessage]
   );
 
   const resizeTerminal = useCallback(
     (cols: number, rows: number) => {
-      if (!sessionActiveRef.current || !sessionIdRef.current) {
-        return false;
-      }
-
-      terminalRef.current = { cols, rows };
-
-      const resizeMessage: TerminalResizeMessage = {
+      if (!sessionId.current) return;
+      const message: TerminalResizeMessage = {
         type: 'terminal_resize',
         timestamp: new Date().toISOString(),
-        session_id: sessionIdRef.current,
+        session_id: sessionId.current,
         cols,
         rows,
       };
-
-      return sendMessage(resizeMessage);
+      sendMessage(message);
     },
     [sendMessage]
   );
 
   const closeTerminal = useCallback(() => {
-    if (!sessionActiveRef.current || !sessionIdRef.current) {
-      return;
-    }
-    deliberateCloseRef.current = true;
-
-    const closeMessage: TerminalCloseMessage = {
+    if (!sessionId.current) return;
+    const message: TerminalCloseMessage = {
       type: 'terminal_close',
       timestamp: new Date().toISOString(),
-      session_id: sessionIdRef.current,
+      session_id: sessionId.current,
     };
-
-    try {
-      sendMessage(closeMessage);
-    } catch {
-      return;
-    }
+    sendMessage(message);
   }, [sendMessage]);
 
-  useEffect(() => {
-    if (
-      enabled &&
-      wsConnected &&
-      !session.isConnecting &&
-      !session.isConnected &&
-      !session.error &&
-      !sessionEndedRef.current
-    ) {
-      const timer = setTimeout(() => {
-        startTerminal(terminalRef.current.cols, terminalRef.current.rows);
-      }, 100);
-
-      return () => clearTimeout(timer);
-    }
-  }, [
-    enabled,
-    wsConnected,
-    session.isConnecting,
-    session.isConnected,
-    session.error,
-    startTerminal,
-  ]);
-
   return {
-    session,
-    connectionStatus,
+    state: connectionStatus === 'error' && state !== 'ended' ? 'error' : state,
+    error,
     sendInput,
     resizeTerminal,
     closeTerminal,
   };
-};
+}

@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   ArrowsPointingInIcon,
   ArrowsPointingOutIcon,
@@ -6,8 +6,14 @@ import {
   ChevronUpIcon,
   XMarkIcon,
 } from '@heroicons/react/24/outline';
-import { useTerminalPanel } from '../contexts/TerminalPanelContext';
+import {
+  MAX_TERMINALS,
+  MIN_HEIGHT,
+  maxHeight,
+  useTerminalPanel,
+} from '../contexts/TerminalPanelContext';
 import { Terminal } from './Terminal';
+import { ResizableDivider } from '../../../shared/components/ResizableDivider';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { StorageManager } from '../../../shared/utils/storage';
@@ -19,12 +25,10 @@ export const TerminalPanel: React.FC = () => {
   const { state, closeTerminal, setActiveTab, togglePanel, setPanelHeight } = useTerminalPanel();
   const isDesktop = useIsDesktop();
   const viewportHeight = useVisualViewportHeight();
-  const [isResizing, setIsResizing] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
     StorageManager.sidebar.isCollapsed()
   );
-  const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const handleCollapseChange = (e: Event) => {
@@ -36,29 +40,6 @@ export const TerminalPanel: React.FC = () => {
       window.removeEventListener('sidebar-collapse-change', handleCollapseChange);
     };
   }, []);
-
-  useEffect(() => {
-    if (!isResizing) return;
-
-    const handleMouseMove = (e: MouseEvent) => {
-      if (panelRef.current) {
-        const newHeight = window.innerHeight - e.clientY;
-        setPanelHeight(newHeight);
-      }
-    };
-
-    const handleMouseUp = () => {
-      setIsResizing(false);
-    };
-
-    document.addEventListener('mousemove', handleMouseMove);
-    document.addEventListener('mouseup', handleMouseUp);
-
-    return () => {
-      document.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [isResizing, setPanelHeight]);
 
   if (state.tabs.length === 0) {
     return null;
@@ -111,7 +92,7 @@ export const TerminalPanel: React.FC = () => {
         stackname={tab.stackname}
         serviceName={tab.serviceName}
         containerName={tab.containerName}
-        className="h-full rounded-none"
+        active={state.isOpen && tab.id === state.activeTabId}
       />
     </div>
   ));
@@ -155,7 +136,9 @@ export const TerminalPanel: React.FC = () => {
       </div>
 
       <div className="flex items-center space-x-2">
-        <span className={cn('text-xs', theme.text.subtle)}>{state.tabs.length}/10 terminals</span>
+        <span
+          className={cn('text-xs', theme.text.subtle)}
+        >{`${state.tabs.length}/${MAX_TERMINALS} terminals`}</span>
         {state.isOpen && (
           <button
             onClick={() => setIsFullscreen((prev) => !prev)}
@@ -202,7 +185,9 @@ export const TerminalPanel: React.FC = () => {
       >
         {state.tabs.map(tabChip)}
       </div>
-      <span className={cn('flex-shrink-0 text-xs', theme.text.subtle)}>{state.tabs.length}/10</span>
+      <span
+        className={cn('flex-shrink-0 text-xs', theme.text.subtle)}
+      >{`${state.tabs.length}/${MAX_TERMINALS}`}</span>
     </div>
   ) : (
     <button
@@ -220,7 +205,6 @@ export const TerminalPanel: React.FC = () => {
 
   return (
     <div
-      ref={panelRef}
       className={cn(
         'fixed flex flex-col bg-white dark:bg-zinc-900',
         isDesktop
@@ -251,9 +235,13 @@ export const TerminalPanel: React.FC = () => {
       }
     >
       {isDesktop && state.isOpen && !isFullscreen ? (
-        <div
-          className="absolute left-0 right-0 top-0 h-1 cursor-ns-resize hover:bg-teal-500"
-          onMouseDown={() => setIsResizing(true)}
+        <ResizableDivider
+          label="Resize the terminals"
+          edge="top"
+          size={state.height}
+          min={MIN_HEIGHT}
+          max={maxHeight()}
+          onResize={setPanelHeight}
         />
       ) : null}
 

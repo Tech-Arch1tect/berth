@@ -63,7 +63,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
-export function Rows({ values }: { values: Record<string, string | undefined | null> }) {
+export function Rows({ values }: { values: Record<string, ReactNode> }) {
   return (
     <dl className="space-y-2 text-sm">
       {Object.entries(values).map(

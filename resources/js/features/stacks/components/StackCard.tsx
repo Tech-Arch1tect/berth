@@ -10,7 +10,7 @@ import {
 import type { Stack } from '../../../api/generated/models';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
-import { UpdateAvailableBadge } from '../../image-updates/components';
+import { UpdateAvailableBadge } from '../../image-updates/components/UpdateAvailableBadge';
 import { useStackImageUpdates } from '../../image-updates/hooks/useStackImageUpdates';
 import { getStackStatusInfo } from '../utils/statusHelpers';
 

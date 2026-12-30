@@ -1,50 +1,26 @@
-import { useMemo } from 'react';
-import { useServerImageUpdates } from './useImageUpdates';
-import type { ImageUpdate } from '../../../api/generated/models';
-
-interface UseStackImageUpdatesOptions {
-  serverid: number;
-  stackname: string;
-  enabled?: boolean;
-}
-
-interface UseStackImageUpdatesResult {
-  updates: ImageUpdate[];
-  updateCount: number;
-  lastChecked: string | null;
-}
+import { useGetApiV1ServersServeridImageUpdates } from '../../../api/generated/image-updates/image-updates';
 
 export function useStackImageUpdates({
   serverid,
   stackname,
-  enabled = true,
-}: UseStackImageUpdatesOptions): UseStackImageUpdatesResult {
-  const { data: serverUpdates = [] } = useServerImageUpdates({
-    serverid,
-    enabled: enabled && !!serverid && !!stackname,
+}: {
+  serverid: number;
+  stackname: string;
+}) {
+  const { data } = useGetApiV1ServersServeridImageUpdates(serverid, {
+    query: {
+      enabled: !!serverid,
+      staleTime: 30 * 1000,
+      gcTime: 30 * 60 * 1000,
+      refetchOnWindowFocus: true,
+    },
   });
-
-  const stackUpdates = useMemo(() => {
-    return serverUpdates.filter((update) => update.stack_name === stackname);
-  }, [serverUpdates, stackname]);
-
-  const successfulUpdates = useMemo(() => {
-    return stackUpdates.filter((update) => !update.check_error && update.update_available);
-  }, [stackUpdates]);
-
-  const lastChecked = useMemo(() => {
-    if (stackUpdates.length === 0) return null;
-
-    const timestamps = stackUpdates
-      .map((u) => u.last_checked_at)
-      .filter((t): t is string => t !== null);
-    if (timestamps.length === 0) return null;
-    return timestamps.sort().reverse()[0];
-  }, [stackUpdates]);
+  const updates = (data?.data?.updates ?? []).filter((update) => update.stack_name === stackname);
+  const checks = updates.flatMap(({ last_checked_at: time }) => (time ? [time] : [])).sort();
 
   return {
-    updates: stackUpdates,
-    updateCount: successfulUpdates.length,
-    lastChecked,
+    updates,
+    updateCount: updates.filter((update) => !update.check_error && update.update_available).length,
+    lastChecked: checks[checks.length - 1] ?? null,
   };
 }

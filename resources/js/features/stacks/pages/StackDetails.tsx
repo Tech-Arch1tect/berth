@@ -27,7 +27,7 @@ import { ServerStackProvider } from '../../../shared/contexts/ServerStackContext
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { ComposeEditorModal } from '../../compose-editor/components/ComposeEditorModal';
-import { ImageUpdateBanner } from '../../image-updates/components';
+import { ImageUpdateBanner } from '../../image-updates/components/ImageUpdateBanner';
 import { useStackImageUpdates } from '../../image-updates/hooks/useStackImageUpdates';
 import { AdvancedOperationsModal } from '../../operations/components/AdvancedOperationsModal';
 import { StackContent } from '../components/content/StackContent';
@@ -64,7 +64,7 @@ export default function StackDetails() {
   useDocumentTitle(server ? `${server.name} - ${stackname}` : stackname);
 
   const stack = useStackDetailsPage({ serverid, stackname, showStats: tab === 'stats' });
-  const { updates, lastChecked } = useStackImageUpdates({ serverid, stackname, enabled: true });
+  const { updates, lastChecked } = useStackImageUpdates({ serverid, stackname });
   const [open, setOpen] = useState<'operations' | 'compose' | null>(null);
   const [drillIn, setDrillIn] = useState<{ href: string; selection: SidebarSelection }>();
   const selection: SidebarSelection = drillIn?.href === href ? drillIn.selection : { type: tab };

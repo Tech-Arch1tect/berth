@@ -1,340 +1,216 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { formatDistanceToNow } from 'date-fns';
+import { ChevronDownIcon, ChevronRightIcon, CubeIcon } from '@heroicons/react/24/outline';
 import type {
   ContainerImageDetails,
-  ImageHistoryLayer as ImageHistoryLayerType,
+  ImageHistoryLayer,
   ImageUpdate,
 } from '../../../../api/generated/models';
-import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
-import { ImageHistoryLayer } from './ImageHistoryLayer';
-import { ImageConfigDetails } from './ImageConfigDetails';
-import { formatCreatedTime } from './utils/image-helpers';
-import { formatBytes } from '../../../../shared/utils/formatters';
-import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  DocumentDuplicateIcon,
-  CubeIcon,
-  InformationCircleIcon,
-  CodeBracketIcon,
-} from '@heroicons/react/24/outline';
-import { cn } from '../../../../shared/utils/cn';
+import { Banner } from '../../../../shared/components/Banner';
+import { CopyButton } from '../../../../shared/components/CopyButton';
+import { Rows, Section, Tag } from '../../../../shared/components/Details';
 import { theme } from '../../../../shared/theme';
+import { cn } from '../../../../shared/utils/cn';
+import { formatBytes } from '../../../../shared/utils/formatters';
+import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
+
+const shortId = (id: string) => id.replace(/^sha256:/, '').slice(0, 12);
+const ago = (time: number | string) =>
+  formatDistanceToNow(new Date(typeof time === 'number' ? time * 1000 : time), { addSuffix: true });
+
+const copyable = (shown: string, text: string, label: string) => (
+  <span className="inline-flex items-center gap-1">
+    <span className="break-all">{shown}</span>
+    <CopyButton text={text} label={label} />
+  </span>
+);
+
+const tags = (values: string[]) => (
+  <span className="flex flex-wrap justify-end gap-1">
+    {values.map((value) => (
+      <Tag key={value}>{value}</Tag>
+    ))}
+  </span>
+);
+
+const Lines = ({ title, lines }: { title: string; lines: string[] }) =>
+  lines.length > 0 && (
+    <Section title={`${title} (${lines.length})`}>
+      <ul
+        className={cn(
+          'max-h-40 space-y-1 overflow-y-auto break-all font-mono text-xs',
+          theme.text.standard
+        )}
+      >
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </Section>
+  );
+
+const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div>
+    <dt className={cn('text-xs', theme.text.muted)}>{label}</dt>
+    <dd className={cn('text-sm font-medium', theme.text.strong)}>{children}</dd>
+  </div>
+);
+
+function BuildStep({ layer }: { layer: ImageHistoryLayer }) {
+  const command = layer.created_by
+    .replace(/^\/bin\/sh -c #\(nop\)/, '')
+    .replace(/^\/bin\/(ba)?sh -c /, 'RUN ')
+    .trim();
+  if (!command) return null;
+  const [, instruction, rest] = /^([A-Z]+)\s+([\s\S]*)$/.exec(command) ?? [];
+  return (
+    <li className="space-y-1 border-l-2 border-zinc-200 px-3 py-2 dark:border-zinc-700">
+      <div className={cn('flex items-center gap-2 text-xs', theme.text.subtle)}>
+        {instruction && <Tag>{instruction}</Tag>}
+        {layer.size > 0 && formatBytes(layer.size)}
+        <span className="ml-auto shrink-0">{ago(layer.created)}</span>
+      </div>
+      <code className={cn('block break-all text-xs', theme.text.standard)}>{rest ?? command}</code>
+      {layer.comment && <p className={cn('text-xs italic', theme.text.subtle)}>{layer.comment}</p>}
+    </li>
+  );
+}
 
 interface ContainerImageCardProps {
   imageDetails: ContainerImageDetails;
   update?: ImageUpdate;
 }
 
-export const ContainerImageCard: React.FC<ContainerImageCardProps> = ({ imageDetails, update }) => {
-  const [isExpanded, setIsExpanded] = useState(false);
+export function ContainerImageCard({ imageDetails, update }: ContainerImageCardProps) {
+  const [expanded, setExpanded] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
-
-  const { container_name, image_name, image_info, image_history } = imageDetails;
-
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
-  };
-
-  const truncateImageId = (imageId: string) => {
-    return imageId.startsWith('sha256:') ? imageId.slice(7, 19) : imageId.slice(0, 12);
-  };
+  const {
+    container_name: name,
+    image_name: image,
+    image_id: id,
+    image_info: info,
+    image_history: history,
+  } = imageDetails;
+  const { config } = info;
+  const newer = update?.update_available && !update.check_error;
+  const Chevron = expanded ? ChevronDownIcon : ChevronRightIcon;
+  const HistoryChevron = showHistory ? ChevronDownIcon : ChevronRightIcon;
 
   return (
-    <div
-      className={cn(
-        'rounded-lg border',
-        'border-zinc-200 dark:border-zinc-800',
-        'bg-white dark:bg-zinc-900'
-      )}
-    >
-      {/* Header */}
-      <div className="p-4 border-b border-zinc-200 dark:border-zinc-800">
-        <div className="flex items-start justify-between">
-          <div className="flex min-w-0 flex-1 items-start gap-3">
-            <div
-              className={cn(
-                'p-2 rounded-lg',
-                'bg-teal-100 dark:bg-teal-900/30',
-                'text-teal-600 dark:text-teal-400'
-              )}
-            >
-              <CubeIcon className="w-5 h-5" />
+    <div className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      <div className="space-y-4 p-4">
+        <div className="flex items-start gap-3">
+          <div className={cn('rounded-lg p-2', theme.intent.info.surface, theme.text.info)}>
+            <CubeIcon className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className={cn('font-semibold', theme.text.strong)}>{name}</h3>
+              <UpdateAvailableBadge count={newer ? 1 : 0} variant="compact" />
             </div>
-
-            <div className="flex-1 min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className={cn('text-base font-semibold', theme.text.strong)}>
-                  {container_name}
-                </h3>
-                <UpdateAvailableBadge
-                  count={update && update.update_available && !update.check_error ? 1 : 0}
-                  variant="compact"
-                />
-              </div>
-              <div className="flex items-center gap-2 mt-1">
-                <code className={cn('text-sm font-mono truncate', theme.text.muted)}>
-                  {image_name}
-                </code>
-                <button
-                  onClick={() => copyToClipboard(image_name)}
-                  className={cn(
-                    'p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800',
-                    'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
-                  )}
-                  title="Copy image name"
-                >
-                  <DocumentDuplicateIcon className="w-3.5 h-3.5" />
-                </button>
-              </div>
+            <div className={cn('font-mono text-sm', theme.text.muted)}>
+              {copyable(image, image, 'Copy image name')}
             </div>
           </div>
-
           <button
-            onClick={() => setIsExpanded(!isExpanded)}
+            type="button"
+            aria-expanded={expanded}
+            aria-label={`${expanded ? 'Hide' : 'Show'} details of ${name}`}
+            onClick={() => setExpanded(!expanded)}
             className={cn(
-              'p-1.5 rounded-lg',
-              'hover:bg-zinc-100 dark:hover:bg-zinc-800',
-              'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
+              'flex h-11 w-11 shrink-0 items-center justify-center',
+              theme.buttons.ghost,
+              theme.text.muted
             )}
           >
-            {isExpanded ? (
-              <ChevronDownIcon className="w-5 h-5" />
-            ) : (
-              <ChevronRightIcon className="w-5 h-5" />
-            )}
+            <Chevron className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Basic Image Info - Always Visible */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
-          <div>
-            <p className={cn('text-xs', theme.text.muted)}>Architecture</p>
-            <p className={cn('text-sm font-medium', theme.text.strong)}>
-              {image_info.architecture}
-            </p>
-          </div>
+        <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          <Fact label="Architecture">{info.architecture}</Fact>
+          <Fact label="OS">{info.os}</Fact>
+          <Fact label="Size">{formatBytes(info.size)}</Fact>
+          <Fact label="Created">{ago(info.created)}</Fact>
+        </dl>
 
-          <div>
-            <p className={cn('text-xs', theme.text.muted)}>OS</p>
-            <p className={cn('text-sm font-medium', theme.text.strong)}>{image_info.os}</p>
-          </div>
-
-          <div>
-            <p className={cn('text-xs', theme.text.muted)}>Size</p>
-            <p className={cn('text-sm font-medium', theme.text.strong)}>
-              {formatBytes(image_info.size)}
+        {newer && (
+          <Banner tone="info">
+            <p className="font-medium">A newer image is available in the registry</p>
+            <p className="break-all font-mono text-xs">
+              {`Running: ${update.current_repo_digest}`}
             </p>
-          </div>
-
-          <div>
-            <p className={cn('text-xs', theme.text.muted)}>Created</p>
-            <p className={cn('text-sm font-medium', theme.text.strong)}>
-              {formatCreatedTime(image_info.created)}
-            </p>
-          </div>
-        </div>
-
-        {update && update.update_available && !update.check_error && (
-          <div
-            className={cn(
-              'mt-4 rounded-lg border px-3 py-2 text-sm',
-              theme.intent.info.border,
-              theme.intent.info.surface
-            )}
-          >
-            <p className={cn('font-medium', theme.intent.info.textStrong)}>
-              A newer image is available in the registry
-            </p>
-            <div className={cn('mt-1 grid gap-1 text-xs', theme.intent.info.textMuted)}>
-              <span className="truncate" title={update.current_repo_digest}>
-                Running: <code className="font-mono">{update.current_repo_digest}</code>
-              </span>
-              <span className="truncate" title={update.latest_repo_digest}>
-                Latest: <code className="font-mono">{update.latest_repo_digest}</code>
-              </span>
-            </div>
-          </div>
+            <p className="break-all font-mono text-xs">{`Latest: ${update.latest_repo_digest}`}</p>
+          </Banner>
         )}
-
         {update?.check_error && (
-          <div
-            className={cn(
-              'mt-4 rounded-lg border px-3 py-2 text-sm',
-              theme.intent.warning.border,
-              theme.intent.warning.surface,
-              theme.intent.warning.textStrong
-            )}
-          >
-            Image update check failed: {update.check_error}
-          </div>
+          <Banner tone="warning">{`Image update check failed: ${update.check_error}`}</Banner>
         )}
       </div>
 
-      {/* Expanded Content */}
-      {isExpanded && (
-        <div className="p-4 space-y-6">
-          {/* Additional Details */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <p className={cn('text-xs', theme.text.muted)}>Image ID</p>
-              <div className="flex items-center gap-2">
-                <code className={cn('text-sm font-mono', theme.text.standard)}>
-                  {truncateImageId(imageDetails.image_id)}
-                </code>
-                <button
-                  onClick={() => copyToClipboard(imageDetails.image_id)}
-                  className={cn(
-                    'p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800',
-                    'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
-                  )}
-                  title="Copy full image ID"
-                >
-                  <DocumentDuplicateIcon className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {image_info.author && (
-              <div>
-                <p className={cn('text-xs', theme.text.muted)}>Author</p>
-                <p className={cn('text-sm', theme.text.standard)}>{image_info.author}</p>
-              </div>
-            )}
-
-            {image_info.docker_version && (
-              <div>
-                <p className={cn('text-xs', theme.text.muted)}>Docker Version</p>
-                <p className={cn('text-sm', theme.text.standard)}>{image_info.docker_version}</p>
-              </div>
-            )}
-
-            {image_info.rootfs.layers && (
-              <div>
-                <p className={cn('text-xs', theme.text.muted)}>Layers</p>
-                <p className={cn('text-sm', theme.text.standard)}>
-                  {image_info.rootfs.layers.length} layers
-                </p>
-              </div>
-            )}
+      {expanded && (
+        <div className="space-y-6 border-t border-zinc-200 p-4 dark:border-zinc-800">
+          <div className="grid gap-6 md:grid-cols-2">
+            <Section title="Image">
+              <Rows
+                values={{
+                  'Image ID': copyable(shortId(id), id, 'Copy full image ID'),
+                  'Parent image':
+                    info.parent &&
+                    copyable(shortId(info.parent), info.parent, 'Copy parent image ID'),
+                  Author: info.author,
+                  'Docker version': info.docker_version,
+                  Layers: info.rootfs.layers && String(info.rootfs.layers.length),
+                  Tags: info.repo_tags?.length ? tags(info.repo_tags) : undefined,
+                }}
+              />
+            </Section>
+            <Section title="Configuration">
+              <Rows
+                values={{
+                  User: config.user,
+                  'Working directory': config.working_dir,
+                  'Exposed ports': config.exposed_ports && tags(Object.keys(config.exposed_ports)),
+                  Entrypoint: config.entrypoint?.join(' '),
+                  Command: config.cmd?.join(' '),
+                }}
+              />
+            </Section>
           </div>
-
-          {/* Base Image Information */}
-          {(image_info.parent || image_info.repo_tags || image_info.repo_digests) && (
-            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-700">
-              <h4
-                className={cn(
-                  'text-sm font-medium mb-3 flex items-center gap-2',
-                  theme.text.strong
-                )}
-              >
-                <InformationCircleIcon className="w-4 h-4" />
-                <span>Base Image Information</span>
-              </h4>
-
-              <div className="grid grid-cols-1 gap-4">
-                {image_info.parent && (
-                  <div>
-                    <p className={cn('text-xs', theme.text.muted)}>Parent Image</p>
-                    <div className="flex items-center gap-2">
-                      <code className={cn('text-sm font-mono', theme.text.standard)}>
-                        {truncateImageId(image_info.parent)}
-                      </code>
-                      <button
-                        onClick={() => image_info.parent && copyToClipboard(image_info.parent)}
-                        className={cn(
-                          'p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800',
-                          'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
-                        )}
-                        title="Copy parent image ID"
-                      >
-                        <DocumentDuplicateIcon className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {image_info.repo_tags && image_info.repo_tags.length > 0 && (
-                  <div>
-                    <p className={cn('text-xs', theme.text.muted)}>Repository Tags</p>
-                    <div className="flex flex-wrap gap-2 mt-1">
-                      {image_info.repo_tags.map((tag: string, index: number) => (
-                        <span
-                          key={index}
-                          className={cn(
-                            'px-2 py-0.5 rounded text-xs font-medium',
-                            'bg-teal-100 dark:bg-teal-900/30',
-                            'text-teal-700 dark:text-teal-300'
-                          )}
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {image_info.repo_digests && image_info.repo_digests.length > 0 && (
-                  <div>
-                    <p className={cn('text-xs', theme.text.muted)}>Repository Digests</p>
-                    <div className="space-y-1 mt-1">
-                      {image_info.repo_digests.map((digest: string, index: number) => (
-                        <div key={index} className="flex items-center gap-2">
-                          <code
-                            className={cn('text-xs font-mono break-all truncate', theme.text.muted)}
-                            title={digest}
-                          >
-                            {digest}
-                          </code>
-                          <button
-                            onClick={() => copyToClipboard(digest)}
-                            className={cn(
-                              'p-1 rounded hover:bg-zinc-100 dark:hover:bg-zinc-800 flex-shrink-0',
-                              'text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-300'
-                            )}
-                            title="Copy digest"
-                          >
-                            <DocumentDuplicateIcon className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
+          {!!info.repo_digests?.length && (
+            <Section title="Repository digests">
+              {info.repo_digests.map((digest) => (
+                <div key={digest} className={cn('font-mono text-xs', theme.text.standard)}>
+                  {copyable(digest, digest, 'Copy digest')}
+                </div>
+              ))}
+            </Section>
           )}
-
-          {/* Configuration Details */}
-          <ImageConfigDetails config={image_info.config} />
-
-          {/* Dockerfile History */}
-          {image_history && image_history.length > 0 && (
+          <Lines
+            title="Labels"
+            lines={Object.entries(config.labels ?? {}).map(([key, value]) => `${key}=${value}`)}
+          />
+          <Lines title="Environment variables" lines={config.env ?? []} />
+          {history?.length > 0 && (
             <div>
               <button
+                type="button"
+                aria-expanded={showHistory}
                 onClick={() => setShowHistory(!showHistory)}
                 className={cn(
-                  'flex items-center gap-2 text-sm font-medium transition-colors',
-                  theme.text.standard,
-                  'hover:text-zinc-900 dark:hover:text-zinc-100'
+                  'flex min-h-11 items-center gap-2 text-sm font-medium',
+                  theme.text.standard
                 )}
               >
-                <CodeBracketIcon className="w-4 h-4" />
-                <span>Dockerfile History ({image_history.length} layers)</span>
-                {showHistory ? (
-                  <ChevronDownIcon className="w-4 h-4" />
-                ) : (
-                  <ChevronRightIcon className="w-4 h-4" />
-                )}
+                <HistoryChevron className="h-4 w-4" />
+                {`Dockerfile History (${history.length} ${history.length === 1 ? 'layer' : 'layers'})`}
               </button>
-
               {showHistory && (
-                <div className={cn('mt-4 rounded-lg p-4', 'bg-zinc-50 dark:bg-zinc-800/50')}>
-                  <div className="space-y-1 max-h-96 overflow-y-auto">
-                    {image_history.map((layer: ImageHistoryLayerType, index: number) => (
-                      <ImageHistoryLayer key={layer.id || index} layer={layer} />
-                    ))}
-                  </div>
-                </div>
+                <ol className="max-h-96 space-y-1 overflow-y-auto">
+                  {history.map((layer, index) => (
+                    <BuildStep key={index} layer={layer} />
+                  ))}
+                </ol>
               )}
             </div>
           )}
@@ -342,4 +218,4 @@ export const ContainerImageCard: React.FC<ContainerImageCardProps> = ({ imageDet
       )}
     </div>
   );
-};
+}
