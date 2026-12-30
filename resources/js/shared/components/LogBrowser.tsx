@@ -5,13 +5,13 @@ import {
   FunnelIcon,
   MagnifyingGlassIcon,
   XCircleIcon,
-  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import type { Meta } from '../../api/generated/models';
 import { messageFromApiError } from '../utils/api-errors';
 import { cn } from '../utils/cn';
 import { theme } from '../theme';
 import { Button } from './Button';
+import { DetailPanel } from './DetailPane';
 import { EmptyState } from './EmptyState';
 import { FilterChip, type ChipTone } from './FilterChip';
 import { FilterLayout } from './FilterLayout';
@@ -137,24 +137,9 @@ export function LogBrowser<T extends { id: number }>({
   );
 
   const detail = selected && (
-    <div className="flex h-full flex-col border-l border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
-      <div className="flex flex-shrink-0 items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4 py-1 dark:border-zinc-700 dark:bg-zinc-800/50">
-        <h2 className={cn('text-sm font-semibold', theme.text.strong)}>{detailTitle}</h2>
-        <button
-          type="button"
-          onClick={() => setSelected(null)}
-          aria-label="Close"
-          className={cn(
-            'flex h-11 w-11 items-center justify-center',
-            theme.buttons.ghost,
-            theme.text.muted
-          )}
-        >
-          <XMarkIcon className="h-5 w-5" />
-        </button>
-      </div>
-      <div className="flex-1 overflow-auto p-4">{renderDetail(selected)}</div>
-    </div>
+    <DetailPanel title={detailTitle} onClose={() => setSelected(null)}>
+      {renderDetail(selected)}
+    </DetailPanel>
   );
 
   const records =

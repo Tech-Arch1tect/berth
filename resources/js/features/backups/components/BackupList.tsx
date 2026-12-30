@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
-import { XMarkIcon } from '@heroicons/react/24/outline';
 import type { Run, RunSummary } from '../../../api/generated/models';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
+import { DetailPanel } from '../../../shared/components/DetailPane';
 import { LoadError } from '../../../shared/components/LoadError';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { RecordList, type RecordListColumn } from '../../../shared/components/RecordList';
@@ -101,28 +101,11 @@ export function BackupList({
         onCloseDetail={close}
         detail={
           selectedId && (
-            <div className="flex h-full flex-col border-l border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900">
-              <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 px-4 dark:border-zinc-700">
-                <h4 className={cn('text-sm font-semibold', theme.text.strong)}>Backup Details</h4>
-                <button
-                  type="button"
-                  onClick={close}
-                  aria-label="Close"
-                  className={cn(
-                    'flex h-11 w-11 items-center justify-center',
-                    theme.buttons.ghost,
-                    theme.text.muted
-                  )}
-                >
-                  <XMarkIcon className="h-5 w-5" />
-                </button>
-              </div>
-              <div className="flex-1 space-y-4 overflow-auto p-4">
-                <LoadError what="details of this backup" query={detail} />
-                {detail.isLoading && <LoadingSpinner size="md" text="Loading details..." />}
-                {detail.data && <BackupRunDetail run={detail.data} {...actions} />}
-              </div>
-            </div>
+            <DetailPanel title="Backup Details" onClose={close}>
+              <LoadError what="details of this backup" query={detail} />
+              {detail.isLoading && <LoadingSpinner size="md" text="Loading details..." />}
+              {detail.data && <BackupRunDetail run={detail.data} {...actions} />}
+            </DetailPanel>
           )
         }
       />

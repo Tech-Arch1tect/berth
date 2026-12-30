@@ -55,7 +55,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
       <div className="text-center">
         <ExclamationTriangleIcon className={cn('w-16 h-16 mx-auto mb-4', iconClasses[variant])} />
         <h3 className={cn('text-lg font-medium mb-2', theme.text.strong)}>{title}</h3>
-        <p className={cn('text-sm mb-2', theme.text.muted)}>{message}</p>
+        <p className={cn('text-sm mb-2 whitespace-pre-line', theme.text.muted)}>{message}</p>
         {showWarning && variant === 'danger' && (
           <p className={cn('text-sm mt-2 font-medium', theme.text.danger)}>
             This action cannot be undone.

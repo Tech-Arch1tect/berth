@@ -18,6 +18,7 @@ export interface Column<T> {
   render: (item: T) => React.ReactNode;
   className?: string;
   sortValue?: (item: T) => SortValue;
+  hidden?: boolean;
 }
 
 export interface TableProps<T> {
@@ -25,6 +26,7 @@ export interface TableProps<T> {
   columns: Column<T>[];
   keyExtractor: (item: T) => string;
   onRowClick?: (item: T) => void;
+  selectedKey?: string;
   isLoading?: boolean;
   emptyMessage?: string;
   emptyIcon?: React.ReactNode;
@@ -45,6 +47,7 @@ export function Table<T>({
   columns,
   keyExtractor,
   onRowClick,
+  selectedKey,
   isLoading = false,
   emptyMessage = 'No data available',
   emptyIcon,
@@ -58,6 +61,7 @@ export function Table<T>({
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<SortState | null>(null);
 
+  const shownColumns = columns.filter((column) => !column.hidden);
   const sortableColumns = columns.filter((column) => column.sortValue);
   const activeSort = useMemo<SortState | null>(() => {
     if (sort) return sort;
@@ -215,7 +219,7 @@ export function Table<T>({
           <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
             <thead className={theme.table.head}>
               <tr>
-                {columns.map((column) => {
+                {shownColumns.map((column) => {
                   const isActive = activeSort?.key === column.key;
                   return (
                     <th
@@ -263,11 +267,13 @@ export function Table<T>({
                   onClick={() => onRowClick?.(item)}
                   className={cn(
                     'transition-colors',
-                    'hover:bg-slate-50 dark:hover:bg-slate-800/50',
+                    keyExtractor(item) === selectedKey
+                      ? 'bg-teal-50 dark:bg-teal-900/20'
+                      : 'hover:bg-slate-50 dark:hover:bg-slate-800/50',
                     onRowClick && 'cursor-pointer'
                   )}
                 >
-                  {columns.map((column) => (
+                  {shownColumns.map((column) => (
                     <td key={column.key} className={theme.table.cell}>
                       {column.render(item)}
                     </td>

@@ -115,7 +115,7 @@ export function KeyValueCard({
   title,
   values,
 }: {
-  title: string;
+  title?: string;
   values?: Record<string, string> | null;
 }) {
   const entries = Object.entries(values ?? {});
