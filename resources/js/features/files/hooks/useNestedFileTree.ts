@@ -1,7 +1,9 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import type { DirectoryListing, FileEntry } from '../../../api/generated/models';
 import { getApiV1ServersServeridStacksStacknameFiles } from '../../../api/generated/files/files';
+import { messageFromApiError } from '../../../shared/utils/api-errors';
+import { isWithin, movedPath } from '../utils/movedPath';
 import { fileQueryKeys } from './useFileQueries';
 
 interface UseNestedFileTreeOptions {
@@ -11,37 +13,19 @@ interface UseNestedFileTreeOptions {
   enabled?: boolean;
 }
 
-interface UseNestedFileTreeReturn {
-  rootEntries: FileEntry[];
-  rootPath: string;
-  rootLoading: boolean;
-  rootError: Error | null;
-  expandedPaths: Set<string>;
-  selectedEntry: FileEntry | null;
-  toggleDirectory: (entry: FileEntry) => void;
-  selectEntry: (entry: FileEntry) => void;
-  isExpanded: (path: string) => boolean;
-  isLoading: (path: string) => boolean;
-  isSelected: (path: string) => boolean;
-  getChildren: (path: string) => FileEntry[];
-  refetchAll: () => void;
-}
-
 export function useNestedFileTree({
   serverid,
   stackname,
   onFileSelect,
   enabled = true,
-}: UseNestedFileTreeOptions): UseNestedFileTreeReturn {
-  const [expandedPaths, setExpandedPaths] = useState<Set<string>>(new Set());
-  const [selectedEntry, setSelectedEntry] = useState<FileEntry | null>(null);
+}: UseNestedFileTreeOptions) {
+  const [expandedPaths, setExpandedPaths] = useState<string[]>([]);
+  const [selectedPath, setSelectedPath] = useState<string | null>(null);
 
-  const expandedPathsArray = useMemo(() => Array.from(expandedPaths), [expandedPaths]);
-
-  const allPaths = useMemo(() => ['', ...expandedPathsArray], [expandedPathsArray]);
+  const paths = ['', ...expandedPaths];
 
   const queries = useQueries({
-    queries: allPaths.map((path) => ({
+    queries: paths.map((path) => ({
       queryKey: fileQueryKeys.directory(serverid, stackname, path),
       queryFn: async (): Promise<DirectoryListing> => {
         const response = await getApiV1ServersServeridStacksStacknameFiles(
@@ -60,83 +44,49 @@ export function useNestedFileTree({
     })),
   });
 
-  const rootQuery = queries[0];
-  const childQueries = queries.slice(1);
+  const [rootQuery] = queries;
+  const queryFor = (path: string) => queries[paths.indexOf(path)];
 
-  const childrenMap = useMemo(() => {
-    const map = new Map<string, FileEntry[]>();
-    expandedPathsArray.forEach((path, index) => {
-      const query = childQueries[index];
-      if (query?.data?.entries) {
-        map.set(path, query.data.entries);
-      }
-    });
-    return map;
-  }, [expandedPathsArray, childQueries]);
+  const selectEntry = (entry: FileEntry) => {
+    setSelectedPath(entry.path);
+    if (!entry.is_directory) {
+      onFileSelect(entry);
+      return;
+    }
+    setExpandedPaths((prev) =>
+      prev.includes(entry.path) ? prev.filter((path) => path !== entry.path) : [...prev, entry.path]
+    );
+  };
 
-  const loadingPaths = useMemo(() => {
-    const set = new Set<string>();
-    expandedPathsArray.forEach((path, index) => {
-      const query = childQueries[index];
-      if (query?.isLoading || query?.isFetching) {
-        set.add(path);
-      }
-    });
-    return set;
-  }, [expandedPathsArray, childQueries]);
+  const movePath = (from: string, to: string) => {
+    setExpandedPaths((prev) => [...new Set(prev.map((path) => movedPath(path, from, to)))]);
+    setSelectedPath((prev) => prev && movedPath(prev, from, to));
+  };
 
-  const toggleDirectory = useCallback((entry: FileEntry) => {
-    if (!entry.is_directory) return;
+  const removePath = (removed: string) =>
+    setExpandedPaths((prev) => prev.filter((path) => !isWithin(path, removed)));
 
-    setExpandedPaths((prev) => {
-      const next = new Set(prev);
-      if (next.has(entry.path)) {
-        next.delete(entry.path);
-      } else {
-        next.add(entry.path);
-      }
-      return next;
-    });
-  }, []);
-
-  const selectEntry = useCallback(
-    (entry: FileEntry) => {
-      setSelectedEntry(entry);
-
-      if (entry.is_directory) {
-        toggleDirectory(entry);
-      } else {
-        onFileSelect(entry);
-      }
-    },
-    [toggleDirectory, onFileSelect]
-  );
-
-  const isExpanded = useCallback((path: string) => expandedPaths.has(path), [expandedPaths]);
-
-  const isLoading = useCallback((path: string) => loadingPaths.has(path), [loadingPaths]);
-
-  const isSelected = useCallback((path: string) => selectedEntry?.path === path, [selectedEntry]);
-
-  const getChildren = useCallback((path: string) => childrenMap.get(path) || [], [childrenMap]);
-
-  const refetchAll = useCallback(() => {
-    queries.forEach((query) => query.refetch());
-  }, [queries]);
+  const getError = (path: string) => {
+    const error = queryFor(path)?.error;
+    return error ? messageFromApiError(error, 'the server did not answer') : undefined;
+  };
 
   return {
-    rootEntries: rootQuery?.data?.entries || [],
-    rootPath: rootQuery?.data?.path || '',
-    rootLoading: rootQuery?.isLoading || false,
-    rootError: rootQuery?.error || null,
-    expandedPaths,
-    selectedEntry,
-    toggleDirectory,
+    rootEntries: rootQuery.data?.entries || [],
+    rootPath: rootQuery.data?.path || '',
+    rootLoading: rootQuery.isLoading,
+    selectedEntry:
+      queries
+        .flatMap((query) => query.data?.entries ?? [])
+        .find((entry) => entry.path === selectedPath) ?? null,
     selectEntry,
-    isExpanded,
-    isLoading,
-    isSelected,
-    getChildren,
-    refetchAll,
+    movePath,
+    removePath,
+    isExpanded: (path: string) => expandedPaths.includes(path),
+    isLoading: (path: string) => queryFor(path)?.isFetching ?? false,
+    isSelected: (path: string) => selectedPath === path,
+    getChildren: (path: string) => queryFor(path)?.data?.entries ?? [],
+    getError,
+    reload: (path: string) => void queryFor(path)?.refetch(),
   };
 }

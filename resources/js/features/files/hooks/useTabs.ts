@@ -1,148 +1,114 @@
 import { useState, useCallback } from 'react';
 import type { FileContent } from '../../../api/generated/models';
 import { OpenTab } from '../types';
+import { isWithin, movedPath } from '../utils/movedPath';
 
-interface UseTabsReturn {
+interface TabState {
   tabs: OpenTab[];
   activeTabId: string | null;
-  openTab: (file: FileContent) => void;
-  refreshTab: (file: FileContent) => void;
-  closeTab: (tabId: string) => void;
-  closeOtherTabs: (tabId: string) => void;
-  closeAllTabs: () => void;
-  setActiveTab: (tabId: string) => void;
-  updateTabContent: (tabId: string, content: string) => void;
-  markTabClean: (tabId: string) => void;
 }
 
-export function useTabs(): UseTabsReturn {
-  const [tabs, setTabs] = useState<OpenTab[]>([]);
-  const [activeTabId, setActiveTabId] = useState<string | null>(null);
+const fileName = (path: string) => path.split('/').pop() || path;
 
-  const openTab = useCallback((file: FileContent) => {
-    const tabId = file.path;
-    const fileName = file.path.split('/').pop() || file.path;
+const withoutTabs = ({ tabs, activeTabId }: TabState, closes: (tab: OpenTab) => boolean) => {
+  const left = tabs.filter((tab) => !closes(tab));
+  if (left.some((tab) => tab.id === activeTabId)) return { tabs: left, activeTabId };
+  const active = tabs.findIndex((tab) => tab.id === activeTabId);
+  const position = tabs.slice(0, active).filter((tab) => !closes(tab)).length;
+  return { tabs: left, activeTabId: left[Math.min(position, left.length - 1)]?.id ?? null };
+};
 
-    setTabs((prev) => {
-      const existingTab = prev.find((t) => t.id === tabId);
-      if (existingTab) {
-        return prev;
-      }
+export function useTabs() {
+  const [state, setState] = useState<TabState>({ tabs: [], activeTabId: null });
 
-      const newTab: OpenTab = {
-        id: tabId,
-        path: file.path,
-        name: fileName,
-        content: file.content,
-        encoding: file.encoding,
-        size: file.size,
-        isDirty: false,
-        originalContent: file.content,
-      };
-
-      return [...prev, newTab];
-    });
-
-    setActiveTabId(tabId);
-  }, []);
-
-  const refreshTab = useCallback((file: FileContent) => {
-    const tabId = file.path;
-
-    setTabs((prev) =>
-      prev.map((tab) => {
+  const updateTab = useCallback((tabId: string, update: (tab: OpenTab) => Partial<OpenTab>) => {
+    setState((prev) => ({
+      ...prev,
+      tabs: prev.tabs.map((tab) => {
         if (tab.id !== tabId) return tab;
-
-        if (tab.isDirty) {
-          return {
-            ...tab,
-            originalContent: file.content,
-            size: file.size,
-            encoding: file.encoding,
-          };
-        }
-
-        return {
-          ...tab,
-          content: file.content,
-          originalContent: file.content,
-          size: file.size,
-          encoding: file.encoding,
-          isDirty: false,
-        };
-      })
-    );
-  }, []);
-
-  const closeTab = useCallback((tabId: string) => {
-    setTabs((prev) => {
-      const index = prev.findIndex((t) => t.id === tabId);
-      if (index === -1) return prev;
-
-      const newTabs = prev.filter((t) => t.id !== tabId);
-
-      setActiveTabId((currentActive) => {
-        if (currentActive !== tabId) return currentActive;
-        if (newTabs.length === 0) return null;
-
-        const newIndex = Math.min(index, newTabs.length - 1);
-        return newTabs[newIndex]?.id || null;
-      });
-
-      return newTabs;
-    });
-  }, []);
-
-  const closeOtherTabs = useCallback((tabId: string) => {
-    setTabs((prev) => prev.filter((t) => t.id === tabId));
-    setActiveTabId(tabId);
-  }, []);
-
-  const closeAllTabs = useCallback(() => {
-    setTabs([]);
-    setActiveTabId(null);
+        const next = { ...tab, ...update(tab) };
+        return { ...next, isDirty: next.content !== next.originalContent };
+      }),
+    }));
   }, []);
 
   const setActiveTab = useCallback((tabId: string) => {
-    setActiveTabId(tabId);
+    setState((prev) => ({ ...prev, activeTabId: tabId }));
   }, []);
 
-  const updateTabContent = useCallback((tabId: string, content: string) => {
-    setTabs((prev) =>
-      prev.map((tab) => {
-        if (tab.id !== tabId) return tab;
-        return {
-          ...tab,
-          content,
-          isDirty: content !== tab.originalContent,
-        };
-      })
-    );
+  const openTab = useCallback(
+    (file: FileContent) => {
+      setState(({ tabs }) => ({
+        activeTabId: file.path,
+        tabs: tabs.some((tab) => tab.id === file.path)
+          ? tabs
+          : [
+              ...tabs,
+              {
+                ...file,
+                id: file.path,
+                name: fileName(file.path),
+                isDirty: false,
+                originalContent: file.content,
+              },
+            ],
+      }));
+      updateTab(file.path, (tab) => ({
+        content: tab.isDirty ? tab.content : file.content,
+        originalContent: file.content,
+        size: file.size,
+        encoding: file.encoding,
+      }));
+    },
+    [updateTab]
+  );
+
+  const closeTabs = useCallback((tabIds: string[]) => {
+    setState((prev) => withoutTabs(prev, (tab) => tabIds.includes(tab.id)));
   }, []);
 
-  const markTabClean = useCallback((tabId: string) => {
-    setTabs((prev) =>
-      prev.map((tab) => {
-        if (tab.id !== tabId) return tab;
-        return {
-          ...tab,
-          isDirty: false,
-          originalContent: tab.content,
-        };
-      })
-    );
+  const closeTabsWithin = useCallback((path: string) => {
+    setState((prev) => withoutTabs(prev, (tab) => isWithin(tab.path, path)));
   }, []);
+
+  const moveTabs = useCallback((from: string, to: string) => {
+    setState((prev) => {
+      const { tabs, activeTabId } = withoutTabs(
+        prev,
+        (tab) => isWithin(tab.path, to) && !isWithin(tab.path, from)
+      );
+      return {
+        activeTabId: activeTabId && movedPath(activeTabId, from, to),
+        tabs: tabs.map((tab) => {
+          const path = movedPath(tab.path, from, to);
+          return { ...tab, id: path, path, name: fileName(path) };
+        }),
+      };
+    });
+  }, []);
+
+  const updateTabContent = useCallback(
+    (tabId: string, content: string) => updateTab(tabId, () => ({ content })),
+    [updateTab]
+  );
+
+  const markTabSaved = useCallback(
+    (tabId: string, content: string) =>
+      updateTab(tabId, () => ({
+        originalContent: content,
+        size: new TextEncoder().encode(content).length,
+      })),
+    [updateTab]
+  );
 
   return {
-    tabs,
-    activeTabId,
+    ...state,
     openTab,
-    refreshTab,
-    closeTab,
-    closeOtherTabs,
-    closeAllTabs,
+    closeTabs,
+    closeTabsWithin,
+    moveTabs,
     setActiveTab,
     updateTabContent,
-    markTabClean,
+    markTabSaved,
   };
 }

@@ -11,6 +11,7 @@ interface FileTreeNodeProps {
   isExpanded: boolean;
   isSelected: boolean;
   isLoading: boolean;
+  error?: string;
   children: FileEntry[];
   onSelect: (entry: FileEntry) => void;
   onContextMenu: (e: React.MouseEvent, entry: FileEntry) => void;
@@ -20,6 +21,8 @@ interface FileTreeNodeProps {
   checkExpanded: (path: string) => boolean;
   checkSelected: (path: string) => boolean;
   checkLoading: (path: string) => boolean;
+  getError: (path: string) => string | undefined;
+  onReload: (path: string) => void;
 }
 
 export const FileTreeNode: React.FC<FileTreeNodeProps> = ({
@@ -28,6 +31,7 @@ export const FileTreeNode: React.FC<FileTreeNodeProps> = ({
   isExpanded,
   isSelected,
   isLoading,
+  error,
   children,
   onSelect,
   onContextMenu,
@@ -37,6 +41,8 @@ export const FileTreeNode: React.FC<FileTreeNodeProps> = ({
   checkExpanded,
   checkSelected,
   checkLoading,
+  getError,
+  onReload,
 }) => {
   const paddingLeft = 8 + depth * 16;
   const [isDragOver, setIsDragOver] = useState(false);
@@ -266,6 +272,22 @@ export const FileTreeNode: React.FC<FileTreeNodeProps> = ({
 
       {entry.is_directory && isExpanded && (
         <div>
+          {error && (
+            <div
+              role="alert"
+              className={cn('py-1 pr-2 text-xs', theme.text.danger)}
+              style={{ paddingLeft: `${paddingLeft + 22}px` }}
+            >
+              Could not load this folder: {error}{' '}
+              <button
+                type="button"
+                onClick={() => onReload(entry.path)}
+                className={cn('font-medium underline', theme.text.info)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
           {sortedChildren.map((child) => (
             <FileTreeNode
               key={child.path}
@@ -274,6 +296,7 @@ export const FileTreeNode: React.FC<FileTreeNodeProps> = ({
               isExpanded={checkExpanded(child.path)}
               isSelected={checkSelected(child.path)}
               isLoading={checkLoading(child.path)}
+              error={getError(child.path)}
               children={getChildren(child.path)}
               onSelect={onSelect}
               onContextMenu={onContextMenu}
@@ -283,6 +306,8 @@ export const FileTreeNode: React.FC<FileTreeNodeProps> = ({
               checkExpanded={checkExpanded}
               checkSelected={checkSelected}
               checkLoading={checkLoading}
+              getError={getError}
+              onReload={onReload}
             />
           ))}
         </div>

@@ -16,6 +16,8 @@ interface FileTreeProps {
   isSelected: (path: string) => boolean;
   isLoading: (path: string) => boolean;
   getChildren: (path: string) => FileEntry[];
+  getError: (path: string) => string | undefined;
+  onReload: (path: string) => void;
 }
 
 export const FileTree: React.FC<FileTreeProps> = ({
@@ -30,6 +32,8 @@ export const FileTree: React.FC<FileTreeProps> = ({
   isSelected,
   isLoading,
   getChildren,
+  getError,
+  onReload,
 }) => {
   const sortedEntries = React.useMemo(() => {
     return [...entries].sort((a, b) => {
@@ -118,6 +122,7 @@ export const FileTree: React.FC<FileTreeProps> = ({
           isExpanded={isExpanded(entry.path)}
           isSelected={isSelected(entry.path)}
           isLoading={isLoading(entry.path)}
+          error={getError(entry.path)}
           children={getChildren(entry.path)}
           onSelect={onSelect}
           onContextMenu={onContextMenu}
@@ -127,6 +132,8 @@ export const FileTree: React.FC<FileTreeProps> = ({
           checkExpanded={isExpanded}
           checkSelected={isSelected}
           checkLoading={isLoading}
+          getError={getError}
+          onReload={onReload}
         />
       ))}
 

@@ -18,6 +18,7 @@ interface FileOperationModalProps {
   operation: FileOperation | null;
   selectedFile: FileEntry | null;
   targetDirectory: string;
+  unsavedFiles?: string[];
   onClose: () => void;
   onConfirm: (
     data: CreateDirectoryRequest | WriteFileRequest | RenameRequest | CopyRequest | DeleteRequest2
@@ -30,6 +31,7 @@ export const FileOperationModal: React.FC<FileOperationModalProps> = ({
   operation,
   selectedFile,
   targetDirectory,
+  unsavedFiles = [],
   onClose,
   onConfirm,
   getDirectoryStats,
@@ -143,11 +145,8 @@ export const FileOperationModal: React.FC<FileOperationModalProps> = ({
 
         case 'rename': {
           if (!selectedFile) return;
-          const newPath = selectedFile.path.replace(selectedFile.name, inputValue);
-          await onConfirm({
-            old_path: selectedFile.path,
-            new_path: newPath,
-          } as RenameRequest);
+          const parent = selectedFile.path.slice(0, selectedFile.path.lastIndexOf('/') + 1);
+          await onConfirm({ old_path: selectedFile.path, new_path: parent + inputValue });
           break;
         }
 
@@ -267,6 +266,11 @@ export const FileOperationModal: React.FC<FileOperationModalProps> = ({
               {selectedFile?.is_directory && (
                 <span className={cn('block text-sm mt-2', theme.text.danger)}>
                   This will permanently delete the directory and all its contents.
+                </span>
+              )}
+              {unsavedFiles.length > 0 && (
+                <span className={cn('block text-sm mt-2', theme.text.danger)}>
+                  Your unsaved changes to {unsavedFiles.join(', ')} will be lost too.
                 </span>
               )}
             </p>

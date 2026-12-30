@@ -45,11 +45,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
     showToast.error(error);
   }, []);
 
-  const files = useFiles({
-    serverid,
-    stackname,
-    onError: handleError,
-  });
+  const files = useFiles({ serverid, stackname });
 
   const mutations = useFileMutations({ serverid, stackname });
 
@@ -57,6 +53,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
     serverid: String(serverid),
     stackname,
     onOperationComplete: (success, exitCode) => {
+      mutations.invalidateDirectory('');
       if (success) {
         showToast.success('Archive operation completed successfully');
       } else {
@@ -147,18 +144,6 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
     [currentOperation, mutations]
   );
 
-  const handleFileSave = useCallback(
-    async (data: WriteFileRequest) => {
-      try {
-        await mutations.writeFile.mutateAsync(data);
-      } catch (error) {
-        console.error('Failed to save file:', error);
-        throw error;
-      }
-    },
-    [mutations]
-  );
-
   const handleDownload = useCallback(
     async (entry: FileEntry) => {
       if (!canRead) {
@@ -170,8 +155,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
         await files.downloadFile(entry.path, entry.name);
         showToast.success(`Downloaded ${entry.name} successfully`);
       } catch (error) {
-        console.error('Failed to download file:', error);
-        showToast.error(`Failed to download ${entry.name}`);
+        showToast.error(messageFromApiError(error, `Failed to download ${entry.name}`));
       }
     },
     [files.downloadFile, canRead]
@@ -195,8 +179,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
         setCurrentOperation(null);
         setSelectedFile(null);
       } catch (error) {
-        console.error('Failed to change permissions:', error);
-        throw error;
+        showToast.error(messageFromApiError(error, 'Failed to change permissions'));
       } finally {
         setLoading(false);
       }
@@ -214,8 +197,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
         setCurrentOperation(null);
         setSelectedFile(null);
       } catch (error) {
-        console.error('Failed to change ownership:', error);
-        throw error;
+        showToast.error(messageFromApiError(error, 'Failed to change ownership'));
       } finally {
         setLoading(false);
       }
@@ -255,8 +237,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
 
         setIsArchiveModalOpen(false);
       } catch (error) {
-        console.error('Failed to start archive creation:', error);
-        showToast.error('Failed to start archive creation');
+        showToast.error(messageFromApiError(error, 'Failed to start archive creation'));
       }
     },
     [operations.startOperation, selectedFile, targetDirectory]
@@ -287,8 +268,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
 
         setIsArchiveModalOpen(false);
       } catch (error) {
-        console.error('Failed to start archive extraction:', error);
-        showToast.error('Failed to start archive extraction');
+        showToast.error(messageFromApiError(error, 'Failed to start archive extraction'));
       }
     },
     [operations.startOperation]
@@ -338,7 +318,6 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
 
     handleFileOperation,
     handleOperationConfirm,
-    handleFileSave,
     handleDownload,
     handleFileUpload,
     handleChmodConfirm,
@@ -352,6 +331,7 @@ export function useFileManager({ serverid, stackname, canRead, canWrite }: UseFi
     closeChownModal,
     closeArchiveModal,
 
+    readFile: files.readFile,
     getDirectoryStats: files.getDirectoryStats,
     listDirectory: mutations.listDirectory,
   };

@@ -20,6 +20,8 @@ function dragImageFor(name: string): HTMLElement {
       checkExpanded={() => false}
       checkSelected={() => false}
       checkLoading={() => false}
+      getError={() => undefined}
+      onReload={() => {}}
     >
       {[]}
     </FileTreeNode>
