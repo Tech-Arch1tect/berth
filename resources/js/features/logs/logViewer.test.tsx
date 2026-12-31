@@ -96,6 +96,26 @@ it('asks for the whole stack at once and explains a refusal', async () => {
   expect(messages()).toEqual(['up']);
 });
 
+it('names the container only where lines of several are mixed, but always copies it', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+  open(() => logs(entry('27', 'up')), { service: 'a' });
+  await pass(10);
+  expect(shown()[0]).toContain('web-a-1');
+  fireEvent.change(screen.getByLabelText('Container'), { target: { value: 'web-a-1' } });
+  await pass(10);
+  expect(shown()[0]).not.toContain('web-a-1');
+  cleanup();
+
+  open(() => logs(entry('27', 'up')), { containers: ['web-a-1'] });
+  await pass(10);
+  expect(shown()[0]).not.toContain('web-a-1');
+  fireEvent.click(screen.getByRole('button', { name: 'Timestamps' }));
+  expect(shown()).toEqual(['up']);
+  await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy logs' })));
+  expect(writeText.mock.calls[0][0]).toMatch(/\[LOG\] \[web-a-1\] up$/);
+});
+
 it('hides timestamps without asking again', async () => {
   const { requests } = open(() => logs(entry('27.25', 'up')), { containers: ['web-a-1'] });
   await pass(10);

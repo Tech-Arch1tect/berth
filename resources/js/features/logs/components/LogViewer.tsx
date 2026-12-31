@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  AdjustmentsHorizontalIcon,
   ArrowDownIcon,
   ArrowPathIcon,
   ClockIcon,
@@ -22,6 +23,8 @@ const LEVELS: { value: string; label: string; tone: ChipTone }[] = [
   { value: 'warn', label: 'warn', tone: 'warning' },
   { value: 'info', label: 'info', tone: 'info' },
 ];
+
+const DEFAULT_LINES = '100';
 
 const LINES = {
   50: 'Last 50 lines',
@@ -87,16 +90,19 @@ interface LogViewerProps {
 export default function LogViewer({ containers, service }: LogViewerProps) {
   const { serverId, stackName } = useServerStack();
   const [container, setContainer] = useState('');
-  const [tail, setTail] = useState('100');
+  const [tail, setTail] = useState(DEFAULT_LINES);
   const [since, setSince] = useState('');
   const [live, setLive] = useState(false);
   const [timestamps, setTimestamps] = useState(true);
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState('');
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const outputRef = useRef<HTMLDivElement>(null);
   const following = useRef(true);
 
   const names = containers.map(({ name }) => name);
+  const mixed = names.length > 1 && !container;
+  const changed = [tail !== DEFAULT_LINES, since, container, !timestamps].filter(Boolean).length;
   const query = useStackLogs({
     serverid: serverId,
     stackname: stackName,
@@ -193,27 +199,42 @@ export default function LogViewer({ containers, service }: LogViewerProps) {
             placeholder="Search logs..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            className={cn(field, 'basis-full lg:max-w-md lg:flex-1')}
+            className={cn(field, 'flex-1 sm:basis-full lg:max-w-md lg:basis-0')}
           />
-          <Choice label="Lines" value={tail} options={LINES} onChange={setTail} />
-          <Choice label="Period" value={since} options={PERIODS} onChange={setSince} />
-          {names.length > 1 && (
-            <Choice
-              label="Container"
-              value={container}
-              options={{ '': 'All containers', ...Object.fromEntries(names.map((n) => [n, n])) }}
-              onChange={setContainer}
-            />
-          )}
           <Button
-            tone={timestamps ? 'primary' : 'secondary'}
-            icon={ClockIcon}
-            aria-pressed={timestamps}
-            className={HALF_ON_PHONES}
-            onClick={() => setTimestamps(!timestamps)}
+            icon={AdjustmentsHorizontalIcon}
+            aria-expanded={optionsOpen}
+            className="sm:hidden"
+            onClick={() => setOptionsOpen(!optionsOpen)}
           >
-            Timestamps
+            {changed > 0 ? `Options (${changed})` : 'Options'}
           </Button>
+          <div
+            className={cn(
+              'basis-full flex-wrap gap-1.5 sm:contents',
+              optionsOpen ? 'flex' : 'hidden'
+            )}
+          >
+            <Choice label="Lines" value={tail} options={LINES} onChange={setTail} />
+            <Choice label="Period" value={since} options={PERIODS} onChange={setSince} />
+            {names.length > 1 && (
+              <Choice
+                label="Container"
+                value={container}
+                options={{ '': 'All containers', ...Object.fromEntries(names.map((n) => [n, n])) }}
+                onChange={setContainer}
+              />
+            )}
+            <Button
+              tone={timestamps ? 'primary' : 'secondary'}
+              icon={ClockIcon}
+              aria-pressed={timestamps}
+              className={HALF_ON_PHONES}
+              onClick={() => setTimestamps(!timestamps)}
+            >
+              Timestamps
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -236,7 +257,7 @@ export default function LogViewer({ containers, service }: LogViewerProps) {
           <div
             key={index}
             data-testid="log-line"
-            className="flex items-start gap-2 px-1 py-0.5 hover:bg-zinc-200 dark:hover:bg-zinc-900/50"
+            className="flex flex-wrap items-start gap-x-2 px-1 py-1 hover:bg-zinc-200 sm:flex-nowrap sm:py-0.5 dark:hover:bg-zinc-900/50"
           >
             {timestamps && (
               <span
@@ -251,14 +272,17 @@ export default function LogViewer({ containers, service }: LogViewerProps) {
                 {entry.level[0]}
               </span>
             )}
-            {entry.source && (
-              <span className={cn('shrink-0 select-none', theme.text.subtle)}>
-                [{entry.source}]
+            {mixed && entry.source && (
+              <span className={cn('min-w-0 select-none break-all sm:shrink-0', theme.text.subtle)}>
+                {entry.source}
               </span>
             )}
             <span
               data-testid="log-message"
-              className={cn('min-w-0 flex-1 whitespace-pre-wrap break-all', theme.text.standard)}
+              className={cn(
+                'min-w-0 basis-full whitespace-pre-wrap [overflow-wrap:anywhere] sm:flex-1 sm:basis-0',
+                theme.text.standard
+              )}
             >
               {entry.message}
             </span>
