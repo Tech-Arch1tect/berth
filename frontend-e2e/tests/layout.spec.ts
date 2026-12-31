@@ -115,6 +115,7 @@ test('the theme button says what it does', async ({ page, api, auth }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Switch to dark' }).click();
   await expect(page.locator('html')).toHaveClass(/dark/);
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark');
   await page.getByRole('button', { name: 'Collapse sidebar' }).click();
   await page.getByRole('button', { name: 'Switch to light' }).click();
   await expect(page.locator('html')).not.toHaveClass(/dark/);
