@@ -8,6 +8,7 @@ import { AuthProvider } from './shared/auth/auth-context';
 import { OperationsProvider } from './features/operations/contexts/OperationsContext';
 import { TerminalPanelProvider } from './features/terminal/contexts/TerminalPanelContext';
 import { TerminalPanel } from './features/terminal/components/TerminalPanel';
+import { PageError, PageNotFound } from './shared/errors/ErrorPages';
 import { registerServiceWorker } from './shared/pwa/register-sw';
 
 const queryClient = new QueryClient({
@@ -24,6 +25,8 @@ const router = createRouter({
   routeTree,
   defaultPreload: 'intent',
   scrollRestoration: true,
+  defaultErrorComponent: PageError,
+  defaultNotFoundComponent: PageNotFound,
 });
 
 declare module '@tanstack/react-router' {

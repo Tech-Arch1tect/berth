@@ -1,21 +1,21 @@
 import { test, expect } from '../fixtures/test';
 
 test.describe('admin access control', () => {
-  test('non-admin sees 403 page on /admin/users', async ({ page, api, auth }) => {
+  test('non-admin is refused on /admin/users', async ({ page, api, auth }) => {
     const user = await api.seedUser();
     await auth.loginDirectly(user);
 
     await page.goto('/admin/users');
-    await expect(page.getByRole('heading', { name: '403' })).toBeVisible();
-    await expect(page.getByText(/insufficient permissions/i)).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Access Denied' })).toBeVisible();
+    await expect(page.getByText('Only administrators can open this page.')).toBeVisible();
   });
 
-  test('non-admin sees 403 page on /admin/servers', async ({ page, api, auth }) => {
+  test('non-admin is refused on /admin/servers', async ({ page, api, auth }) => {
     const user = await api.seedUser();
     await auth.loginDirectly(user);
 
     await page.goto('/admin/servers');
-    await expect(page.getByRole('heading', { name: '403' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Access Denied' })).toBeVisible();
   });
 
   test('unauthenticated visit to an admin route redirects to login', async ({ page, api }) => {

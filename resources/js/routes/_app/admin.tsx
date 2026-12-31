@@ -1,12 +1,12 @@
 import { createFileRoute, Outlet } from '@tanstack/react-router';
-import GenericError from '../../shared/errors/pages/Generic';
+import { AdminOnly } from '../../shared/errors/ErrorPages';
 import { useAuth } from '../../shared/auth/auth-context';
 import { userIsAdmin } from '../../shared/auth/roles';
 
 function AdminShell() {
   const { user } = useAuth();
   if (!userIsAdmin(user)) {
-    return <GenericError code={403} message="Insufficient permissions" />;
+    return <AdminOnly />;
   }
   return <Outlet />;
 }
