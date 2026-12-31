@@ -9,6 +9,17 @@ export interface StackFilters {
   exclude?: string[];
 }
 
+export interface StackListPlace {
+  scope: 'all' | 'one';
+  filters: StackFilters;
+}
+
+declare module '@tanstack/react-router' {
+  interface HistoryState {
+    stackList?: StackListPlace;
+  }
+}
+
 const HEALTHS: StackHealth[] = ['healthy', 'starting', 'unhealthy'];
 
 export const parseStackFilters = (search: Record<string, unknown>): StackFilters => {

@@ -107,7 +107,7 @@ export default function StackDetails() {
     }).href;
 
   const select = (next: SidebarSelection) =>
-    void navigate({ search: searchFor(next), resetScroll: false });
+    void navigate({ search: searchFor(next), state: true, resetScroll: false });
 
   if (!server) return <ServerPending query={serverQuery} />;
 

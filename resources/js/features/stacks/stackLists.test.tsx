@@ -115,11 +115,19 @@ const click = async (role: string, name: string | RegExp) => {
 
 beforeEach(() => {
   localStorage.clear();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      disconnect() {}
+    }
+  );
   window.scrollTo = vi.fn();
   vi.useFakeTimers({ shouldAdvanceTime: true });
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 

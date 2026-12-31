@@ -27,7 +27,7 @@ export default function ServerStacks() {
           ]}
         />
       </div>
-      <ServerNavigation serverId={serverid} className="shrink-0" />
+      <ServerNavigation serverId={serverid} />
       <div className="min-h-0 flex-1">
         <StackList
           title={`${server.name} - Docker Stacks`}

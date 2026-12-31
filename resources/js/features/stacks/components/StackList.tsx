@@ -114,7 +114,12 @@ export function StackList({
           className={cn('grid gap-6 md:grid-cols-2 lg:grid-cols-3', compact && 'xl:grid-cols-4')}
         >
           {shown.map((stack) => (
-            <StackCard key={`${stack.server_id}-${stack.name}`} stack={stack} compact={compact} />
+            <StackCard
+              key={`${stack.server_id}-${stack.name}`}
+              stack={stack}
+              compact={compact}
+              list={{ scope, filters }}
+            />
           ))}
         </div>
       );

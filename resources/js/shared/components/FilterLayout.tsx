@@ -1,8 +1,9 @@
 import { useState, type FC, type ReactNode } from 'react';
-import { FunnelIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { FunnelIcon } from '@heroicons/react/24/outline';
 import { cn } from '../utils/cn';
 import { theme } from '../theme';
 import { useIsDesktop } from '../hooks/useMediaQuery';
+import { Sheet } from './Sheet';
 
 interface FilterLayoutProps {
   toolbar: ReactNode;
@@ -64,43 +65,22 @@ export const FilterLayout: FC<FilterLayoutProps> = ({
       )}
 
       {!isDesktop && sheetOpen && (
-        <div className="fixed inset-0 z-[60]">
-          <button
-            type="button"
-            aria-label="Close filters"
-            onClick={() => setSheetOpen(false)}
-            className="absolute inset-0 bg-black/40"
-          />
-          <div className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col rounded-t-2xl bg-white shadow-xl dark:bg-zinc-900">
-            <div className="flex flex-shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-              <span className="text-sm font-bold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-                Filters
-              </span>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setSheetOpen(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-              >
-                <XMarkIcon className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-              {filters}
-            </div>
-
-            <div className="flex-shrink-0 border-t border-zinc-200 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] dark:border-zinc-800">
-              <button
-                type="button"
-                onClick={() => setSheetOpen(false)}
-                className={cn('w-full min-h-[44px]', theme.buttons.primary)}
-              >
-                Done
-              </button>
-            </div>
+        <Sheet
+          label="Filters"
+          onClose={() => setSheetOpen(false)}
+          header={<span className={cn('font-semibold', theme.text.strong)}>Filters</span>}
+        >
+          {filters}
+          <div className="sticky bottom-0 border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
+            <button
+              type="button"
+              onClick={() => setSheetOpen(false)}
+              className={cn('w-full min-h-[44px]', theme.buttons.primary)}
+            >
+              Done
+            </button>
           </div>
-        </div>
+        </Sheet>
       )}
     </div>
   );

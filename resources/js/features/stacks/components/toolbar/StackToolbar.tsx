@@ -1,5 +1,5 @@
 import { useState, type ComponentType, type MouseEvent } from 'react';
-import { Link } from '@tanstack/react-router';
+import { Link, useLocation } from '@tanstack/react-router';
 import {
   ArrowDownTrayIcon,
   ArrowPathIcon,
@@ -65,10 +65,14 @@ export function StackToolbar({
   const [docsMenu, setDocsMenu] = useState<MenuPosition | null>(null);
   const { permissions } = stack;
   const lost = stack.connectionStatus === 'disconnected' || stack.connectionStatus === 'error';
-  const toStacks = {
+  const list = useLocation({ select: ({ state }) => state.stackList });
+  const fromAll = list?.scope === 'all';
+  const toServer = {
     to: '/servers/$serverid/stacks',
     params: { serverid: String(serverId) },
+    search: fromAll ? {} : (list?.filters ?? {}),
   } as const;
+  const toList = fromAll ? ({ to: '/stacks', search: list.filters } as const) : toServer;
   const separator = <ChevronRightIcon className={cn('h-4 w-4 shrink-0', theme.text.subtle)} />;
 
   return (
@@ -83,8 +87,8 @@ export function StackToolbar({
         className="flex min-w-0 flex-1 items-center gap-2 lg:flex-initial"
       >
         <Link
-          {...toStacks}
-          aria-label={`Back to ${serverName} stacks`}
+          {...toList}
+          aria-label={`Back to ${fromAll ? 'all' : serverName} stacks`}
           className={cn(
             'flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center lg:hidden',
             theme.text.standard
@@ -97,7 +101,7 @@ export function StackToolbar({
             <HomeIcon className="h-4 w-4" />
           </Link>
           {separator}
-          <Link {...toStacks} className="truncate text-sm font-medium hover:text-teal-600">
+          <Link {...toServer} className="truncate text-sm font-medium hover:text-teal-600">
             {serverName}
           </Link>
           {separator}

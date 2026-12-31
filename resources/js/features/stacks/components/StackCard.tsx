@@ -12,6 +12,7 @@ import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { UpdateAvailableBadge } from '../../image-updates/components/UpdateAvailableBadge';
 import { useStackImageUpdates } from '../../image-updates/hooks/useStackImageUpdates';
+import type { StackListPlace } from '../utils/stackFilters';
 import { getStackStatusInfo } from '../utils/statusHelpers';
 
 const TONES = {
@@ -32,7 +33,13 @@ const TONES = {
   },
 };
 
-export function StackCard({ stack, compact }: { stack: Stack; compact: boolean }) {
+interface StackCardProps {
+  stack: Stack;
+  compact: boolean;
+  list: StackListPlace;
+}
+
+export function StackCard({ stack, compact, list }: StackCardProps) {
   const { updateCount } = useStackImageUpdates({
     serverid: stack.server_id,
     stackname: stack.name,
@@ -62,6 +69,7 @@ export function StackCard({ stack, compact }: { stack: Stack; compact: boolean }
     <Link
       to="/servers/$serverid/stacks/$stackname"
       params={{ serverid: String(stack.server_id), stackname: stack.name }}
+      state={{ stackList: list }}
       title={compact ? status : undefined}
       className={
         compact

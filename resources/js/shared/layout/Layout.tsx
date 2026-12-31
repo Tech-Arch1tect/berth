@@ -1,429 +1,205 @@
-import { Link, useLocation } from '@tanstack/react-router';
-import { ReactNode, useState } from 'react';
+import { useLocation } from '@tanstack/react-router';
+import { useState, type ReactNode } from 'react';
 import {
-  SunIcon,
-  MoonIcon,
-  HomeIcon,
-  ServerIcon,
-  CloudArrowUpIcon,
-  UsersIcon,
-  ShieldCheckIcon,
-  UserCircleIcon,
-  ComputerDesktopIcon,
   ArrowLeftOnRectangleIcon,
-  XMarkIcon,
-  ArchiveBoxIcon,
-  ClipboardDocumentListIcon,
-  ArrowUpTrayIcon,
-  ArrowPathIcon,
-  ShieldExclamationIcon,
-  CircleStackIcon,
-  KeyIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   EllipsisHorizontalIcon,
-  CalendarDaysIcon,
-  SignalIcon,
-  BellAlertIcon,
+  MoonIcon,
+  ServerIcon,
+  SunIcon,
 } from '@heroicons/react/24/outline';
 import { useGetApiV1Version } from '../../api/generated/system/system';
-import { useAuth } from '../auth/auth-context';
-import { userIsAdmin } from '../auth/roles';
-import { useDarkMode } from '../hooks/useDarkMode';
-import { useOperationsContext } from '../../features/operations/contexts/OperationsContext';
 import {
   OperationsDock,
-  OPERATIONS_DOCK_STRIP_HEIGHT,
   OPERATIONS_DOCK_EXPANDED_HEIGHT,
+  OPERATIONS_DOCK_STRIP_HEIGHT,
 } from '../../features/operations/components/OperationsDock';
+import { useOperationsContext } from '../../features/operations/contexts/OperationsContext';
 import { useTerminalPanel } from '../../features/terminal/contexts/TerminalPanelContext';
+import { useAuth } from '../auth/auth-context';
+import { userIsAdmin } from '../auth/roles';
+import { Sheet } from '../components/Sheet';
+import { useDarkMode } from '../hooks/useDarkMode';
 import { useIsDesktop } from '../hooks/useMediaQuery';
 import { theme } from '../theme';
 import { cn } from '../utils/cn';
 import { StorageManager } from '../utils/storage';
-
-interface LayoutProps {
-  children: ReactNode;
-}
-
-interface NavItem {
-  name: string;
-  href: string;
-  icon: React.ComponentType<{ className?: string }>;
-  isActive: (pathname: string) => boolean;
-}
-
-const primaryNavigation: NavItem[] = [
-  { name: 'Dashboard', href: '/', icon: HomeIcon, isActive: (p) => p === '/' },
-  {
-    name: 'Stacks',
-    href: '/stacks',
-    icon: CircleStackIcon,
-    isActive: (p) => p.startsWith('/stacks') || p.startsWith('/servers'),
-  },
-  {
-    name: 'Backups',
-    href: '/backups',
-    icon: ArchiveBoxIcon,
-    isActive: (p) => p.startsWith('/backups'),
-  },
-  {
-    name: 'Schedules',
-    href: '/schedules',
-    icon: CalendarDaysIcon,
-    isActive: (p) => p.startsWith('/schedules'),
-  },
-  {
-    name: 'Activity',
-    href: '/operation-logs',
-    icon: ClipboardDocumentListIcon,
-    isActive: (p) => p.startsWith('/operation-logs'),
-  },
-];
-
-const accountNavigation: NavItem[] = [
-  { name: 'Profile', href: '/profile', icon: UserCircleIcon, isActive: (p) => p === '/profile' },
-  {
-    name: 'Sessions',
-    href: '/sessions',
-    icon: ComputerDesktopIcon,
-    isActive: (p) => p === '/sessions',
-  },
-  {
-    name: 'API Keys',
-    href: '/api-keys',
-    icon: KeyIcon,
-    isActive: (p) => p.startsWith('/api-keys'),
-  },
-];
-
-const adminNavigation: NavItem[] = [
-  {
-    name: 'Servers',
-    href: '/admin/servers',
-    icon: ServerIcon,
-    isActive: (p) => p.startsWith('/admin/servers'),
-  },
-  {
-    name: 'S3 Buckets',
-    href: '/admin/s3-buckets',
-    icon: CloudArrowUpIcon,
-    isActive: (p) => p.startsWith('/admin/s3-buckets'),
-  },
-  {
-    name: 'Monitoring',
-    href: '/admin/monitoring',
-    icon: SignalIcon,
-    isActive: (p) => p.startsWith('/admin/monitoring'),
-  },
-  {
-    name: 'Notifications',
-    href: '/admin/notifications',
-    icon: BellAlertIcon,
-    isActive: (p) => p.startsWith('/admin/notifications'),
-  },
-  {
-    name: 'Users',
-    href: '/admin/users',
-    icon: UsersIcon,
-    isActive: (p) => p.startsWith('/admin/users'),
-  },
-  {
-    name: 'Roles',
-    href: '/admin/roles',
-    icon: ShieldCheckIcon,
-    isActive: (p) => p.startsWith('/admin/roles'),
-  },
-  {
-    name: 'Migration',
-    href: '/admin/migration',
-    icon: ArrowUpTrayIcon,
-    isActive: (p) => p.startsWith('/admin/migration'),
-  },
-  {
-    name: 'Operation Logs',
-    href: '/admin/operation-logs',
-    icon: ClipboardDocumentListIcon,
-    isActive: (p) => p.startsWith('/admin/operation-logs'),
-  },
-  {
-    name: 'Security Audit',
-    href: '/admin/security-audit-logs',
-    icon: ShieldExclamationIcon,
-    isActive: (p) => p.startsWith('/admin/security-audit-logs'),
-  },
-  {
-    name: 'Agent Updates',
-    href: '/admin/agent-update',
-    icon: ArrowPathIcon,
-    isActive: (p) => p.startsWith('/admin/agent-update'),
-  },
-];
-const MOBILE_TAB_NAMES = ['Dashboard', 'Stacks', 'Activity'];
+import {
+  accountNavigation,
+  adminNavigation,
+  isCurrent,
+  phoneBarItem,
+  primaryNavigation,
+  type NavBadge,
+  type NavItem,
+} from './navigation';
+import { NavLink } from './NavLink';
 
 const TAB_BAR_CLEARANCE = 'pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0';
+const line = 'border-zinc-200 dark:border-zinc-800';
+const barItems = primaryNavigation.filter((item) => item.onPhoneBar);
+const otherItems = primaryNavigation.filter((item) => !item.onPhoneBar);
 
-export default function Layout({ children }: LayoutProps) {
+export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const { isDark, toggleDarkMode } = useDarkMode();
   const [moreOpen, setMoreOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(() =>
-    StorageManager.sidebar.isCollapsed()
-  );
-  const terminalPanel = useTerminalPanel();
+  const [collapsed, setCollapsed] = useState(() => StorageManager.sidebar.isCollapsed());
+  const { state: terminal } = useTerminalPanel();
   const isDesktop = useIsDesktop();
   const { operations, dockState, setDockState } = useOperationsContext();
   const runningCount = operations.filter((op) => op.running).length;
-  const completedCount = operations.length - runningCount;
   const opsBadge =
-    runningCount > 0
-      ? { count: runningCount, live: true }
-      : completedCount > 0
-        ? { count: completedCount, live: false }
-        : undefined;
+    operations.length > 0
+      ? { count: runningCount || operations.length, live: runningCount > 0 }
+      : undefined;
 
   const [prevRunningCount, setPrevRunningCount] = useState(0);
   if (runningCount !== prevRunningCount) {
     setPrevRunningCount(runningCount);
-    if (runningCount > prevRunningCount) {
-      setDockState('expanded');
-    }
+    if (runningCount > prevRunningCount) setDockState('expanded');
   }
 
   const dockExpanded = dockState === 'expanded';
   const dockVisible = operations.length > 0 && dockState !== 'hidden';
-  const dockReservedHeight = dockVisible
-    ? dockExpanded
-      ? OPERATIONS_DOCK_EXPANDED_HEIGHT
-      : OPERATIONS_DOCK_STRIP_HEIGHT
-    : 0;
-  const terminalReservedHeight =
-    terminalPanel.state.isOpen && terminalPanel.state.tabs.length > 0
-      ? terminalPanel.state.height
-      : 0;
-  const dockBottomOffset = isDesktop
-    ? `${terminalReservedHeight}px`
-    : `calc(4rem + env(safe-area-inset-bottom) + ${terminalReservedHeight}px)`;
+  const dockHeight = dockExpanded ? OPERATIONS_DOCK_EXPANDED_HEIGHT : OPERATIONS_DOCK_STRIP_HEIGHT;
+  const terminalHeight = terminal.isOpen && terminal.tabs.length > 0 ? terminal.height : 0;
 
   const { data: versionResponse } = useGetApiV1Version();
   const appVersion = versionResponse?.data?.version ?? 'dev';
 
-  const toggleSidebarCollapse = () => {
-    const newValue = !sidebarCollapsed;
-    setSidebarCollapsed(newValue);
-    StorageManager.sidebar.setCollapsed(newValue);
-  };
-
-  const isAdmin = userIsAdmin(user);
-  const adminItems = isAdmin ? adminNavigation : [];
-  const mobileTabs = primaryNavigation.filter((item) => MOBILE_TAB_NAMES.includes(item.name));
-  const morePrimaryItems = primaryNavigation.filter(
-    (item) => !MOBILE_TAB_NAMES.includes(item.name)
-  );
-  const moreItems = [...morePrimaryItems, ...accountNavigation, ...adminItems];
-  const moreIsActive = moreItems.some((item) => item.isActive(pathname));
-
-  const handleLogout = () => {
-    void logout();
-  };
-
   if (!user) return null;
 
-  const sidebarLink = (item: NavItem, badge?: { count: number; live: boolean }) => {
-    const Icon = item.icon;
-    const isActive = item.isActive(pathname);
-    return (
-      <Link
-        key={item.name}
-        to={item.href}
-        className={cn(
-          theme.navigation.itemBase,
-          isActive ? theme.navigation.itemActive : theme.navigation.itemInactive,
-          sidebarCollapsed && 'lg:justify-center lg:px-0'
-        )}
-        title={sidebarCollapsed ? item.name : undefined}
-      >
-        <span className="relative">
-          <Icon
-            className={cn(
-              theme.navigation.iconBase,
-              isActive ? theme.navigation.iconActive : theme.navigation.iconInactive,
-              sidebarCollapsed && 'lg:mr-0'
-            )}
-          />
-          {badge && sidebarCollapsed && (
-            <span
+  const groups: { title?: string; items: NavItem[] }[] = [
+    { items: isDesktop ? primaryNavigation : otherItems },
+    { title: 'Account', items: accountNavigation },
+    ...(userIsAdmin(user) ? [{ title: 'Admin', items: adminNavigation }] : []),
+  ];
+  const rail = isDesktop && collapsed;
+  const closeMore = () => setMoreOpen(false);
+
+  const menu = (
+    <nav aria-label="Pages" className="space-y-1">
+      {groups.map(({ title, items }) => (
+        <div key={title ?? 'main'} className="space-y-1">
+          {title && rail && <div className={cn('my-2 border-t', line)} />}
+          {title && !rail && (
+            <p
               className={cn(
-                'absolute -right-1 -top-1 hidden h-2.5 w-2.5 rounded-full lg:block',
-                badge.live ? 'animate-pulse bg-teal-500' : 'bg-zinc-400 dark:bg-zinc-500'
-              )}
-            />
-          )}
-        </span>
-        <span className={cn(sidebarCollapsed && 'lg:hidden')}>{item.name}</span>
-        {badge && (
-          <span
-            className={cn(
-              'ml-auto flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums',
-              badge.live
-                ? 'bg-teal-100 text-teal-700 dark:bg-teal-900/40 dark:text-teal-300'
-                : 'bg-zinc-200 text-zinc-600 dark:bg-zinc-700 dark:text-zinc-300',
-              sidebarCollapsed && 'lg:hidden'
-            )}
-          >
-            {badge.live && <ArrowPathIcon className="h-3 w-3 animate-spin" />}
-            {badge.count}
-          </span>
-        )}
-        {isActive && !sidebarCollapsed && !badge && <div className={theme.navigation.indicator} />}
-      </Link>
-    );
-  };
-
-  const sidebarGroupHeader = (label: string) =>
-    sidebarCollapsed ? (
-      <div className="my-2 border-t border-zinc-200 dark:border-zinc-800" />
-    ) : (
-      <p
-        className={cn(
-          'px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider',
-          theme.text.subtle
-        )}
-      >
-        {label}
-      </p>
-    );
-
-  const moreLink = (item: NavItem) => {
-    const Icon = item.icon;
-    const isActive = item.isActive(pathname);
-    return (
-      <Link
-        key={item.name}
-        to={item.href}
-        onClick={() => setMoreOpen(false)}
-        className={cn(
-          'flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium',
-          isActive
-            ? 'bg-teal-50 text-teal-700 dark:bg-teal-900/20 dark:text-teal-300'
-            : cn(theme.text.standard, 'hover:bg-zinc-100 dark:hover:bg-zinc-800')
-        )}
-      >
-        <Icon className="h-5 w-5 flex-shrink-0" />
-        {item.name}
-      </Link>
-    );
-  };
-
-  const mobileTab = (item: NavItem, badge?: { count: number; live: boolean }) => {
-    const Icon = item.icon;
-    const isActive = item.isActive(pathname);
-    return (
-      <Link
-        key={item.name}
-        to={item.href}
-        onClick={() => setMoreOpen(false)}
-        className={cn(
-          'flex min-h-[56px] flex-col items-center justify-center gap-0.5 pt-1.5 pb-1',
-          isActive && !moreOpen
-            ? 'text-teal-600 dark:text-teal-400'
-            : 'text-zinc-500 dark:text-zinc-400'
-        )}
-        aria-current={isActive && !moreOpen ? 'page' : undefined}
-      >
-        <span className="relative">
-          <Icon className="h-6 w-6" />
-          {badge && (
-            <span
-              className={cn(
-                'absolute -right-2.5 -top-1 flex h-4 min-w-[1rem] items-center justify-center rounded-full px-1 text-[10px] font-semibold',
-                badge.live
-                  ? 'animate-pulse bg-teal-600 text-white'
-                  : 'bg-zinc-400 text-white dark:bg-zinc-600 dark:text-zinc-100'
+                'px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider',
+                theme.text.subtle
               )}
             >
-              {badge.count}
-            </span>
+              {title}
+            </p>
           )}
-        </span>
-        <span className="text-[11px] font-medium">{item.name}</span>
-      </Link>
-    );
-  };
+          {items.map((item) => (
+            <NavLink
+              key={item.name}
+              item={item}
+              place={rail ? 'rail' : 'list'}
+              badge={badgeFor(item, opsBadge)}
+              onClick={closeMore}
+            />
+          ))}
+        </div>
+      ))}
+    </nav>
+  );
+
+  const identity = (
+    <div
+      className="flex min-w-0 items-center gap-3"
+      title={rail ? `${user.username} (${user.email})` : undefined}
+    >
+      <div className={cn(theme.badges.userInitials, 'shrink-0')}>
+        {user.username.charAt(0).toUpperCase()}
+      </div>
+      {!rail && (
+        <div className="min-w-0">
+          <p className={cn('truncate text-sm font-semibold', theme.text.strong)}>{user.username}</p>
+          <p className={cn('truncate text-xs', theme.text.subtle)}>{user.email}</p>
+        </div>
+      )}
+    </div>
+  );
+
+  const actions = [
+    {
+      label: isDark ? 'Switch to light' : 'Switch to dark',
+      icon: isDark ? SunIcon : MoonIcon,
+      onClick: toggleDarkMode,
+    },
+    { label: 'Log out', icon: ArrowLeftOnRectangleIcon, onClick: () => void logout() },
+  ].map(({ label, icon: Icon, onClick }) => (
+    <button
+      key={label}
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      title={rail ? label : undefined}
+      className={cn(
+        theme.navigation.itemBase,
+        theme.navigation.itemInactive,
+        'w-full',
+        rail ? 'justify-center px-0' : 'gap-3'
+      )}
+    >
+      <Icon className={cn(theme.navigation.iconBase, theme.navigation.iconInactive)} />
+      {!rail && label}
+    </button>
+  ));
 
   return (
     <div className={theme.layout.appShell}>
-      <div
-        className={cn(
-          'fixed inset-y-0 left-0 z-50 hidden border-r shadow-xl transition-all duration-300 ease-in-out lg:block dark:shadow-black/20',
-          theme.surface.sidebar,
-          sidebarCollapsed ? 'lg:w-16' : 'lg:w-72'
-        )}
-      >
-        <div className="flex h-full flex-col">
+      {isDesktop && (
+        <aside
+          className={cn(
+            'fixed inset-y-0 left-0 z-40 flex flex-col shadow-xl transition-all duration-300 ease-in-out dark:shadow-black/20',
+            theme.surface.sidebar,
+            rail ? 'w-16' : 'w-72'
+          )}
+        >
           <div
             className={cn(
-              'flex items-center border-b dark:border-zinc-800',
-              sidebarCollapsed ? 'lg:justify-center lg:px-2 lg:py-4' : 'justify-between px-6 py-4'
+              'flex items-center gap-3 border-b py-4',
+              line,
+              rail ? 'justify-center' : 'px-6'
             )}
           >
             <div
               className={cn(
-                'flex items-center',
-                sidebarCollapsed ? 'lg:justify-center' : 'space-x-3'
+                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
+                theme.brand.accent
               )}
             >
-              <div
-                className={cn(
-                  'flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl',
-                  theme.brand.accent
-                )}
-              >
-                <ServerIcon className="h-6 w-6" />
-              </div>
-              <div className={cn(sidebarCollapsed && 'lg:hidden')}>
+              <ServerIcon className="h-6 w-6" />
+            </div>
+            {!rail && (
+              <div>
                 <h1 className={cn('text-xl font-bold', theme.brand.titleColor)}>Berth</h1>
                 <p className={cn('text-xs', theme.text.subtle)}>{appVersion}</p>
               </div>
-            </div>
-          </div>
-
-          <div
-            className={cn(
-              'flex-1 space-y-1 overflow-y-auto py-6',
-              sidebarCollapsed ? 'lg:px-2' : 'px-4'
-            )}
-          >
-            {primaryNavigation.map((item) =>
-              sidebarLink(item, item.name === 'Activity' ? opsBadge : undefined)
-            )}
-            {sidebarGroupHeader('Account')}
-            {accountNavigation.map((item) => sidebarLink(item))}
-            {adminItems.length > 0 && (
-              <>
-                {sidebarGroupHeader('Admin')}
-                {adminItems.map((item) => sidebarLink(item))}
-              </>
             )}
           </div>
 
+          <div className={cn('flex-1 overflow-y-auto py-6', rail ? 'px-2' : 'px-4')}>{menu}</div>
+
           <div
-            className={cn(
-              'hidden border-t lg:flex dark:border-zinc-800',
-              sidebarCollapsed ? 'justify-center px-2 py-3' : 'justify-end px-4 py-3'
-            )}
+            className={cn('flex border-t p-3', line, rail ? 'justify-center px-2' : 'justify-end')}
           >
             <button
-              onClick={toggleSidebarCollapse}
-              className={cn(
-                'rounded-lg p-2 transition-colors',
-                'hover:bg-zinc-100 dark:hover:bg-zinc-800',
-                theme.text.muted
-              )}
-              aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              type="button"
+              onClick={() => {
+                setCollapsed(!collapsed);
+                StorageManager.sidebar.setCollapsed(!collapsed);
+              }}
+              className={cn(theme.buttons.ghost, theme.text.muted)}
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
-              {sidebarCollapsed ? (
+              {collapsed ? (
                 <ChevronRightIcon className="h-5 w-5" />
               ) : (
                 <ChevronLeftIcon className="h-5 w-5" />
@@ -431,86 +207,27 @@ export default function Layout({ children }: LayoutProps) {
             </button>
           </div>
 
-          <div
-            className={cn(
-              'border-t dark:border-zinc-800',
-              sidebarCollapsed ? 'lg:px-2 lg:py-4' : 'px-4 py-4'
-            )}
-          >
+          <div className={cn('space-y-1 border-t py-4', line, rail ? 'px-2' : 'px-4')}>
             <div
               className={cn(
-                'mb-3 rounded-xl',
-                sidebarCollapsed ? 'lg:flex lg:justify-center lg:px-0 lg:py-0' : 'px-3 py-2',
-                !sidebarCollapsed && theme.surface.muted
+                'mb-3 flex rounded-xl',
+                rail ? 'justify-center' : cn('px-3 py-2', theme.surface.muted)
               )}
             >
-              <div
-                className={cn(
-                  'flex items-center',
-                  sidebarCollapsed ? 'lg:justify-center' : 'space-x-3'
-                )}
-                title={sidebarCollapsed ? `${user.username} (${user.email})` : undefined}
-              >
-                <div className={cn(theme.badges.userInitials, 'flex-shrink-0')}>
-                  {user.username.charAt(0).toUpperCase()}
-                </div>
-                <div className={cn('min-w-0', sidebarCollapsed && 'lg:hidden')}>
-                  <p className={cn('truncate text-sm font-semibold', theme.text.strong)}>
-                    {user.username}
-                  </p>
-                  <p className={cn('truncate text-xs', theme.text.subtle)}>{user.email}</p>
-                </div>
-              </div>
+              {identity}
             </div>
-            <div className="space-y-1">
-              <button
-                onClick={toggleDarkMode}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'justify-center',
-                  theme.text.muted,
-                  'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                )}
-                title={sidebarCollapsed ? (isDark ? 'Dark mode' : 'Light mode') : undefined}
-              >
-                {isDark ? (
-                  <MoonIcon className={cn('h-5 w-5', sidebarCollapsed && 'lg:mr-0')} />
-                ) : (
-                  <SunIcon className={cn('h-5 w-5', sidebarCollapsed && 'lg:mr-0')} />
-                )}
-                <span className={cn(sidebarCollapsed && 'lg:hidden')}>
-                  {isDark ? 'Dark' : 'Light'}
-                </span>
-              </button>
-              <button
-                onClick={handleLogout}
-                className={cn(
-                  'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
-                  sidebarCollapsed ? 'lg:justify-center lg:px-0' : 'justify-center',
-                  theme.text.muted,
-                  'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                )}
-                title={sidebarCollapsed ? 'Log out' : undefined}
-              >
-                <ArrowLeftOnRectangleIcon
-                  className={cn('h-5 w-5', sidebarCollapsed && 'lg:mr-0')}
-                />
-                <span className={cn(sidebarCollapsed && 'lg:hidden')}>Log out</span>
-              </button>
-            </div>
+            {actions}
           </div>
-        </div>
-      </div>
+        </aside>
+      )}
 
       <div
         className={cn(
           'flex flex-col transition-[padding-left] duration-300',
-          sidebarCollapsed ? 'lg:pl-16' : 'lg:pl-72',
+          collapsed ? 'lg:pl-16' : 'lg:pl-72',
           TAB_BAR_CLEARANCE
         )}
-        style={{
-          height: `calc(100vh - ${terminalReservedHeight + dockReservedHeight}px)`,
-        }}
+        style={{ height: `calc(100vh - ${terminalHeight + (dockVisible ? dockHeight : 0)}px)` }}
       >
         <main className="flex h-full flex-1 flex-col overflow-hidden">{children}</main>
       </div>
@@ -520,130 +237,56 @@ export default function Layout({ children }: LayoutProps) {
           expanded={dockExpanded}
           onToggleExpanded={() => setDockState(dockExpanded ? 'collapsed' : 'expanded')}
           onDismiss={() => setDockState('hidden')}
-          className={cn(sidebarCollapsed ? 'lg:left-16' : 'lg:left-72')}
-          style={{ bottom: dockBottomOffset }}
+          className={collapsed ? 'lg:left-16' : 'lg:left-72'}
+          style={{
+            bottom: isDesktop
+              ? terminalHeight
+              : `calc(4rem + env(safe-area-inset-bottom) + ${terminalHeight}px)`,
+          }}
         />
       )}
 
-      {moreOpen && (
-        <div className="fixed inset-0 z-[70] lg:hidden">
-          <button
-            type="button"
-            aria-label="Close menu"
-            onClick={() => setMoreOpen(false)}
-            className="absolute inset-0 bg-black/40"
-          />
-          <div
-            className={cn(
-              'absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col rounded-t-2xl shadow-xl',
-              'bg-white dark:bg-zinc-900'
-            )}
-          >
-            <div className="flex flex-shrink-0 items-center justify-between border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
-              <div className="flex items-center gap-3">
-                <div className={cn(theme.badges.userInitials, 'flex-shrink-0')}>
-                  {user.username.charAt(0).toUpperCase()}
-                </div>
-                <div className="min-w-0">
-                  <p className={cn('truncate text-sm font-semibold', theme.text.strong)}>
-                    {user.username}
-                  </p>
-                  <p className={cn('truncate text-xs', theme.text.subtle)}>{user.email}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close menu"
-                onClick={() => setMoreOpen(false)}
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:text-zinc-400 dark:hover:bg-zinc-800"
-              >
-                <XMarkIcon className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-y-auto p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-              {morePrimaryItems.map(moreLink)}
-              <p
-                className={cn(
-                  'px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider',
-                  theme.text.subtle
-                )}
-              >
-                Account
-              </p>
-              {accountNavigation.map(moreLink)}
-
-              {adminItems.length > 0 && (
-                <>
-                  <p
-                    className={cn(
-                      'px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider',
-                      theme.text.subtle
-                    )}
-                  >
-                    Admin
-                  </p>
-                  {adminItems.map(moreLink)}
-                </>
-              )}
-
-              <div className="my-3 border-t border-zinc-200 dark:border-zinc-800" />
-              <button
-                onClick={toggleDarkMode}
-                className={cn(
-                  'flex w-full min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium',
-                  theme.text.standard,
-                  'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                )}
-              >
-                {isDark ? <MoonIcon className="h-5 w-5" /> : <SunIcon className="h-5 w-5" />}
-                {isDark ? 'Dark mode' : 'Light mode'}
-              </button>
-              <button
-                onClick={handleLogout}
-                className={cn(
-                  'flex w-full min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium',
-                  theme.text.standard,
-                  'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                )}
-              >
-                <ArrowLeftOnRectangleIcon className="h-5 w-5" />
-                Log out
-              </button>
-              <p className={cn('px-3 pt-3 text-xs', theme.text.subtle)}>Berth {appVersion}</p>
-            </div>
+      {!isDesktop && moreOpen && (
+        <Sheet label="More" onClose={closeMore} header={identity}>
+          <div className="p-3">
+            {menu}
+            <div className={cn('my-3 border-t', line)} />
+            {actions}
+            <p className={cn('px-3 pt-3 text-xs', theme.text.subtle)}>Berth {appVersion}</p>
           </div>
-        </div>
+        </Sheet>
       )}
 
-      <nav
-        aria-label="Primary"
-        className={cn(
-          'fixed inset-x-0 bottom-0 z-50 border-t lg:hidden',
-          'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900',
-          'pb-[env(safe-area-inset-bottom)]'
-        )}
-      >
-        <div className="grid grid-cols-4">
-          {mobileTabs.map((item) =>
-            mobileTab(item, item.name === 'Activity' ? opsBadge : undefined)
+      {!isDesktop && (
+        <nav
+          aria-label="Primary"
+          className={cn(
+            'fixed inset-x-0 bottom-0 z-40 grid grid-cols-4 border-t bg-white pb-[env(safe-area-inset-bottom)] dark:bg-zinc-900',
+            line
           )}
+        >
+          {barItems.map((item) => (
+            <NavLink
+              key={item.name}
+              item={item}
+              place="phoneBar"
+              badge={badgeFor(item, opsBadge)}
+            />
+          ))}
           <button
             type="button"
-            onClick={() => setMoreOpen((open) => !open)}
+            onClick={() => setMoreOpen(true)}
+            aria-haspopup="dialog"
             aria-expanded={moreOpen}
-            className={cn(
-              'flex min-h-[56px] flex-col items-center justify-center gap-0.5 pt-1.5 pb-1',
-              moreOpen || moreIsActive
-                ? 'text-teal-600 dark:text-teal-400'
-                : 'text-zinc-500 dark:text-zinc-400'
-            )}
+            className={phoneBarItem(!barItems.some((item) => isCurrent(item, pathname)))}
           >
             <EllipsisHorizontalIcon className="h-6 w-6" />
-            <span className="text-[11px] font-medium">More</span>
+            More
           </button>
-        </div>
-      </nav>
+        </nav>
+      )}
     </div>
   );
 }
+
+const badgeFor = ({ name }: NavItem, badge?: NavBadge) => (name === 'Activity' ? badge : undefined);

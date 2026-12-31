@@ -30,23 +30,15 @@ export const theme = {
   },
   navigation: {
     itemBase:
-      'group flex items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+      'group flex min-h-11 items-center rounded-lg px-3 py-2.5 text-sm font-medium transition-colors pointer-fine:min-h-0',
     itemActive: 'bg-teal-50 text-teal-700 dark:bg-teal-900/20 dark:text-teal-300',
     itemInactive:
       'text-zinc-700 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-white',
-    iconBase: 'mr-3 h-5 w-5 transition-colors',
+    iconBase: 'h-5 w-5 transition-colors',
     iconActive: 'text-teal-600 dark:text-teal-400',
     iconInactive:
       'text-zinc-500 group-hover:text-zinc-700 dark:text-zinc-400 dark:group-hover:text-zinc-200',
     indicator: 'ml-auto h-2 w-2 rounded-full bg-teal-600 dark:bg-teal-400',
-  },
-  tabs: {
-    container: 'flex items-center gap-1 border-b border-zinc-200 dark:border-zinc-700',
-    trigger:
-      'relative rounded-t-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500',
-    active: 'border-b-2 border-teal-500 text-teal-600 dark:text-teal-400',
-    inactive:
-      'border-b-2 border-transparent text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200',
   },
   buttons: {
     ghost: 'rounded-lg p-2 transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800',

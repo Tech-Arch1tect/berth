@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from 'react';
 import { EllipsisHorizontalIcon } from '@heroicons/react/24/outline';
+import { theme } from '../theme';
 import { cn } from '../utils/cn';
 import type { Tab } from './Tabs';
 
@@ -113,6 +114,44 @@ export const SectionTabs: FC<SectionTabsProps> = ({
   const overflow = shown.slice(visibleCount);
   const activeInOverflow = overflow.some((tab) => tab.id === activeTab);
 
+  const entry = (tab: Tab, inMenu: boolean) => {
+    const Icon = tab.icon;
+    const active = activeTab === tab.id;
+    const Element = getTabHref && !tab.disabled ? 'a' : 'button';
+    return (
+      <Element
+        key={tab.id}
+        type={Element === 'button' ? 'button' : undefined}
+        href={Element === 'a' ? getTabHref?.(tab.id) : undefined}
+        role={inMenu ? 'menuitem' : 'tab'}
+        aria-selected={inMenu ? undefined : active}
+        disabled={tab.disabled}
+        onClick={(event) => {
+          const opensElsewhere =
+            event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+          if (tab.disabled || (Element === 'a' && opensElsewhere)) return;
+          event.preventDefault();
+          setMenuOpen(false);
+          onTabChange(tab.id);
+        }}
+        className={
+          inMenu
+            ? cn(
+                'flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-sm',
+                active ? theme.text.info : theme.text.standard,
+                'hover:bg-zinc-100 dark:hover:bg-zinc-800',
+                tab.disabled && 'cursor-not-allowed opacity-40'
+              )
+            : tabClass(active, tab.disabled)
+        }
+      >
+        {Icon && <Icon className="h-4 w-4 shrink-0" />}
+        <span className={cn(inMenu && 'flex-1')}>{tab.label}</span>
+        {tab.badge !== undefined && <Badge badge={tab.badge} active={active} />}
+      </Element>
+    );
+  };
+
   return (
     <div className={cn('relative border-b border-zinc-200 dark:border-zinc-800 px-2', className)}>
       <div
@@ -145,42 +184,7 @@ export const SectionTabs: FC<SectionTabsProps> = ({
         aria-label={ariaLabel}
         className="flex items-center gap-x-1 overflow-hidden"
       >
-        {visible.map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          const Element = getTabHref && !tab.disabled ? 'a' : 'button';
-          return (
-            <Element
-              key={tab.id}
-              type={Element === 'button' ? 'button' : undefined}
-              href={Element === 'a' ? getTabHref?.(tab.id) : undefined}
-              role="tab"
-              aria-selected={active}
-              disabled={tab.disabled}
-              onClick={(event) => {
-                if (
-                  tab.disabled ||
-                  (Element === 'a' &&
-                    (event.button !== 0 ||
-                      event.metaKey ||
-                      event.ctrlKey ||
-                      event.shiftKey ||
-                      event.altKey))
-                ) {
-                  return;
-                }
-                event.preventDefault();
-                setMenuOpen(false);
-                onTabChange(tab.id);
-              }}
-              className={tabClass(active, tab.disabled)}
-            >
-              {Icon && <Icon className="h-4 w-4" />}
-              <span>{tab.label}</span>
-              {tab.badge !== undefined && <Badge badge={tab.badge} active={active} />}
-            </Element>
-          );
-        })}
+        {visible.map((tab) => entry(tab, false))}
 
         {overflow.length > 0 && (
           <button
@@ -204,46 +208,7 @@ export const SectionTabs: FC<SectionTabsProps> = ({
           role="menu"
           className="absolute right-2 top-full z-20 mt-1 min-w-[12rem] rounded-lg border border-zinc-200 bg-white py-1 shadow-lg dark:border-zinc-700 dark:bg-zinc-900"
         >
-          {overflow.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            const Element = getTabHref && !tab.disabled ? 'a' : 'button';
-            return (
-              <Element
-                key={tab.id}
-                type={Element === 'button' ? 'button' : undefined}
-                href={Element === 'a' ? getTabHref?.(tab.id) : undefined}
-                role="menuitem"
-                disabled={tab.disabled}
-                onClick={(event) => {
-                  if (
-                    tab.disabled ||
-                    (Element === 'a' &&
-                      (event.button !== 0 ||
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.shiftKey ||
-                        event.altKey))
-                  ) {
-                    return;
-                  }
-                  event.preventDefault();
-                  onTabChange(tab.id);
-                  setMenuOpen(false);
-                }}
-                className={cn(
-                  'flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-sm',
-                  active ? 'text-teal-600 dark:text-teal-400' : 'text-zinc-700 dark:text-zinc-200',
-                  'hover:bg-zinc-100 dark:hover:bg-zinc-800',
-                  tab.disabled && 'cursor-not-allowed opacity-40'
-                )}
-              >
-                {Icon && <Icon className="h-4 w-4 flex-shrink-0" />}
-                <span className="flex-1">{tab.label}</span>
-                {tab.badge !== undefined && <Badge badge={tab.badge} active={active} />}
-              </Element>
-            );
-          })}
+          {overflow.map((tab) => entry(tab, true))}
         </div>
       )}
     </div>

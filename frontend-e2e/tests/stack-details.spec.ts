@@ -120,7 +120,7 @@ test.describe('stack details page', () => {
     await auth.loginDirectly(admin);
     await page.goto(`/servers/${server.serverId}/stacks/${STACK_NAME}`);
 
-    const toolbar = page.locator('header, nav, [role="banner"]').first();
+    const toolbar = page.getByRole('navigation', { name: 'Breadcrumb' });
     await expect(toolbar.getByText(STACK_NAME).first()).toBeVisible();
   });
 });

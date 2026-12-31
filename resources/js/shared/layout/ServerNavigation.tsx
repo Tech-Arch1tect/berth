@@ -1,77 +1,38 @@
-import { Link, useLocation } from '@tanstack/react-router';
-import { CircleStackIcon, WrenchScrewdriverIcon, KeyIcon } from '@heroicons/react/24/outline';
+import { useLocation, useNavigate } from '@tanstack/react-router';
+import { CircleStackIcon, KeyIcon, WrenchScrewdriverIcon } from '@heroicons/react/24/outline';
 import { useMaintenancePermissions } from '../../features/maintenance/hooks/useMaintenancePermissions';
 import { useRegistryPermissions } from '../../features/registries/hooks/useRegistryPermissions';
-import { theme } from '../theme';
-import { cn } from '../utils/cn';
+import { SectionTabs } from '../components/SectionTabs';
 
-interface ServerNavigationProps {
-  serverId: number;
-  className?: string;
-}
-
-export const ServerNavigation = ({ serverId, className }: ServerNavigationProps) => {
+export function ServerNavigation({ serverId }: { serverId: number }) {
   const { pathname } = useLocation();
-  const { data: maintenancePerms } = useMaintenancePermissions({
-    serverid: serverId,
-  });
-  const { data: registryPerms } = useRegistryPermissions({
-    serverId,
-  });
-
-  const serverIdStr = String(serverId);
-  const navItems = [
-    {
-      name: 'Stacks',
-      to: '/servers/$serverid/stacks' as const,
-      href: `/servers/${serverIdStr}/stacks`,
-      icon: CircleStackIcon,
-      show: true,
-    },
-    {
-      name: 'Registries',
-      to: '/servers/$serverid/registries' as const,
-      href: `/servers/${serverIdStr}/registries`,
-      icon: KeyIcon,
-      show: registryPerms?.canManage === true,
-    },
-    {
-      name: 'Maintenance',
-      to: '/servers/$serverid/maintenance' as const,
-      href: `/servers/${serverIdStr}/maintenance`,
-      icon: WrenchScrewdriverIcon,
-      show: maintenancePerms?.maintenance?.read === true,
-    },
-  ].filter((item) => item.show);
+  const navigate = useNavigate();
+  const { data: maintenance } = useMaintenancePermissions({ serverid: serverId });
+  const { data: registries } = useRegistryPermissions({ serverId });
+  const hrefOf = (page: string) => `/servers/${serverId}/${page}`;
 
   return (
-    <nav className={cn(theme.tabs.container, className)}>
-      {navItems.map((item) => {
-        const Icon = item.icon;
-        const isActive = pathname === item.href;
-        return (
-          <Link
-            key={item.name}
-            to={item.to}
-            params={{ serverid: serverIdStr }}
-            className={cn(theme.tabs.trigger, isActive ? theme.tabs.active : theme.tabs.inactive)}
-          >
-            <div className="flex items-center gap-2">
-              <Icon className="h-4 w-4" />
-              <span>{item.name}</span>
-            </div>
-            {isActive && (
-              <span
-                className={cn(
-                  theme.badges.dot.base,
-                  theme.badges.dot.success,
-                  'absolute right-2 top-2'
-                )}
-              />
-            )}
-          </Link>
-        );
-      })}
-    </nav>
+    <SectionTabs
+      aria-label="Server pages"
+      className="shrink-0"
+      tabs={[
+        { id: 'stacks', label: 'Stacks', icon: CircleStackIcon },
+        {
+          id: 'registries',
+          label: 'Registries',
+          icon: KeyIcon,
+          hidden: registries?.canManage !== true,
+        },
+        {
+          id: 'maintenance',
+          label: 'Maintenance',
+          icon: WrenchScrewdriverIcon,
+          hidden: maintenance?.maintenance?.read !== true,
+        },
+      ]}
+      activeTab={pathname.split('/')[3]}
+      getTabHref={hrefOf}
+      onTabChange={(page) => void navigate({ to: hrefOf(page) })}
+    />
   );
-};
+}
