@@ -54,7 +54,7 @@ export class ApiHelpers {
 
   async reset(): Promise<void> {
     const res = await this.request.post('/__test__/reset');
-    expect(res.status(), 'reset endpoint').toBe(204);
+    expect(res.status(), `reset endpoint: ${await res.text()}`).toBe(204);
   }
 
   async seedUser(opts: SeedUserOptions = {}): Promise<TestUser> {
