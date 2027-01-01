@@ -3,8 +3,6 @@ import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../shared/components/Button';
 import { CheckboxField, SelectField, TextField } from '../../../shared/components/TextField';
 import { ToggleTile } from '../../../shared/components/ToggleTile';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { useDebounced } from '../../../shared/hooks/useDebounced';
 import { useGetApiV1ServersServeridStacksStackname } from '../../../api/generated/stacks/stacks';
 import { copySteps, isValidStackName, newTarget, type TargetForm } from '../scheduleForm';
@@ -78,7 +76,7 @@ function TargetEditor({
             onChange={(name) => onChange({ stackName: name })}
           />
           {stackQuery.isError && (
-            <p className={cn('mt-1 text-xs', theme.text.warning)}>
+            <p className="mt-1 text-xs text-warning">
               The stack could not be read on this server, so its services are not listed.
             </p>
           )}
@@ -121,8 +119,8 @@ function TargetEditor({
       )}
 
       <fieldset>
-        <legend className={theme.forms.label}>Add these steps to other servers</legend>
-        <p className={cn('mt-1 text-xs', theme.text.subtle)}>
+        <legend className="form-label">Add these steps to other servers</legend>
+        <p className="mt-1 text-xs text-subtle">
           Adds one target per chosen server, on stack {target.stackName || 'with no name yet'}, with
           a copy of these steps.
         </p>
@@ -193,12 +191,7 @@ export function TargetListField({
       </SelectField>
 
       {targets.length > 0 && (
-        <ol
-          className={cn(
-            'mt-3 divide-y divide-zinc-200 rounded-md dark:divide-zinc-800',
-            theme.surface.panel
-          )}
-        >
+        <ol className="mt-3 divide-y divide-zinc-200 rounded-md dark:divide-zinc-800 surface-panel">
           {targets.map((target, index) => {
             const open = openKey === target.key;
             const title = targetTitle(servers, target);
@@ -211,31 +204,24 @@ export function TargetListField({
             return (
               <li key={target.key} className="px-3 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn('w-6 text-sm tabular-nums', theme.text.subtle)}>
-                    {index + 1}
-                  </span>
+                  <span className="w-6 text-sm tabular-nums text-subtle">{index + 1}</span>
                   <div className="min-w-0 flex-1">
                     <button
                       type="button"
                       onClick={() => setOpenKey(open ? null : target.key)}
                       aria-expanded={open}
-                      className={cn(
-                        'inline-flex min-h-[44px] max-w-full items-center gap-1 text-left text-sm font-medium',
-                        theme.text.strong
-                      )}
+                      className="inline-flex min-h-[44px] max-w-full items-center gap-1 text-left text-sm font-medium text-strong"
                     >
                       <Chevron className="h-4 w-4 shrink-0" />
                       <span className="truncate">{title}</span>
                     </button>
-                    <span className={cn('ml-2 text-xs', theme.text.subtle)}>
+                    <span className="ml-2 text-xs text-subtle">
                       {target.steps.length === 1 ? '1 step' : `${target.steps.length} steps`}
                     </span>
                     {target.continueOnFailure && (
-                      <span className={cn('ml-2', theme.badges.tag.base, theme.badges.tag.info)}>
-                        Carries on after a failure
-                      </span>
+                      <span className="ml-2 tag tag-info">Carries on after a failure</span>
                     )}
-                    {problem && <p className={cn('text-xs', theme.text.danger)}>{problem}</p>}
+                    {problem && <p className="text-xs text-danger">{problem}</p>}
                   </div>
                   <OrderedRowActions
                     items={targets}
@@ -273,7 +259,7 @@ export function TargetListField({
           })}
         </ol>
       )}
-      {errors.targets && <p className={cn('mt-1 text-sm', theme.text.danger)}>{errors.targets}</p>}
+      {errors.targets && <p className="mt-1 text-sm text-danger">{errors.targets}</p>}
     </div>
   );
 }

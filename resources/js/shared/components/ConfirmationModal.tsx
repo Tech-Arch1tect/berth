@@ -3,7 +3,6 @@ import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import { Modal } from './Modal';
 import { LoadingSpinner } from './LoadingSpinner';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 export interface ConfirmationModalProps {
   isOpen: boolean;
@@ -31,15 +30,15 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   showWarning = true,
 }) => {
   const iconClasses = {
-    danger: theme.text.danger,
-    warning: theme.text.warning,
-    info: theme.text.info,
+    danger: 'text-danger',
+    warning: 'text-warning',
+    info: 'text-info',
   };
 
   const buttonClasses = {
-    danger: theme.buttons.danger,
-    warning: theme.buttons.warning,
-    info: theme.buttons.info,
+    danger: 'button-danger',
+    warning: 'button-warning',
+    info: 'button-info',
   };
 
   return (
@@ -54,12 +53,10 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
     >
       <div className="text-center">
         <ExclamationTriangleIcon className={cn('w-16 h-16 mx-auto mb-4', iconClasses[variant])} />
-        <h3 className={cn('text-lg font-medium mb-2', theme.text.strong)}>{title}</h3>
-        <p className={cn('text-sm mb-2 whitespace-pre-line', theme.text.muted)}>{message}</p>
+        <h3 className="text-lg font-medium mb-2 text-strong">{title}</h3>
+        <p className="text-sm mb-2 whitespace-pre-line text-muted">{message}</p>
         {showWarning && variant === 'danger' && (
-          <p className={cn('text-sm mt-2 font-medium', theme.text.danger)}>
-            This action cannot be undone.
-          </p>
+          <p className="text-sm mt-2 font-medium text-danger">This action cannot be undone.</p>
         )}
 
         <div className="mt-6 flex space-x-3">
@@ -84,11 +81,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
           <button
             onClick={onClose}
             disabled={isLoading}
-            className={cn(
-              theme.buttons.secondary,
-              'flex-1',
-              isLoading && 'opacity-50 cursor-not-allowed'
-            )}
+            className={cn('button-secondary flex-1', isLoading && 'opacity-50 cursor-not-allowed')}
           >
             {cancelText}
           </button>

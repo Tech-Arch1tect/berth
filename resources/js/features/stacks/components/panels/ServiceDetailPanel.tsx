@@ -24,7 +24,6 @@ import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
 import { useResizablePane } from '../../../../shared/hooks/useResizablePane';
 import { cn } from '../../../../shared/utils/cn';
 import { formatBytes, formatRelativeTime, formatUptime } from '../../../../shared/utils/formatters';
-import { theme } from '../../../../shared/theme';
 import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
 import { serviceUpdateCount } from '../../../image-updates/updateMatching';
 import LogViewer from '../../../logs/components/LogViewer';
@@ -53,14 +52,14 @@ interface ServiceDetailPanelProps {
 const COMPOSE_LABEL = 'com.docker.compose.';
 const IMAGE_VERSION = 'org.opencontainers.image.version';
 
-const code = cn('rounded px-2 py-1 font-mono text-xs', theme.surface.code, theme.text.standard);
+const code = 'rounded px-2 py-1 font-mono text-xs surface-code text-standard';
 const dateOf = (value?: string) => value && new Date(value).toLocaleString();
 const bytesOf = (value?: number) => (value ? formatBytes(value) : undefined);
 const times = (count: number) => (count === 1 ? 'once' : `${count} times`);
 
 const Folded = ({ summary, children }: { summary: string; children: ReactNode }) => (
   <details>
-    <summary className={cn('cursor-pointer py-3 text-sm', theme.text.muted)}>{summary}</summary>
+    <summary className="cursor-pointer py-3 text-sm text-muted">{summary}</summary>
     {children}
   </details>
 );
@@ -91,27 +90,22 @@ export function ServiceDetailPanel({
 
   return (
     <div ref={setContainer} className="flex h-full flex-col overflow-hidden">
-      <div
-        className={cn(
-          'flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800 sm:px-6',
-          theme.surface.muted
-        )}
-      >
+      <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 border-b border-zinc-200 px-4 py-4 dark:border-zinc-800 sm:px-6 surface-muted">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className={cn('text-lg font-bold', theme.text.strong)}>{service.name}</h2>
+            <h2 className="text-lg font-bold text-strong">{service.name}</h2>
             <span className={cn('rounded px-1.5 py-0.5 text-xs', bg, color)}>{label}</span>
             <UpdateAvailableBadge count={serviceUpdateCount(imageUpdates, service)} />
           </div>
-          <p className={cn('break-all font-mono text-sm', theme.text.subtle)}>{service.image}</p>
+          <p className="break-all font-mono text-sm text-subtle">{service.image}</p>
           {version && (
-            <p className={cn('text-xs', theme.text.subtle)}>
+            <p className="text-xs text-subtle">
               <span>The image says</span> <span className="font-mono">{version}</span>
             </p>
           )}
         </div>
         {containers.length > 1 && (
-          <span className={cn('text-sm font-medium', theme.text.muted)}>
+          <span className="text-sm font-medium text-muted">
             {`${containers.filter(isRunning).length} of ${containers.length} running`}
           </span>
         )}
@@ -157,10 +151,7 @@ export function ServiceDetailPanel({
             type="button"
             aria-expanded={logsExpanded}
             onClick={() => setLogsExpanded(!logsExpanded)}
-            className={cn(
-              'flex min-h-11 w-full shrink-0 items-center gap-2 border-t border-zinc-200 px-4 text-sm font-medium transition-colors hover:bg-zinc-100 pointer-fine:min-h-9 dark:border-zinc-800 dark:hover:bg-zinc-800',
-              theme.text.muted
-            )}
+            className="flex min-h-11 w-full shrink-0 items-center gap-2 border-t border-zinc-200 px-4 text-sm font-medium transition-colors hover:bg-zinc-100 pointer-fine:min-h-9 dark:border-zinc-800 dark:hover:bg-zinc-800 text-muted"
           >
             <Chevron className="h-4 w-4" />
             <DocumentTextIcon className="h-4 w-4" />
@@ -194,9 +185,7 @@ function Variables({
   return (
     <Card title="Environment variables">
       <LoadError what="environment variables" query={environment} />
-      {!environment.data && !environment.error && (
-        <p className={cn('text-sm', theme.text.subtle)}>Loading...</p>
-      )}
+      {!environment.data && !environment.error && <p className="text-sm text-subtle">Loading...</p>}
       <VariableList variables={own} />
       {others.length > 0 && (
         <Folded summary={`${others.length}${own.length > 0 ? ' more' : ''} in the container`}>
@@ -248,15 +237,11 @@ function HealthCheck({ health }: { health: HealthStatus }) {
       {checks.length > 0 && (
         <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
           {checks.slice(0, 10).map((check, index) => {
-            const tone = theme.intent[check.exit_code === 0 ? 'success' : 'danger'];
+            const tone = check.exit_code === 0 ? 'success' : 'danger';
             return (
               <div
                 key={index}
-                className={cn(
-                  'break-all rounded p-2 font-mono text-xs',
-                  tone.surface,
-                  tone.textStrong
-                )}
+                className={`break-all rounded p-2 font-mono text-xs surface-${tone} text-${tone}-strong`}
               >
                 <div className="mb-1 font-medium">{formatHealthLog(check)}</div>
                 <div className="truncate">{check.output}</div>
@@ -291,7 +276,7 @@ function ContainerDetail({
     <button
       type="button"
       onClick={() => onSelect(selection)}
-      className={cn('min-h-[44px] text-left hover:underline pointer-fine:min-h-0', theme.text.info)}
+      className="min-h-[44px] text-left hover:underline pointer-fine:min-h-0 text-info"
     >
       {text}
     </button>
@@ -318,10 +303,10 @@ function ContainerDetail({
     <section className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
       <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-3 dark:border-zinc-800">
         <StatusIcon className={cn('h-5 w-5', color)} />
-        <span className={cn('break-all font-semibold', theme.text.strong)}>{container.name}</span>
+        <span className="break-all font-semibold text-strong">{container.name}</span>
         <span className={cn('rounded px-2 py-0.5 text-xs', bg, color)}>{label}</span>
         {running && container.started && (
-          <span className={cn('ml-auto flex items-center gap-1 text-sm', theme.text.subtle)}>
+          <span className="ml-auto flex items-center gap-1 text-sm text-subtle">
             <ClockIcon className="h-4 w-4" />
             {formatUptime(container.started)}
           </span>
@@ -379,7 +364,7 @@ function ContainerDetail({
                           {type !== 'volume' && <Tag>{type}</Tag>}
                           {!rw && <Tag>read-only</Tag>}
                         </div>
-                        <p className={cn('break-all font-mono text-xs', theme.text.subtle)}>
+                        <p className="break-all font-mono text-xs text-subtle">
                           {`at ${destination}`}
                         </p>
                       </li>
@@ -396,7 +381,7 @@ function ContainerDetail({
                     return (
                       <li key={name} className="text-sm">
                         {network ? link(name, { type: 'network', networkName: network }) : name}
-                        <p className={cn('break-all font-mono text-xs', theme.text.subtle)}>
+                        <p className="break-all font-mono text-xs text-subtle">
                           {[
                             address || 'no address',
                             aliases.length > 0 && `reachable as ${aliases.join(', ')}`,

@@ -1,7 +1,5 @@
 import { CheckIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../../shared/components/Button';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { OpenTab } from '../../types';
 import { isText } from '../../utils/openTab';
 
@@ -14,21 +12,12 @@ interface EditorHeaderProps {
 
 export function EditorHeader({ tab, canWrite, isSaving, onSave }: EditorHeaderProps) {
   return (
-    <div
-      className={cn(
-        'flex flex-shrink-0 items-center gap-3 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800',
-        theme.surface.muted
-      )}
-    >
-      <span className={cn('truncate text-sm font-medium', theme.text.standard)} title={tab.path}>
+    <div className="flex flex-shrink-0 items-center gap-3 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800 surface-muted">
+      <span className="truncate text-sm font-medium text-standard" title={tab.path}>
         {tab.path}
       </span>
-      {tab.isDirty && (
-        <span className={cn('text-xs font-medium', theme.text.warning)}>Modified</span>
-      )}
-      {!canWrite && (
-        <span className={cn(theme.badges.tag.base, theme.badges.tag.neutral)}>Read-only</span>
-      )}
+      {tab.isDirty && <span className="text-xs font-medium text-warning">Modified</span>}
+      {!canWrite && <span className="tag tag-neutral">Read-only</span>}
       {canWrite && isText(tab) && (
         <Button
           tone="primary"

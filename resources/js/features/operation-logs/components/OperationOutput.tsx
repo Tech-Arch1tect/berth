@@ -1,15 +1,11 @@
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import type { OperationLogMessage } from '../../../api/generated/models';
 
 export function OperationOutput({ messages }: { messages: OperationLogMessage[] }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <h4 className={cn('text-xs font-semibold uppercase tracking-wider', theme.text.muted)}>
-          Log Output
-        </h4>
-        <span className={cn('text-xs', theme.text.muted)}>
+        <h4 className="text-xs font-semibold uppercase tracking-wider text-muted">Log Output</h4>
+        <span className="text-xs text-muted">
           {messages.length} {messages.length === 1 ? 'entry' : 'entries'}
         </span>
       </div>

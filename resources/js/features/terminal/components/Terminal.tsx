@@ -4,7 +4,6 @@ import { FitAddon } from '@xterm/addon-fit';
 import { WebLinksAddon } from '@xterm/addon-web-links';
 import '@xterm/xterm/css/xterm.css';
 import { useDarkMode } from '../../../shared/hooks/useDarkMode';
-import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 import { showToast } from '../../../shared/utils/toast';
 import { useTerminal } from '../hooks/useTerminal';
@@ -35,11 +34,11 @@ const COLOURS = {
 };
 
 const STATUS = {
-  connecting: { text: 'Connecting...', dot: 'bg-amber-500', colour: theme.text.warning },
-  starting: { text: 'Starting session...', dot: 'bg-amber-500', colour: theme.text.warning },
-  connected: { text: 'Connected', dot: 'bg-emerald-500', colour: theme.text.success },
-  ended: { text: 'Session ended', dot: 'bg-zinc-400', colour: theme.text.muted },
-  error: { text: 'Connection error', dot: 'bg-red-500', colour: theme.text.danger },
+  connecting: { text: 'Connecting...', dot: 'bg-amber-500', colour: 'text-warning' },
+  starting: { text: 'Starting session...', dot: 'bg-amber-500', colour: 'text-warning' },
+  connected: { text: 'Connected', dot: 'bg-emerald-500', colour: 'text-success' },
+  ended: { text: 'Session ended', dot: 'bg-zinc-400', colour: 'text-muted' },
+  error: { text: 'Connection error', dot: 'bg-red-500', colour: 'text-danger' },
 };
 
 const green = (text: string) => `\x1b[32m✓ ${text}\x1b[0m`;
@@ -158,11 +157,11 @@ export function Terminal({
   return (
     <div className="flex h-full flex-col overflow-hidden bg-white dark:bg-zinc-900">
       <div className="flex items-center justify-between gap-4 border-b border-zinc-200 bg-zinc-50 px-4 py-2 dark:border-zinc-700 dark:bg-zinc-800">
-        <span className={cn('flex items-center gap-2 text-sm font-medium', theme.text.standard)}>
+        <span className="flex items-center gap-2 text-sm font-medium text-standard">
           <span className={cn('h-2 w-2 shrink-0 rounded-full', dot)} />
           <span>
             {serviceName}
-            {containerName && <span className={theme.text.muted}>:{containerName}</span>}
+            {containerName && <span className="text-muted">:{containerName}</span>}
           </span>
         </span>
         <span className={cn('text-xs', colour)}>{error ?? text}</span>

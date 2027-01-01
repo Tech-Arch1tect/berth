@@ -15,7 +15,6 @@ import {
 import { Terminal } from './Terminal';
 import { ResizableDivider } from '../../../shared/components/ResizableDivider';
 import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { StorageManager } from '../../../shared/utils/storage';
 import { useIsDesktop } from '../../../shared/hooks/useMediaQuery';
 import { useVisualViewportHeight } from '../../../shared/hooks/useVisualViewport';
@@ -69,8 +68,7 @@ export const TerminalPanel: React.FC = () => {
         onClick={() => closeTerminal(tab.id)}
         aria-label={`Close ${tab.label}`}
         className={cn(
-          'flex items-center justify-center rounded p-1 transition-colors',
-          'hover:bg-zinc-200 dark:hover:bg-zinc-600',
+          'flex items-center justify-center rounded p-1 transition-colors hover:bg-zinc-200 dark:hover:bg-zinc-600',
           !isDesktop && 'min-h-[44px] min-w-[32px]'
         )}
       >
@@ -98,13 +96,7 @@ export const TerminalPanel: React.FC = () => {
   ));
 
   const desktopHeader = (
-    <div
-      className={cn(
-        'flex h-10 flex-shrink-0 items-center justify-between px-4',
-        'border-b border-zinc-200 dark:border-zinc-700',
-        'bg-zinc-50 dark:bg-zinc-800'
-      )}
-    >
+    <div className="flex h-10 flex-shrink-0 items-center justify-between px-4 border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800">
       <div className="flex flex-1 items-center space-x-2 overflow-hidden">
         <button
           onClick={() => {
@@ -113,11 +105,7 @@ export const TerminalPanel: React.FC = () => {
             }
             togglePanel();
           }}
-          className={cn(
-            'flex items-center space-x-2 rounded px-2 py-1 text-sm font-medium transition-colors',
-            theme.text.standard,
-            'hover:bg-zinc-100 dark:hover:bg-zinc-700'
-          )}
+          className="flex items-center space-x-2 rounded px-2 py-1 text-sm font-medium transition-colors text-standard hover:bg-zinc-100 dark:hover:bg-zinc-700"
         >
           {state.isOpen ? (
             <ChevronDownIcon className="h-4 w-4" />
@@ -136,18 +124,12 @@ export const TerminalPanel: React.FC = () => {
       </div>
 
       <div className="flex items-center space-x-2">
-        <span
-          className={cn('text-xs', theme.text.subtle)}
-        >{`${state.tabs.length}/${MAX_TERMINALS} terminals`}</span>
+        <span className="text-xs text-subtle">{`${state.tabs.length}/${MAX_TERMINALS} terminals`}</span>
         {state.isOpen && (
           <button
             onClick={() => setIsFullscreen((prev) => !prev)}
             aria-label={isFullscreen ? 'Exit full screen' : 'Full screen'}
-            className={cn(
-              'flex items-center justify-center rounded p-1.5 transition-colors',
-              theme.text.standard,
-              'hover:bg-zinc-100 dark:hover:bg-zinc-700'
-            )}
+            className="flex items-center justify-center rounded p-1.5 transition-colors text-standard hover:bg-zinc-100 dark:hover:bg-zinc-700"
           >
             {isFullscreen ? (
               <ArrowsPointingInIcon className="h-4 w-4" />
@@ -161,21 +143,11 @@ export const TerminalPanel: React.FC = () => {
   );
 
   const mobileHeader = state.isOpen ? (
-    <div
-      className={cn(
-        'flex flex-shrink-0 items-center gap-2 px-2',
-        'border-b border-zinc-200 dark:border-zinc-700',
-        'bg-zinc-50 dark:bg-zinc-800'
-      )}
-    >
+    <div className="flex flex-shrink-0 items-center gap-2 px-2 border-b border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800">
       <button
         onClick={togglePanel}
         aria-label="Minimise terminals"
-        className={cn(
-          'flex min-h-[44px] min-w-[44px] items-center justify-center rounded transition-colors',
-          theme.text.standard,
-          'hover:bg-zinc-100 dark:hover:bg-zinc-700'
-        )}
+        className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded transition-colors text-standard hover:bg-zinc-100 dark:hover:bg-zinc-700"
       >
         <ChevronDownIcon className="h-5 w-5" />
       </button>
@@ -185,18 +157,13 @@ export const TerminalPanel: React.FC = () => {
       >
         {state.tabs.map(tabChip)}
       </div>
-      <span
-        className={cn('flex-shrink-0 text-xs', theme.text.subtle)}
-      >{`${state.tabs.length}/${MAX_TERMINALS}`}</span>
+      <span className="flex-shrink-0 text-xs text-subtle">{`${state.tabs.length}/${MAX_TERMINALS}`}</span>
     </div>
   ) : (
     <button
       onClick={togglePanel}
       aria-label="Open terminals"
-      className={cn(
-        'flex min-h-[44px] w-full flex-shrink-0 items-center justify-center gap-2 text-sm font-medium',
-        theme.text.standard
-      )}
+      className="flex min-h-[44px] w-full flex-shrink-0 items-center justify-center gap-2 text-sm font-medium text-standard"
     >
       <ChevronUpIcon className="h-4 w-4" />
       <span>Terminals ({state.tabs.length})</span>

@@ -8,9 +8,7 @@ import { LoadError } from '../../../shared/components/LoadError';
 import { Modal } from '../../../shared/components/Modal';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
-import { cn } from '../../../shared/utils/cn';
 import { downloadBlob } from '../../../shared/utils/download';
-import { theme } from '../../../shared/theme';
 import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
 
 interface BackupFileBrowserProps {
@@ -103,7 +101,7 @@ export function BackupFileBrowser({
       <button
         type="button"
         onClick={() => setPath('/')}
-        className={cn('font-medium hover:underline', theme.text.info)}
+        className="font-medium hover:underline text-info"
       >
         {componentLabel}
       </button>
@@ -112,14 +110,14 @@ export function BackupFileBrowser({
         const isCurrent = index === segments.length - 1;
         return (
           <span key={target} className="flex items-center gap-1">
-            <span className={theme.text.subtle}>/</span>
+            <span className="text-subtle">/</span>
             {isCurrent ? (
-              <span className={theme.text.strong}>{segment}</span>
+              <span className="text-strong">{segment}</span>
             ) : (
               <button
                 type="button"
                 onClick={() => setPath(target)}
-                className={cn('hover:underline', theme.text.info)}
+                className="hover:underline text-info"
               >
                 {segment}
               </button>
@@ -140,7 +138,7 @@ export function BackupFileBrowser({
       fullScreenOnMobile
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <span className={cn('text-sm', theme.text.muted)}>
+          <span className="text-sm text-muted">
             {selected.size > 0 ? `${selected.size} selected` : 'Nothing selected'}
           </span>
           <div className="flex gap-2">
@@ -170,7 +168,7 @@ export function BackupFileBrowser({
         ) : listingQuery.isError ? (
           <LoadError what="files of this backup" query={listingQuery} />
         ) : entries.length === 0 ? (
-          <p className={cn('text-sm', theme.text.muted)}>This folder is empty.</p>
+          <p className="text-sm text-muted">This folder is empty.</p>
         ) : (
           <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
             {entries.map((entry) => {
@@ -183,7 +181,7 @@ export function BackupFileBrowser({
                     aria-label={`Select ${entry.name}`}
                     checked={selected.has(fullPath)}
                     onChange={() => toggleSelected(fullPath, entry.type as SelectedKind)}
-                    className={theme.forms.checkbox}
+                    className="form-checkbox"
                   />
                   {isDir ? (
                     <button
@@ -191,26 +189,19 @@ export function BackupFileBrowser({
                       onClick={() => setPath(fullPath)}
                       className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     >
-                      <FolderIcon className={cn('h-5 w-5 shrink-0', theme.text.info)} />
-                      <span className={cn('truncate text-sm font-medium', theme.text.strong)}>
-                        {entry.name}
-                      </span>
+                      <FolderIcon className="h-5 w-5 shrink-0 text-info" />
+                      <span className="truncate text-sm font-medium text-strong">{entry.name}</span>
                     </button>
                   ) : (
                     <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <DocumentIcon className={cn('h-5 w-5 shrink-0', theme.text.subtle)} />
-                      <span className={cn('truncate text-sm', theme.text.standard)}>
-                        {entry.name}
-                      </span>
+                      <DocumentIcon className="h-5 w-5 shrink-0 text-subtle" />
+                      <span className="truncate text-sm text-standard">{entry.name}</span>
                     </span>
                   )}
-                  <span className={cn('hidden text-xs tabular-nums sm:block', theme.text.muted)}>
+                  <span className="hidden text-xs tabular-nums sm:block text-muted">
                     {isDir ? '' : formatBytes(entry.size)}
                   </span>
-                  <span
-                    className={cn('hidden text-xs md:block', theme.text.subtle)}
-                    title={entry.mtime}
-                  >
+                  <span className="hidden text-xs md:block text-subtle" title={entry.mtime}>
                     {formatRelativeTime(entry.mtime)}
                   </span>
                   <button
@@ -221,11 +212,7 @@ export function BackupFileBrowser({
                       isDir ? `Download folder ${entry.name} as .tar.gz` : `Download ${entry.name}`
                     }
                     title={isDir ? 'Download this folder as .tar.gz' : 'Download this file'}
-                    className={cn(
-                      'flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg disabled:opacity-50',
-                      theme.surface.muted,
-                      theme.text.standard
-                    )}
+                    className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg disabled:opacity-50 surface-muted text-standard"
                   >
                     <ArrowDownTrayIcon className="h-5 w-5" />
                   </button>

@@ -1,7 +1,5 @@
 import { CircleStackIcon, FolderIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
 import type { ComposeService, Network, Volume } from '../../../../api/generated/models';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { isMount, volumeLabel } from '../../utils/volumes';
 import { Card, DetailPage, KeyValueCard, Rows, Tag } from '../../../../shared/components/Details';
 
@@ -18,7 +16,7 @@ const ServiceLink = ({ name, onSelect }: { name: string; onSelect: (name: string
   <button
     type="button"
     onClick={() => onSelect(name)}
-    className={cn('text-sm font-medium hover:underline', theme.text.info)}
+    className="text-sm font-medium hover:underline text-info"
   >
     {name}
   </button>
@@ -57,8 +55,8 @@ export function NetworkDetails({ network, services, onSelectService }: NetworkDe
               return (
                 <li key={id} className="flex flex-wrap items-center gap-x-3 text-sm">
                   {service && <ServiceLink name={service} onSelect={onSelectService} />}
-                  <span className={cn('min-w-0 break-all', theme.text.muted)}>{name || id}</span>
-                  <span className={cn('ml-auto font-mono text-xs', theme.text.standard)}>
+                  <span className="min-w-0 break-all text-muted">{name || id}</span>
+                  <span className="ml-auto font-mono text-xs text-standard">
                     {ip || 'no address'}
                   </span>
                 </li>
@@ -100,16 +98,14 @@ export function VolumeDetails({ volume, onSelectService }: VolumeDetailsProps) {
         </Card>
       )}
       <Card title={`Used By (${usedBy.length})`}>
-        {usedBy.length === 0 && (
-          <p className={cn('text-sm', theme.text.subtle)}>No container uses this.</p>
-        )}
+        {usedBy.length === 0 && <p className="text-sm text-subtle">No container uses this.</p>}
         <div className="space-y-3">
           {usedBy.map(({ container_name, service_name, mounts }, index) => (
             <div key={index}>
               <ServiceLink name={service_name} onSelect={onSelectService} />
-              <span className={cn('ml-2 text-xs', theme.text.subtle)}>{container_name}</span>
+              <span className="ml-2 text-xs text-subtle">{container_name}</span>
               {mounts?.map(({ target, read_only }) => (
-                <div key={target} className={cn('break-all font-mono text-xs', theme.text.muted)}>
+                <div key={target} className="break-all font-mono text-xs text-muted">
                   {`${target} (${read_only ? 'read-only' : 'read and write'})`}
                 </div>
               ))}

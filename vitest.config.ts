@@ -6,7 +6,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['resources/**/*.test.{ts,tsx}'],
-    css: false,
+    css: { include: [/\?raw$/] },
     passWithNoTests: true,
   },
 })

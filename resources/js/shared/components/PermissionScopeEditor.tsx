@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useBlocker } from '@tanstack/react-router';
 import { PlusIcon, ShieldCheckIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 import { ConfirmationModal } from './ConfirmationModal';
 import { EmptyState } from './EmptyState';
 import { fieldErrorsFromApiError, messageFromApiError } from '../utils/api-errors';
@@ -174,10 +173,7 @@ export function PermissionScopeEditor({
           {headingId && (
             <h4
               id={headingId}
-              className={cn(
-                'mb-2 text-xs font-semibold uppercase tracking-wide',
-                theme.text.subtle
-              )}
+              className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle"
             >
               {group}
             </h4>
@@ -200,10 +196,9 @@ export function PermissionScopeEditor({
                   title={reason ?? option.description}
                   onClick={() => onToggle(option.name)}
                   className={cn(
-                    'min-h-[44px]',
-                    theme.selectable.tileBase,
-                    isTicked ? theme.selectable.tileActive : theme.selectable.tileInactive,
-                    locked ? theme.selectable.tileDisabled : 'cursor-pointer'
+                    'min-h-[44px] tile',
+                    isTicked ? 'tile-active' : 'tile-inactive',
+                    locked ? 'tile-disabled' : 'cursor-pointer'
                   )}
                 >
                   <span className="block font-mono text-xs font-medium break-words">
@@ -212,9 +207,7 @@ export function PermissionScopeEditor({
                   {option.description && (
                     <span className="mt-1 block text-xs opacity-70">{option.description}</span>
                   )}
-                  {reason && (
-                    <span className={cn('mt-1 block text-xs', theme.text.warning)}>{reason}</span>
-                  )}
+                  {reason && <span className="mt-1 block text-xs text-warning">{reason}</span>}
                 </button>
               );
             })}
@@ -232,14 +225,11 @@ export function PermissionScopeEditor({
       {showAccountWide && (
         <section
           aria-label="Account-wide (admin)"
-          className={cn(
-            theme.surface.panel,
-            'overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700'
-          )}
+          className="surface-panel overflow-hidden rounded-lg"
         >
-          <div className={cn('border-b px-4 py-3', theme.cards.sectionDivider)}>
-            <h3 className={cn('text-base font-medium', theme.text.strong)}>Account-wide (admin)</h3>
-            <p className={cn('mt-1 text-sm', theme.text.subtle)}>
+          <div className="border-b px-4 py-3 section-divider">
+            <h3 className="text-base font-medium text-strong">Account-wide (admin)</h3>
+            <p className="mt-1 text-sm text-subtle">
               Admin permissions apply to the whole installation, not to a server or stack.
             </p>
           </div>
@@ -268,19 +258,11 @@ export function PermissionScopeEditor({
             <section
               key={card.id}
               aria-label={`${serverLabel(card.serverId)}, stacks ${card.stackPattern}`}
-              className={cn(
-                theme.surface.panel,
-                'overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700'
-              )}
+              className="surface-panel overflow-hidden rounded-lg"
             >
-              <div
-                className={cn(
-                  'flex flex-wrap items-end gap-3 border-b px-4 py-3',
-                  theme.cards.sectionDivider
-                )}
-              >
+              <div className="flex flex-wrap items-end gap-3 border-b px-4 py-3 section-divider">
                 <div className="min-w-[10rem] flex-1">
-                  <label htmlFor={`${card.id}-server`} className={theme.forms.label}>
+                  <label htmlFor={`${card.id}-server`} className="form-label">
                     Server
                   </label>
                   <select
@@ -292,7 +274,7 @@ export function PermissionScopeEditor({
                         serverId: e.target.value === '' ? null : Number(e.target.value),
                       }))
                     }
-                    className={cn('mt-1 w-full', theme.forms.select)}
+                    className="mt-1 w-full form-select"
                   >
                     {allowAllServers ? (
                       <option value="">All servers</option>
@@ -310,7 +292,7 @@ export function PermissionScopeEditor({
                   </select>
                 </div>
                 <div className="min-w-[10rem] flex-1">
-                  <label htmlFor={`${card.id}-pattern`} className={theme.forms.label}>
+                  <label htmlFor={`${card.id}-pattern`} className="form-label">
                     Stack pattern
                   </label>
                   <input
@@ -322,8 +304,7 @@ export function PermissionScopeEditor({
                     }
                     aria-invalid={patternInvalid}
                     className={cn(
-                      'mt-1 w-full font-mono text-sm',
-                      theme.forms.input,
+                      'mt-1 w-full font-mono text-sm form-input',
                       patternInvalid && 'border-red-500!'
                     )}
                     placeholder="prod-*"
@@ -331,14 +312,14 @@ export function PermissionScopeEditor({
                 </div>
                 {presets.length > 0 && (
                   <div className="min-w-[10rem]">
-                    <label htmlFor={`${card.id}-preset`} className={theme.forms.label}>
+                    <label htmlFor={`${card.id}-preset`} className="form-label">
                       Preset
                     </label>
                     <select
                       id={`${card.id}-preset`}
                       value=""
                       onChange={(e) => choosePreset(card, e.target.value)}
-                      className={cn('mt-1 w-full', theme.forms.select)}
+                      className="mt-1 w-full form-select"
                     >
                       <option value="">Choose a preset</option>
                       {presets.map((preset) => (
@@ -353,20 +334,17 @@ export function PermissionScopeEditor({
                   type="button"
                   onClick={() => removeCard(card.id)}
                   aria-label={`Remove ${serverLabel(card.serverId)}, stacks ${card.stackPattern}`}
-                  className={cn(
-                    'inline-flex min-h-[44px] items-center text-sm',
-                    theme.buttons.danger
-                  )}
+                  className="inline-flex min-h-[44px] items-center text-sm button-danger"
                 >
                   <TrashIcon className="mr-1.5 h-4 w-4" />
                   Remove
                 </button>
               </div>
               {errors[card.id] && (
-                <p className={cn('px-4 pt-3 text-sm', theme.text.danger)}>{errors[card.id]}</p>
+                <p className="px-4 pt-3 text-sm text-danger">{errors[card.id]}</p>
               )}
               {presetNotes[card.id] && (
-                <p className={cn('px-4 pt-3 text-sm', theme.text.muted)}>{presetNotes[card.id]}</p>
+                <p className="px-4 pt-3 text-sm text-muted">{presetNotes[card.id]}</p>
               )}
               <div className="space-y-4 px-4 py-3">
                 {renderTiles(card.id, card.serverId, permissions, card.permissions, (name) =>
@@ -385,7 +363,7 @@ export function PermissionScopeEditor({
         <button
           type="button"
           onClick={addCard}
-          className={cn('inline-flex min-h-[44px] items-center text-sm', theme.buttons.secondary)}
+          className="inline-flex min-h-[44px] items-center text-sm button-secondary"
         >
           <PlusIcon className="mr-1.5 h-4 w-4" />
           Add scope
@@ -393,19 +371,10 @@ export function PermissionScopeEditor({
       )}
 
       {saveError && (
-        <div
-          role="alert"
-          className={cn(
-            'rounded-lg border p-4',
-            theme.intent.danger.surface,
-            theme.intent.danger.border
-          )}
-        >
-          <p className={cn('text-sm font-medium', theme.intent.danger.textStrong)}>
-            {saveError.message}
-          </p>
+        <div role="alert" className="rounded-lg border p-4 surface-danger border-danger">
+          <p className="text-sm font-medium text-danger-strong">{saveError.message}</p>
           {saveError.failures.length > 0 && (
-            <ul className={cn('mt-2 list-disc pl-5 text-sm', theme.intent.danger.textStrong)}>
+            <ul className="mt-2 list-disc pl-5 text-sm text-danger-strong">
               {saveError.failures.map(({ entry, message }) => (
                 <li key={`${entry.serverId ?? '*'}|${entry.stackPattern}|${entry.permission}`}>
                   {`${entry.permission} on ${serverLabel(entry.serverId)} (stacks ${entry.stackPattern}): ${message}`}
@@ -417,38 +386,24 @@ export function PermissionScopeEditor({
       )}
 
       {dirty && (
-        <div
-          className={cn(
-            'sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 shadow-lg',
-            theme.surface.panel,
-            'border-slate-200 dark:border-slate-700'
-          )}
-        >
-          <p className={cn('text-sm', theme.text.standard)}>
-            Unsaved changes:{' '}
-            <span className={cn('font-medium', theme.text.success)}>+{added.length}</span>{' '}
-            <span className={cn('font-medium', theme.text.danger)}>
+        <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 surface-panel">
+          <p className="text-sm text-standard">
+            Unsaved changes: <span className="font-medium text-success">+{added.length}</span>{' '}
+            <span className="font-medium text-danger">
               {'\u2212'}
               {removed.length}
             </span>
-            {hasErrors && (
-              <span className={cn('ml-2', theme.text.danger)}>Fix the marked cards to save.</span>
-            )}
+            {hasErrors && <span className="ml-2 text-danger">Fix the marked cards to save.</span>}
           </p>
           <div className="flex gap-3">
-            <button
-              type="button"
-              onClick={discard}
-              disabled={saving}
-              className={cn(theme.buttons.secondary, 'disabled:opacity-50')}
-            >
+            <button type="button" onClick={discard} disabled={saving} className="button-secondary">
               Discard
             </button>
             <button
               type="button"
               onClick={() => void save()}
               disabled={saving || hasErrors}
-              className={cn(theme.buttons.primary, 'disabled:opacity-50')}
+              className="button-primary"
             >
               {saving ? 'Saving...' : 'Save'}
             </button>

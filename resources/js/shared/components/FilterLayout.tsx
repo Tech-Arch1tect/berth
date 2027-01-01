@@ -1,7 +1,5 @@
 import { useState, type FC, type ReactNode } from 'react';
 import { FunnelIcon } from '@heroicons/react/24/outline';
-import { cn } from '../utils/cn';
-import { theme } from '../theme';
 import { useIsDesktop } from '../hooks/useMediaQuery';
 import { Sheet } from './Sheet';
 
@@ -24,7 +22,7 @@ export const FilterLayout: FC<FilterLayoutProps> = ({
   const [sheetOpen, setSheetOpen] = useState(false);
 
   return (
-    <div className={cn('h-full flex flex-col overflow-hidden', theme.surface.panel)}>
+    <div className="h-full flex flex-col overflow-hidden surface-panel">
       <div className="flex-shrink-0 border-b border-zinc-200 dark:border-zinc-800">{toolbar}</div>
 
       {!isDesktop && (
@@ -32,10 +30,7 @@ export const FilterLayout: FC<FilterLayoutProps> = ({
           <button
             type="button"
             onClick={() => setSheetOpen(true)}
-            className={cn(
-              'inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm font-medium',
-              'text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800'
-            )}
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800"
           >
             <FunnelIcon className="h-4 w-4" />
             <span>Filters</span>
@@ -68,14 +63,14 @@ export const FilterLayout: FC<FilterLayoutProps> = ({
         <Sheet
           label="Filters"
           onClose={() => setSheetOpen(false)}
-          header={<span className={cn('font-semibold', theme.text.strong)}>Filters</span>}
+          header={<span className="font-semibold text-strong">Filters</span>}
         >
           {filters}
           <div className="sticky bottom-0 border-t border-zinc-200 bg-white p-3 dark:border-zinc-800 dark:bg-zinc-900">
             <button
               type="button"
               onClick={() => setSheetOpen(false)}
-              className={cn('w-full min-h-[44px]', theme.buttons.primary)}
+              className="w-full min-h-[44px] button-primary"
             >
               Done
             </button>

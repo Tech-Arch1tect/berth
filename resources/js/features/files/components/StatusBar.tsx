@@ -1,5 +1,3 @@
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { formatBytes } from '../../../shared/utils/formatters';
 import type { OpenTab } from '../types';
 import { fileType } from '../utils/fileTypes';
@@ -8,11 +6,7 @@ import { isText } from '../utils/openTab';
 const countLines = (content: string) => (content ? content.split('\n').length : 0);
 
 export function StatusBar({ activeTab }: { activeTab: OpenTab | null }) {
-  const bar = cn(
-    'flex flex-shrink-0 items-center gap-4 px-4 py-1.5 text-xs',
-    theme.surface.muted,
-    theme.text.muted
-  );
+  const bar = 'flex flex-shrink-0 items-center gap-4 px-4 py-1.5 text-xs surface-muted text-muted';
   if (!activeTab) return <div className={bar}>No file open</div>;
 
   const { kind, label } = fileType(activeTab.name);

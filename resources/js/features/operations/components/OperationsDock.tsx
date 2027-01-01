@@ -10,7 +10,6 @@ import {
 import { useOperationsContext } from '../contexts/OperationsContext';
 import { OperationList } from './OperationTracker';
 import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 
 export const OPERATIONS_DOCK_STRIP_HEIGHT = 44;
 export const OPERATIONS_DOCK_EXPANDED_HEIGHT = 320;
@@ -42,8 +41,7 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
   return (
     <div
       className={cn(
-        'fixed left-0 right-0 z-40 border-t shadow-2xl',
-        'border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900',
+        'fixed left-0 right-0 z-40 border-t shadow-2xl border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900',
         className
       )}
       style={{
@@ -59,15 +57,15 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
           )}
         >
           {runningOps.length > 0 ? (
-            <ArrowPathIcon className={cn('h-4 w-4 flex-shrink-0 animate-spin', theme.text.info)} />
+            <ArrowPathIcon className="h-4 w-4 flex-shrink-0 animate-spin text-info" />
           ) : (
-            <Cog6ToothIcon className={cn('h-4 w-4 flex-shrink-0', theme.text.subtle)} />
+            <Cog6ToothIcon className="h-4 w-4 flex-shrink-0 text-subtle" />
           )}
 
           <button
             type="button"
             onClick={onToggleExpanded}
-            className={cn('min-w-0 flex-1 truncate text-left text-sm', theme.text.strong)}
+            className="min-w-0 flex-1 truncate text-left text-sm text-strong"
           >
             <span className="font-semibold">
               {runningOps.length > 0
@@ -75,12 +73,12 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
                 : 'Operations'}
             </span>
             {!expanded && latest && (
-              <span className={cn('ml-2', theme.text.muted)}>
+              <span className="ml-2 text-muted">
                 {latest.stackName} · {latest.command}
               </span>
             )}
             {expanded && (
-              <span className={cn('ml-2 font-normal', theme.text.muted)}>
+              <span className="ml-2 font-normal text-muted">
                 {operations.length - runningOps.length} completed this session
               </span>
             )}
@@ -90,11 +88,7 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
             <button
               type="button"
               onClick={clearCompleted}
-              className={cn(
-                'whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium',
-                theme.text.muted,
-                'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-              )}
+              className="whitespace-nowrap rounded-lg px-2 py-1.5 text-xs font-medium text-muted hover:bg-zinc-100 dark:hover:bg-zinc-800"
             >
               Clear completed
             </button>
@@ -102,10 +96,7 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
           {expanded && (
             <Link
               to="/operation-logs"
-              className={cn(
-                'hidden whitespace-nowrap text-xs font-medium sm:block',
-                'text-teal-600 hover:underline dark:text-teal-400'
-              )}
+              className="hidden whitespace-nowrap text-xs font-medium sm:block text-teal-600 hover:underline dark:text-teal-400"
             >
               View all in Activity
             </Link>
@@ -114,11 +105,7 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
             type="button"
             onClick={onToggleExpanded}
             aria-label={expanded ? 'Collapse operations' : 'Expand operations'}
-            className={cn(
-              'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg',
-              theme.text.muted,
-              'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-            )}
+            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-muted hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             {expanded ? (
               <ChevronDownIcon className="h-4 w-4" />
@@ -130,11 +117,7 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
             type="button"
             onClick={onDismiss}
             aria-label="Hide operations dock"
-            className={cn(
-              'flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg',
-              theme.text.muted,
-              'hover:bg-zinc-100 dark:hover:bg-zinc-800'
-            )}
+            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-muted hover:bg-zinc-100 dark:hover:bg-zinc-800"
           >
             <XMarkIcon className="h-4 w-4" />
           </button>

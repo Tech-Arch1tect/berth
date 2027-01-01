@@ -6,8 +6,6 @@ import type { RecordListColumn } from '../../../../shared/components/RecordList'
 import { TextField } from '../../../../shared/components/TextField';
 import { useDebounced } from '../../../../shared/hooks/useDebounced';
 import { useDocumentTitle } from '../../../../shared/hooks/useDocumentTitle';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import {
   useGetApiV1AdminSecurityAuditLogs,
   useGetApiV1AdminSecurityAuditLogsStats,
@@ -43,15 +41,13 @@ const columns: RecordListColumn<SecurityAuditLogInfo>[] = [
     key: 'time',
     header: 'Time',
     render: (log) => (
-      <span className={cn('text-sm', theme.text.standard)}>
-        {new Date(log.created_at).toLocaleString()}
-      </span>
+      <span className="text-sm text-standard">{new Date(log.created_at).toLocaleString()}</span>
     ),
   },
   {
     key: 'event',
     header: 'Event',
-    render: (log) => <span className={cn('font-medium', theme.text.strong)}>{log.event_type}</span>,
+    render: (log) => <span className="font-medium text-strong">{log.event_type}</span>,
   },
   {
     key: 'category',
@@ -66,12 +62,12 @@ const columns: RecordListColumn<SecurityAuditLogInfo>[] = [
   {
     key: 'actor',
     header: 'Actor',
-    render: (log) => <span className={theme.text.standard}>{log.actor_username || 'n/a'}</span>,
+    render: (log) => <span className="text-standard">{log.actor_username || 'n/a'}</span>,
   },
   {
     key: 'target',
     header: 'Target',
-    render: (log) => <span className={theme.text.standard}>{log.target_name || 'n/a'}</span>,
+    render: (log) => <span className="text-standard">{log.target_name || 'n/a'}</span>,
   },
   {
     key: 'status',
@@ -81,16 +77,14 @@ const columns: RecordListColumn<SecurityAuditLogInfo>[] = [
   {
     key: 'ip',
     header: 'IP',
-    render: (log) => (
-      <span className={cn('font-mono text-sm', theme.text.muted)}>{log.actor_ip}</span>
-    ),
+    render: (log) => <span className="font-mono text-sm text-muted">{log.actor_ip}</span>,
   },
 ];
 
 const renderCard = (log: SecurityAuditLogInfo) => (
   <div className="space-y-1.5">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span className={cn('font-medium', theme.text.strong)}>{log.event_type}</span>
+      <span className="font-medium text-strong">{log.event_type}</span>
       <OutcomeBadge success={log.success} />
     </div>
     <div className="flex flex-wrap items-center gap-1.5">
@@ -98,12 +92,12 @@ const renderCard = (log: SecurityAuditLogInfo) => (
       <CategoryBadge category={log.event_category} />
     </div>
     {(log.actor_username || log.target_name) && (
-      <div className={cn('text-sm', theme.text.standard)}>
+      <div className="text-sm text-standard">
         {log.actor_username || 'n/a'}
         {log.target_name && ` → ${log.target_name}`}
       </div>
     )}
-    <div className={cn('text-xs', theme.text.subtle)}>
+    <div className="text-xs text-subtle">
       {new Date(log.created_at).toLocaleString()}
       {log.actor_ip && <span className="font-mono"> · {log.actor_ip}</span>}
     </div>
@@ -206,7 +200,7 @@ export default function SecurityAuditLogs() {
                 {recent.map(({ label, age, count }) => (
                   <Button
                     key={label}
-                    className="flex-1 px-2 text-xs"
+                    className="flex-1 text-xs"
                     onClick={() => change({ from: datetimeLocalValue(age), to: '' })}
                   >
                     {count === undefined ? label : `${label} (${count.toLocaleString()})`}

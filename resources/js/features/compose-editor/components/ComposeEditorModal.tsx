@@ -8,8 +8,6 @@ import { EmptyState } from '../../../shared/components/EmptyState';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { Modal } from '../../../shared/components/Modal';
 import { SectionTabs } from '../../../shared/components/SectionTabs';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { patchApiV1ServersServeridStacksStacknameCompose } from '../../../api/generated/compose/compose';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { useComposeConfig } from '../hooks/useComposeConfig';
@@ -115,7 +113,7 @@ function EditorWindow({
             <div className="ml-auto flex items-center gap-2">
               {isDirty && (
                 <>
-                  <span className={cn('text-xs', theme.text.muted)}>Unsaved changes</span>
+                  <span className="text-xs text-muted">Unsaved changes</span>
                   <Button
                     onClick={() => {
                       resetChanges();

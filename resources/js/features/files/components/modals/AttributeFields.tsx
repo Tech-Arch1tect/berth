@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { TextField } from '../../../../shared/components/TextField';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { FileAttributes } from '../../types';
 import { modeProblem } from '../../utils/permissions';
 
@@ -21,13 +19,13 @@ export function AttributeFields({ value, onChange, hint = '' }: AttributeFieldsP
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={cn('flex min-h-[44px] items-center gap-2 text-sm', theme.text.info)}
+        className="flex min-h-[44px] items-center gap-2 text-sm text-info"
       >
         <Chevron className="h-4 w-4" />
         Permissions and owner
       </button>
       {open && (
-        <div className={cn(theme.surface.muted, 'space-y-4 rounded-md p-4')}>
+        <div className="surface-muted space-y-4 rounded-md p-4">
           <TextField
             label="Permissions"
             mono
@@ -53,9 +51,7 @@ export function AttributeFields({ value, onChange, hint = '' }: AttributeFieldsP
               onChange={(group_id) => onChange({ group_id })}
             />
           </div>
-          <p className={cn('text-xs', theme.text.subtle)}>
-            Empty fields use the server defaults. {hint}
-          </p>
+          <p className="text-xs text-subtle">Empty fields use the server defaults. {hint}</p>
         </div>
       )}
     </div>

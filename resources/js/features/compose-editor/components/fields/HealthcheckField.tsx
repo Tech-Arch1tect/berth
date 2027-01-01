@@ -1,5 +1,3 @@
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { HealthcheckConfig } from '../../types';
 import { fieldsOf, type FieldProps } from '../../utils/fields';
 import { quoteArg } from '../../utils/shellWords';
@@ -45,7 +43,7 @@ export function HealthcheckField({ value: healthcheck, onChange }: FieldProps<He
             aria-label="Healthcheck mode"
             value={mode}
             onChange={(event) => changeMode(event.target.value)}
-            className={theme.forms.compact.selectSmall}
+            className="compact-select-small"
           >
             <option value="inherit">Inherit from image</option>
             <option value="enabled">Enabled</option>
@@ -55,7 +53,7 @@ export function HealthcheckField({ value: healthcheck, onChange }: FieldProps<He
       }
     >
       {mode === 'enabled' && (
-        <div className={cn('space-y-3 rounded-lg p-3', theme.surface.subtle)}>
+        <div className="space-y-3 rounded-lg p-3 surface-subtle">
           <TextInput
             label="Test Command (shell syntax)"
             value={shownTest(healthcheck?.test)}
@@ -70,7 +68,7 @@ export function HealthcheckField({ value: healthcheck, onChange }: FieldProps<He
             <DurationInput label="Start Period" {...field('start_period')} />
             <DurationInput label="Start Interval" {...field('start_interval')} placeholder="5" />
           </div>
-          <p className={cn('text-xs', theme.text.subtle)}>
+          <p className="text-xs text-subtle">
             Start Interval is the time between checks during the start period. It needs Docker 25 or
             newer.
           </p>

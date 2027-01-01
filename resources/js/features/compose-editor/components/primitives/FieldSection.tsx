@@ -5,8 +5,6 @@ import {
   PlusIcon,
   TrashIcon,
 } from '@heroicons/react/24/outline';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 
 interface FieldSectionProps {
   title: string;
@@ -21,18 +19,14 @@ export function FieldSection({ title, action, empty, hint, nested, children }: F
   return (
     <div role="group" aria-label={title} className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <span
-          className={
-            nested ? cn('text-xs font-medium', theme.text.subtle) : theme.forms.compact.heading
-          }
-        >
+        <span className={nested ? 'text-xs font-medium text-subtle' : 'compact-heading'}>
           {title}
         </span>
         {action}
       </div>
-      {empty && <p className={cn('text-sm italic', theme.text.muted)}>{empty}</p>}
+      {empty && <p className="text-sm italic text-muted">{empty}</p>}
       {children}
-      {hint && <p className={cn('text-xs', theme.text.subtle)}>{hint}</p>}
+      {hint && <p className="text-xs text-subtle">{hint}</p>}
     </div>
   );
 }
@@ -43,7 +37,7 @@ interface ActionProps {
 
 export function AddButton({ label = 'Add', ...button }: ActionProps & { label?: string }) {
   return (
-    <button type="button" {...button} className={theme.forms.compact.addButton}>
+    <button type="button" {...button} className="compact-add-button">
       <PlusIcon className="h-3 w-3" />
       {label}
     </button>
@@ -52,7 +46,7 @@ export function AddButton({ label = 'Add', ...button }: ActionProps & { label?: 
 
 export function ClearButton({ label = 'Clear All', ...button }: ActionProps & { label?: string }) {
   return (
-    <button type="button" {...button} className={theme.forms.compact.clearButton}>
+    <button type="button" {...button} className="compact-clear-button">
       {label}
     </button>
   );
@@ -65,7 +59,7 @@ export function RemoveButton({ label, ...button }: ActionProps & { label: string
       {...button}
       aria-label={label}
       title={label}
-      className={theme.forms.compact.removeButton}
+      className="compact-remove-button"
     >
       <TrashIcon className="h-4 w-4" />
     </button>
@@ -85,7 +79,7 @@ export function AddSelect({ label, options, onAdd }: AddSelectProps) {
       aria-label={label}
       value=""
       onChange={(event) => onAdd(event.target.value)}
-      className={theme.forms.compact.selectSmall}
+      className="compact-select-small"
     >
       <option value="" disabled>
         + {label}
@@ -116,10 +110,7 @@ export function Disclosure({ title, action, defaultOpen = false, children }: Dis
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className={cn(
-            'flex min-h-[44px] flex-1 items-center gap-2 px-3 text-left text-sm font-medium lg:min-h-9',
-            theme.text.standard
-          )}
+          className="flex min-h-[44px] flex-1 items-center gap-2 px-3 text-left text-sm font-medium lg:min-h-9 text-standard"
         >
           <Chevron className="h-4 w-4 shrink-0" />
           {title}

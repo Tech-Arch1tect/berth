@@ -22,7 +22,6 @@ import { ConfirmationModal } from '../../../../shared/components/ConfirmationMod
 import { Modal } from '../../../../shared/components/Modal';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 
 type Result = DeleteAllResult | AbandonBackupStorageResult;
 
@@ -68,16 +67,9 @@ function HistoryCounts({ status }: { status: HistoryState }) {
   return (
     <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
       {counts.map(([label, value]) => (
-        <div
-          key={label}
-          className={cn(
-            'rounded-lg border px-3 py-2',
-            theme.surface.muted,
-            theme.intent.neutral.border
-          )}
-        >
-          <dd className={cn('text-lg font-semibold tabular-nums', theme.text.strong)}>{value}</dd>
-          <dt className={cn('text-xs', theme.text.muted)}>{label}</dt>
+        <div key={label} className="rounded-lg border px-3 py-2 surface-muted border-neutral">
+          <dd className="text-lg font-semibold tabular-nums text-strong">{value}</dd>
+          <dt className="text-xs text-muted">{label}</dt>
         </div>
       ))}
     </dl>
@@ -87,7 +79,7 @@ function HistoryCounts({ status }: { status: HistoryState }) {
 function Errors({ errors }: { errors: string[] }) {
   if (errors.length === 0) return null;
   return (
-    <ul className={cn('space-y-1 text-sm', theme.text.danger)}>
+    <ul className="space-y-1 text-sm text-danger">
       {errors.map((error, index) => (
         <li key={index}>{error}</li>
       ))}
@@ -105,13 +97,13 @@ function StackResult({ stack }: { stack: DeleteAllStackResult }) {
     ['Prune status', stack.prune_status],
   ];
   return (
-    <section className={cn('space-y-2', theme.containers.inset)}>
-      <h4 className={cn('font-medium', theme.text.strong)}>{stack.stack_name}</h4>
+    <section className="space-y-2 panel-inset">
+      <h4 className="font-medium text-strong">{stack.stack_name}</h4>
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
         {facts.map(([label, value]) => (
           <div key={label} className="flex justify-between gap-3">
-            <dt className={theme.text.muted}>{label}: </dt>
-            <dd className={cn('tabular-nums', theme.text.standard)}>{value}</dd>
+            <dt className="text-muted">{label}: </dt>
+            <dd className="tabular-nums text-standard">{value}</dd>
           </div>
         ))}
       </dl>
@@ -137,19 +129,14 @@ function ResultSummary({ result }: { result: Result }) {
   }
   return (
     <div className="space-y-4">
-      <p className={cn('text-sm font-medium', theme.text[complete ? 'success' : 'warning'])}>
+      <p className={cn('text-sm font-medium', complete ? 'text-success' : 'text-warning')}>
         {complete ? 'Complete' : 'Partial completion'}
       </p>
       <ul className="flex flex-wrap gap-2">
         {counts.map((count) => (
           <li
             key={count}
-            className={cn(
-              'rounded-md border px-2.5 py-1.5 text-sm tabular-nums',
-              theme.surface.muted,
-              theme.intent.neutral.border,
-              theme.text.standard
-            )}
+            className="rounded-md border px-2.5 py-1.5 text-sm tabular-nums surface-muted border-neutral text-standard"
           >
             {count}
           </li>
@@ -228,10 +215,10 @@ export function BackupStorageLifecycleSection({
       messageFromApiError(statusQuery.error, 'Failed to read backup storage status'));
 
   return (
-    <section className={cn('space-y-3', theme.containers.inset)}>
+    <section className="space-y-3 panel-inset">
       <div>
-        <h3 className={cn('text-base font-medium', theme.text.strong)}>Backup storage lifecycle</h3>
-        <p className={cn('mt-1 text-sm', theme.text.muted)}>
+        <h3 className="text-base font-medium text-strong">Backup storage lifecycle</h3>
+        <p className="mt-1 text-sm text-muted">
           Storage assignment can change only after the agent reports that its backup history is
           empty.
         </p>
@@ -241,7 +228,7 @@ export function BackupStorageLifecycleSection({
       {status && <HistoryCounts status={status} />}
 
       <div>
-        <label className={theme.forms.label}>
+        <label className="form-label">
           Backup storage
           <select
             aria-label={`Backup storage for ${server.name}`}
@@ -251,7 +238,7 @@ export function BackupStorageLifecycleSection({
             onChange={(event) =>
               onChange(event.target.value === '' ? null : Number(event.target.value))
             }
-            className={cn('mt-1 min-h-[44px] font-normal disabled:opacity-50', theme.forms.select)}
+            className="mt-1 min-h-[44px] font-normal disabled:opacity-50 form-select"
           >
             <option value="">On the agent (local disk)</option>
             {value !== null && !buckets.some((bucket) => bucket.id === value) && (
@@ -265,11 +252,11 @@ export function BackupStorageLifecycleSection({
           </select>
         </label>
         {locked && (
-          <p id={lockedId} className={cn('text-sm', theme.text.muted)}>
+          <p id={lockedId} className="text-sm text-muted">
             Backup storage cannot change {locked}.
           </p>
         )}
-        <p className={cn('mt-2 text-sm', theme.text.subtle)}>
+        <p className="mt-2 text-sm text-subtle">
           Assigned buckets hold this server&apos;s backup repositories under servers/{server.id} in
           the bucket; each stack gets its own repository.
         </p>

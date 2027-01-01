@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { FormModal } from '../../../shared/components/FormModal';
 import { TextField } from '../../../shared/components/TextField';
 import {
@@ -157,7 +155,7 @@ export function CreateApiKeyModal({ isOpen, onClose }: CreateApiKeyModalProps) {
           skipped={skipped}
           onChange={setPresetState}
         />
-        {presetError && <p className={cn('text-sm', theme.text.danger)}>{presetError}</p>}
+        {presetError && <p className="text-sm text-danger">{presetError}</p>}
       </FormModal>
     </>
   );

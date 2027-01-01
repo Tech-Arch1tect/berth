@@ -9,7 +9,6 @@ import {
 } from 'react';
 import { ChevronDownIcon, ChevronUpDownIcon, ChevronUpIcon } from '@heroicons/react/20/solid';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 import { Button } from './Button';
 import { useIsDesktop } from '../hooks/useMediaQuery';
 import type { RowAction } from '../utils/rowActions';
@@ -77,12 +76,12 @@ function cell<T>(column: Column<T>, item: T, isTitle: boolean) {
         className={cn(
           column.mono && 'font-mono',
           column.mono && !isTitle ? 'text-xs' : 'text-sm',
-          isTitle ? cn('font-medium', theme.text.strong) : theme.text.muted
+          isTitle ? cn('font-medium', 'text-strong') : 'text-muted'
         )}
       >
         {contentOf(column, item)}
       </div>
-      {note && <div className={cn('mt-0.5 text-xs', theme.text.subtle)}>{note}</div>}
+      {note && <div className="mt-0.5 text-xs text-subtle">{note}</div>}
     </>
   );
 }
@@ -130,12 +129,12 @@ export function Table<T>({
     return value && direction ? sortRows(matched, value, direction) : matched;
   }, [data, columns, searchValue, query, sortKey, direction]);
 
-  const frame = framed ? theme.table.panel : undefined;
+  const frame = framed ? 'table-panel' : undefined;
 
   if (data.length === 0) {
     return (
-      <div className={cn('py-12 text-center', theme.text.muted, frame)}>
-        {EmptyIcon && <EmptyIcon className={cn('mx-auto mb-4 h-12 w-12', theme.text.info)} />}
+      <div className={cn('py-12 text-center text-muted', frame)}>
+        {EmptyIcon && <EmptyIcon className="mx-auto mb-4 h-12 w-12 text-info" />}
         <p>{emptyMessage}</p>
       </div>
     );
@@ -175,7 +174,7 @@ export function Table<T>({
           (column) =>
             contentOf(column, item) !== '' && (
               <Fragment key={keyOf(column)}>
-                <dt className={cn('text-xs', theme.text.subtle)}>{column.header}</dt>
+                <dt className="text-xs text-subtle">{column.header}</dt>
                 <dd className="wrap-anywhere">{cell(column, item, false)}</dd>
               </Fragment>
             )
@@ -199,7 +198,7 @@ export function Table<T>({
         />
       )}
       {query.trim() !== '' && (
-        <span className={cn('whitespace-nowrap text-sm', theme.text.muted)}>
+        <span className="whitespace-nowrap text-sm text-muted">
           {rows.length} of {data.length}
         </span>
       )}
@@ -241,9 +240,7 @@ export function Table<T>({
     return (
       <div className={frame}>
         {controls}
-        <p className={cn('py-12 text-center', theme.text.muted)}>
-          No matches for &ldquo;{query.trim()}&rdquo;
-        </p>
+        <p className="py-12 text-center text-muted">No matches for &ldquo;{query.trim()}&rdquo;</p>
       </div>
     );
   }
@@ -275,7 +272,7 @@ export function Table<T>({
       {controls}
       <div className="overflow-x-auto">
         <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
-          <thead className={theme.table.head}>
+          <thead className="table-head">
             <tr>
               {shownColumns.map((column) => {
                 const key = keyOf(column);
@@ -289,7 +286,7 @@ export function Table<T>({
                 return (
                   <th
                     key={key}
-                    className={theme.table.headCell}
+                    className="table-head-cell"
                     aria-sort={active && (active === 'asc' ? 'ascending' : 'descending')}
                   >
                     {column.value ? (
@@ -307,12 +304,10 @@ export function Table<T>({
                   </th>
                 );
               })}
-              {actions && <th className={theme.table.headCell} aria-label="Actions" />}
+              {actions && <th className="table-head-cell" aria-label="Actions" />}
             </tr>
           </thead>
-          <tbody
-            className={cn(theme.table.body, 'divide-y divide-slate-200 dark:divide-slate-800')}
-          >
+          <tbody className="table-body">
             {rows.map((item) => (
               <tr
                 key={keyExtractor(item)}
@@ -326,11 +321,11 @@ export function Table<T>({
                 )}
               >
                 {shownColumns.map((column, index) => (
-                  <td key={keyOf(column)} className={theme.table.cell}>
+                  <td key={keyOf(column)} className="table-data">
                     {cell(column, item, index === 0)}
                   </td>
                 ))}
-                {actions && <td className={theme.table.cell}>{actionButtons(item)}</td>}
+                {actions && <td className="table-data">{actionButtons(item)}</td>}
               </tr>
             ))}
           </tbody>

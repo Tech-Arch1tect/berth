@@ -5,7 +5,6 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 interface FieldProps {
   label: string;
@@ -23,10 +22,7 @@ interface ControlProps {
 
 function Note({ id, error, hint }: { id: string; error?: string; hint?: string }) {
   return (
-    <p
-      id={id}
-      className={cn('mt-1', error ? 'text-sm' : 'text-xs', theme.text[error ? 'danger' : 'subtle'])}
-    >
+    <p id={id} className={cn('mt-1', error ? 'text-sm text-danger' : 'text-xs text-subtle')}>
       {error ?? hint}
     </p>
   );
@@ -37,7 +33,7 @@ function Field({
   error,
   hint,
   compact,
-  labelClassName = compact ? theme.forms.compact.label : theme.forms.label,
+  labelClassName = compact ? 'compact-label' : 'form-label',
   children,
 }: FieldProps & { children: (control: ControlProps) => ReactNode }) {
   const id = useId();
@@ -77,8 +73,8 @@ export function TextField({
   ...input
 }: TextFieldProps) {
   const className = compact
-    ? cn('w-full', mono && 'font-mono', theme.forms.compact.input)
-    : cn('mt-1', mono && 'font-mono text-sm', theme.forms.input);
+    ? cn('w-full', mono && 'font-mono', 'compact-input')
+    : cn('mt-1', mono && 'font-mono text-sm', 'form-input');
   return (
     <Field {...{ label, error, hint, compact, labelClassName }}>
       {(control) => (
@@ -116,7 +112,7 @@ export function TextAreaField({
           {...textarea}
           {...control}
           onChange={(event) => onChange(event.target.value)}
-          className={cn('mt-1 disabled:opacity-50', mono && 'font-mono', theme.forms.textarea)}
+          className={cn('mt-1 disabled:opacity-50', mono && 'font-mono', 'form-textarea')}
         />
       )}
     </Field>
@@ -147,7 +143,7 @@ export function SelectField({
           {...select}
           {...control}
           onChange={(event) => onChange(event.target.value)}
-          className={compact ? theme.forms.compact.select : cn('mt-1', theme.forms.select)}
+          className={compact ? 'compact-select' : 'mt-1 form-select'}
         >
           {children}
         </select>
@@ -174,14 +170,14 @@ export function CheckboxField({
   const noted = Boolean(error ?? hint);
   return (
     <div>
-      <label className={cn('flex min-h-[44px] items-center gap-2 text-sm', theme.text.standard)}>
+      <label className="flex min-h-[44px] items-center gap-2 text-sm text-standard">
         <input
           type="checkbox"
           checked={value}
           disabled={disabled}
           aria-describedby={noted ? noteId : undefined}
           onChange={(event) => onChange(event.target.checked)}
-          className={theme.forms.checkbox}
+          className="form-checkbox"
         />
         {label}
       </label>

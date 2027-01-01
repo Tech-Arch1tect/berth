@@ -2,8 +2,6 @@ import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../shared/components/Button';
 import { CheckboxField, SelectField, TextField } from '../../../shared/components/TextField';
 import { ToggleTile } from '../../../shared/components/ToggleTile';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import {
   SCHEDULED_EXCLUDED_FLAGS,
   STEP_LABELS,
@@ -43,8 +41,8 @@ function CommandFields({ step, onChange }: Omit<StepFieldsProps, 'services'>) {
         />
       </div>
       <fieldset>
-        <legend className={theme.forms.label}>Command, one argument per row</legend>
-        <p className={cn('mt-1 text-xs', theme.text.subtle)}>
+        <legend className="form-label">Command, one argument per row</legend>
+        <p className="mt-1 text-xs text-subtle">
           Arguments are passed as written, without a shell. For redirects or pipes, wrap the command
           in sh -c.
         </p>
@@ -58,7 +56,7 @@ function CommandFields({ step, onChange }: Omit<StepFieldsProps, 'services'>) {
                 onChange={(e) =>
                   setArguments(step.arguments.map((old, i) => (i === index ? e.target.value : old)))
                 }
-                className={cn('min-w-0 flex-1 font-mono text-sm', theme.forms.input)}
+                className="min-w-0 flex-1 font-mono text-sm form-input"
               />
               <Button
                 icon={XMarkIcon}
@@ -76,7 +74,7 @@ function CommandFields({ step, onChange }: Omit<StepFieldsProps, 'services'>) {
           </Button>
           <Button onClick={() => setArguments(wrapInShell(step.arguments))}>Wrap in sh -c</Button>
         </div>
-        <p className={cn('mt-2 break-all font-mono text-xs', theme.text.muted)}>
+        <p className="mt-2 break-all font-mono text-xs text-muted">
           docker compose exec -T {step.service || 'SERVICE'} {commandLine(step.arguments)}
         </p>
       </fieldset>
@@ -104,14 +102,14 @@ function WaitFields({ step, services, onChange }: StepFieldsProps) {
         value={step.timeoutSeconds}
         onChange={(timeoutSeconds) => onChange({ timeoutSeconds })}
       />
-      <p className={cn('text-xs sm:col-span-2', theme.text.subtle)}>
+      <p className="text-xs sm:col-span-2 text-subtle">
         Services must be running, and one-shot services must have completed. Containers with a
         healthcheck must be healthy; others must run for the settle period without restarting,
         within the timeout.
       </p>
       {checkableServices.length > 0 && (
         <fieldset className="sm:col-span-2">
-          <legend className={theme.forms.label}>Services to check (leave empty for all)</legend>
+          <legend className="form-label">Services to check (leave empty for all)</legend>
           <div className="mt-1 grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4">
             {checkableServices.map((service) => {
               const selected = step.services.includes(service);
@@ -149,7 +147,7 @@ function ComposeFields({ step, services, onChange }: StepFieldsProps) {
         excludedFlags={SCHEDULED_EXCLUDED_FLAGS}
         idPrefix={`step-${step.key}-option`}
       />
-      <p className={cn('text-xs', theme.text.subtle)}>
+      <p className="text-xs text-subtle">
         Volumes cannot be removed by a scheduled down.
         {services.length === 0 && ' The services appear once the stack can be read.'}
       </p>
@@ -182,12 +180,7 @@ export function StepListField({ steps, services, onChange, errors }: StepListFie
       </SelectField>
 
       {steps.length > 0 && (
-        <ol
-          className={cn(
-            'mt-3 divide-y divide-zinc-200 rounded-md dark:divide-zinc-800',
-            theme.surface.panel
-          )}
-        >
+        <ol className="mt-3 divide-y divide-zinc-200 rounded-md dark:divide-zinc-800 surface-panel">
           {steps.map((step, index) => {
             const title = STEP_LABELS[step.type];
             const error = errors[`step-${step.key}`];
@@ -200,15 +193,11 @@ export function StepListField({ steps, services, onChange, errors }: StepListFie
             return (
               <li key={step.key} className="px-3 py-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={cn('w-6 text-sm tabular-nums', theme.text.subtle)}>
-                    {index + 1}
-                  </span>
-                  <span className={cn('min-w-0 flex-1 text-sm font-medium', theme.text.strong)}>
+                  <span className="w-6 text-sm tabular-nums text-subtle">{index + 1}</span>
+                  <span className="min-w-0 flex-1 text-sm font-medium text-strong">
                     {title}
                     {step.runAfterFailure && (
-                      <span className={cn('ml-2', theme.badges.tag.base, theme.badges.tag.info)}>
-                        Runs after a failure
-                      </span>
+                      <span className="ml-2 tag tag-info">Runs after a failure</span>
                     )}
                   </span>
                   <OrderedRowActions
@@ -228,7 +217,7 @@ export function StepListField({ steps, services, onChange, errors }: StepListFie
                     value={step.runAfterFailure}
                     onChange={(runAfterFailure) => fields.onChange({ runAfterFailure })}
                   />
-                  {error && <p className={cn('text-sm', theme.text.danger)}>{error}</p>}
+                  {error && <p className="text-sm text-danger">{error}</p>}
                 </div>
               </li>
             );

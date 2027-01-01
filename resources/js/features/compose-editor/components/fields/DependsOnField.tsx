@@ -1,5 +1,3 @@
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { DependsOnConfig } from '../../types';
 import { without, type FieldProps } from '../../utils/fields';
 import { AddSelect, FieldSection, RemoveButton } from '../primitives/FieldSection';
@@ -34,11 +32,11 @@ export function DependsOnField({ value, onChange, services }: DependsOnFieldProp
       }
     >
       {names.map((name) => (
-        <div key={name} className={cn('flex items-end gap-3 rounded-lg p-3', theme.surface.subtle)}>
+        <div key={name} className="flex items-end gap-3 rounded-lg p-3 surface-subtle">
           <div className="min-w-0 flex-1">
             <SelectInput
               label={name}
-              labelClassName={cn('mb-1 block font-mono text-sm', theme.text.standard)}
+              labelClassName="mb-1 block font-mono text-sm text-standard"
               value={dependsOn[name].condition ?? 'service_started'}
               onChange={(condition) => set(name, condition)}
               options={CONDITIONS}

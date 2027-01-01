@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import ReactDiffViewer from 'react-diff-viewer-continued';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
 import { patchApiV1ServersServeridStacksStacknameCompose } from '../../../../api/generated/compose/compose';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
@@ -42,7 +40,7 @@ export const DiffPreviewView: React.FC<DiffPreviewViewProps> = ({
 
   if (!hasChanges) {
     return (
-      <div className={cn('flex items-center justify-center h-64', theme.text.muted)}>
+      <div className="flex items-center justify-center h-64 text-muted">
         <p className="text-sm italic">No changes to preview</p>
       </div>
     );
@@ -53,7 +51,7 @@ export const DiffPreviewView: React.FC<DiffPreviewViewProps> = ({
       <div className="flex items-center justify-center h-64">
         <div className="flex items-center gap-2">
           <ArrowPathIcon className="w-5 h-5 animate-spin text-teal-500" />
-          <span className={theme.text.muted}>Generating preview...</span>
+          <span className="text-muted">Generating preview...</span>
         </div>
       </div>
     );
@@ -61,12 +59,9 @@ export const DiffPreviewView: React.FC<DiffPreviewViewProps> = ({
 
   if (error) {
     return (
-      <div className={cn('p-4 rounded-lg', theme.intent.danger.surface)}>
-        <p className={theme.intent.danger.textStrong}>{error}</p>
-        <button
-          onClick={() => preview.refetch()}
-          className={cn('mt-2 text-sm underline', theme.intent.danger.textMuted)}
-        >
+      <div className="p-4 rounded-lg surface-danger">
+        <p className="text-danger-strong">{error}</p>
+        <button onClick={() => preview.refetch()} className="mt-2 text-sm underline text-danger">
           Retry
         </button>
       </div>
@@ -79,16 +74,16 @@ export const DiffPreviewView: React.FC<DiffPreviewViewProps> = ({
         <div className="flex items-center gap-4">
           <button
             onClick={() => setSplitView(!splitView)}
-            className={cn(theme.forms.compact.selectSmall, 'cursor-pointer')}
+            className="compact-select-small cursor-pointer"
           >
             {splitView ? 'Side by Side' : 'Unified'}
           </button>
-          <button onClick={() => preview.refetch()} className={cn(theme.forms.compact.addButton)}>
+          <button onClick={() => preview.refetch()} className="compact-add-button">
             <ArrowPathIcon className="w-3 h-3" />
             Refresh
           </button>
         </div>
-        <div className={cn('text-xs', theme.text.subtle)}>
+        <div className="text-xs text-subtle">
           {originalYaml === modifiedYaml ? (
             <span>No differences detected</span>
           ) : (

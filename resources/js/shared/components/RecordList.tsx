@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { InboxIcon } from '@heroicons/react/24/outline';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 import { useIsDesktop } from '../hooks/useMediaQuery';
 import { DetailPane } from './DetailPane';
 import { EmptyState } from './EmptyState';
@@ -80,8 +79,7 @@ export function RecordList<T>({
             <th
               key={column.key}
               className={cn(
-                'px-4 py-2 text-left text-xs font-semibold uppercase tracking-wider',
-                theme.text.muted,
+                'px-4 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted',
                 column.className
               )}
             >
@@ -147,10 +145,7 @@ export function RecordList<T>({
           page={page}
           totalPages={totalPages}
           onPageChange={onPageChange}
-          className={cn(
-            'flex-shrink-0 border-t px-4 py-2',
-            'border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/50'
-          )}
+          className="flex-shrink-0 border-t px-4 py-2 border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-800/50"
         />
       </div>
 

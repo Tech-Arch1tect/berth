@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { PencilIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
 import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { useComposeEditor } from './ComposeEditorProvider';
 import { ServiceEditor } from './ServiceEditor';
 import { AddServiceDialog } from './dialogs/AddServiceDialog';
@@ -34,14 +33,14 @@ export function ServicesTab({ selected, onSelect, disabled, ...stack }: Services
     <div className="flex min-h-0 flex-1 flex-col gap-4 lg:flex-row">
       <div className="max-h-48 w-full shrink-0 overflow-y-auto lg:max-h-none lg:w-56">
         <div className="mb-2 flex items-center justify-between">
-          <h4 className={theme.forms.compact.heading}>Services</h4>
+          <h4 className="compact-heading">Services</h4>
           <button
             type="button"
             onClick={() => setDialog({ kind: 'add' })}
             disabled={disabled}
             aria-label="Add service"
             title="Add service"
-            className={theme.forms.compact.addButton}
+            className="compact-add-button"
           >
             <PlusIcon className="h-4 w-4" />
           </button>
@@ -74,7 +73,7 @@ export function ServicesTab({ selected, onSelect, disabled, ...stack }: Services
                 disabled={disabled}
                 aria-label={`Rename service ${name}`}
                 title={`Rename service ${name}`}
-                className={theme.forms.compact.iconButton}
+                className="compact-icon-button"
               >
                 <PencilIcon className="h-3.5 w-3.5" />
               </button>
@@ -84,7 +83,7 @@ export function ServicesTab({ selected, onSelect, disabled, ...stack }: Services
                 disabled={disabled}
                 aria-label={`Remove service ${name}`}
                 title={`Remove service ${name}`}
-                className={theme.forms.compact.removeButton}
+                className="compact-remove-button"
               >
                 <TrashIcon className="h-3.5 w-3.5" />
               </button>
@@ -99,7 +98,7 @@ export function ServicesTab({ selected, onSelect, disabled, ...stack }: Services
             <ServiceEditor key={shown} name={shown} {...stack} />
           </fieldset>
         ) : (
-          <p className={theme.text.muted}>No services yet. Add one to start.</p>
+          <p className="text-muted">No services yet. Add one to start.</p>
         )}
       </div>
 

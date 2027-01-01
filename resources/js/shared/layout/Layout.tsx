@@ -22,7 +22,6 @@ import { userIsAdmin } from '../auth/roles';
 import { Sheet } from '../components/Sheet';
 import { useDarkMode } from '../hooks/useDarkMode';
 import { useIsDesktop } from '../hooks/useMediaQuery';
-import { theme } from '../theme';
 import { cn } from '../utils/cn';
 import { StorageManager } from '../utils/storage';
 import {
@@ -86,12 +85,7 @@ export default function Layout({ children }: { children: ReactNode }) {
         <div key={title ?? 'main'} className="space-y-1">
           {title && rail && <div className={cn('my-2 border-t', line)} />}
           {title && !rail && (
-            <p
-              className={cn(
-                'px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider',
-                theme.text.subtle
-              )}
-            >
+            <p className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wider text-subtle">
               {title}
             </p>
           )}
@@ -114,13 +108,11 @@ export default function Layout({ children }: { children: ReactNode }) {
       className="flex min-w-0 items-center gap-3"
       title={rail ? `${user.username} (${user.email})` : undefined}
     >
-      <div className={cn(theme.badges.userInitials, 'shrink-0')}>
-        {user.username.charAt(0).toUpperCase()}
-      </div>
+      <div className="user-initials shrink-0">{user.username.charAt(0).toUpperCase()}</div>
       {!rail && (
         <div className="min-w-0">
-          <p className={cn('truncate text-sm font-semibold', theme.text.strong)}>{user.username}</p>
-          <p className={cn('truncate text-xs', theme.text.subtle)}>{user.email}</p>
+          <p className="truncate text-sm font-semibold text-strong">{user.username}</p>
+          <p className="truncate text-xs text-subtle">{user.email}</p>
         </div>
       )}
     </div>
@@ -140,25 +132,19 @@ export default function Layout({ children }: { children: ReactNode }) {
       onClick={onClick}
       aria-label={label}
       title={rail ? label : undefined}
-      className={cn(
-        theme.navigation.itemBase,
-        theme.navigation.itemInactive,
-        'w-full',
-        rail ? 'justify-center px-0' : 'gap-3'
-      )}
+      className={cn('group nav-item nav-item-inactive w-full', rail ? 'justify-center' : 'gap-3')}
     >
-      <Icon className={cn(theme.navigation.iconBase, theme.navigation.iconInactive)} />
+      <Icon className="nav-icon nav-icon-inactive" />
       {!rail && label}
     </button>
   ));
 
   return (
-    <div className={theme.layout.appShell}>
+    <div className="app-shell">
       {isDesktop && (
         <aside
           className={cn(
-            'fixed inset-y-0 left-0 z-40 flex flex-col shadow-xl transition-all duration-300 ease-in-out dark:shadow-black/20',
-            theme.surface.sidebar,
+            'fixed inset-y-0 left-0 z-40 flex flex-col shadow-xl transition-all duration-300 ease-in-out dark:shadow-black/20 surface-sidebar',
             rail ? 'w-16' : 'w-72'
           )}
         >
@@ -169,18 +155,13 @@ export default function Layout({ children }: { children: ReactNode }) {
               rail ? 'justify-center' : 'px-6'
             )}
           >
-            <div
-              className={cn(
-                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
-                theme.brand.accent
-              )}
-            >
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl brand">
               <ServerIcon className="h-6 w-6" />
             </div>
             {!rail && (
               <div>
-                <h1 className={cn('text-xl font-bold', theme.brand.titleColor)}>Berth</h1>
-                <p className={cn('text-xs', theme.text.subtle)}>{appVersion}</p>
+                <h1 className="text-xl font-bold text-strong">Berth</h1>
+                <p className="text-xs text-subtle">{appVersion}</p>
               </div>
             )}
           </div>
@@ -196,7 +177,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 setCollapsed(!collapsed);
                 StorageManager.sidebar.setCollapsed(!collapsed);
               }}
-              className={cn(theme.buttons.ghost, theme.text.muted)}
+              className="button-ghost text-muted"
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
             >
               {collapsed ? (
@@ -211,7 +192,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             <div
               className={cn(
                 'mb-3 flex rounded-xl',
-                rail ? 'justify-center' : cn('px-3 py-2', theme.surface.muted)
+                rail ? 'justify-center' : cn('px-3 py-2', 'surface-muted')
               )}
             >
               {identity}
@@ -252,7 +233,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             {menu}
             <div className={cn('my-3 border-t', line)} />
             {actions}
-            <p className={cn('px-3 pt-3 text-xs', theme.text.subtle)}>Berth {appVersion}</p>
+            <p className="px-3 pt-3 text-xs text-subtle">Berth {appVersion}</p>
           </div>
         </Sheet>
       )}

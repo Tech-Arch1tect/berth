@@ -1,7 +1,5 @@
 import { Banner } from '../../../shared/components/Banner';
 import { LoadError } from '../../../shared/components/LoadError';
-import { theme } from '../../../shared/theme';
-import { cn } from '../../../shared/utils/cn';
 import { useBackups } from '../hooks/useBackups';
 import { BackupList } from './BackupList';
 
@@ -17,7 +15,7 @@ export function OrphanedStackBackups({
 
   return (
     <div className="space-y-3 px-4 pb-4">
-      <p className={cn('text-sm', theme.text.muted)}>
+      <p className="text-sm text-muted">
         The stack directory is gone, so these backups cannot be restored until a stack of this name
         exists again. Deleting one removes its snapshots from the repository.
       </p>

@@ -3,8 +3,6 @@ import type { Run } from '../../../api/generated/models';
 import { Banner } from '../../../shared/components/Banner';
 import { Button } from '../../../shared/components/Button';
 import { Section } from '../../../shared/components/Details';
-import { theme } from '../../../shared/theme';
-import { cn } from '../../../shared/utils/cn';
 import { formatBytes, formatDate, formatDuration } from '../../../shared/utils/formatters';
 import { describeComponent, describeStopMode } from '../utils';
 import { BackupStatusBadge } from './BackupStatusBadge';
@@ -18,12 +16,7 @@ interface BackupRunDetailProps {
 }
 
 const Item = ({ children }: { children: ReactNode }) => (
-  <li
-    className={cn(
-      'space-y-1 rounded-lg border border-zinc-200 p-3 text-xs dark:border-zinc-700',
-      theme.text.muted
-    )}
-  >
+  <li className="space-y-1 rounded-lg border border-zinc-200 p-3 text-xs dark:border-zinc-700 text-muted">
     {children}
   </li>
 );
@@ -37,7 +30,7 @@ export function BackupRunDetail({
 }: BackupRunDetailProps) {
   return (
     <>
-      <div className={cn('space-y-1 text-sm', theme.text.muted)}>
+      <div className="space-y-1 text-sm text-muted">
         <div className="flex flex-wrap items-center gap-2">
           <BackupStatusBadge status={run.status} />
           <span className="font-mono text-xs">{run.id.slice(0, 8)}</span>
@@ -54,14 +47,14 @@ export function BackupRunDetail({
             </Button>
           )}
         </div>
-        {run.label && <p className={cn('font-medium', theme.text.strong)}>{run.label}</p>}
+        {run.label && <p className="font-medium text-strong">{run.label}</p>}
         <p>
           {`Started ${formatDate(run.started_at)}`}
           {run.finished_at && `, finished ${formatDate(run.finished_at)}`}
         </p>
         <p>{describeStopMode(run.stop_mode)}</p>
         {run.verified && (
-          <p className={theme.text.success}>Repository integrity verified after this backup</p>
+          <p className="text-success">Repository integrity verified after this backup</p>
         )}
         {run.restic_version && <p className="text-xs">{run.restic_version}</p>}
       </div>
@@ -82,16 +75,13 @@ export function BackupRunDetail({
             return (
               <Item key={component.id}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className={cn('text-sm font-medium', theme.text.strong)}>{label}</span>
+                  <span className="text-sm font-medium text-strong">{label}</span>
                   <span className="flex items-center gap-2">
                     {snapshot && onBrowse && component.kind !== 'secrets' && (
                       <button
                         type="button"
                         onClick={() => onBrowse(run, component.id, label)}
-                        className={cn(
-                          'min-h-11 font-medium hover:underline pointer-fine:min-h-0',
-                          theme.text.info
-                        )}
+                        className="min-h-11 font-medium hover:underline pointer-fine:min-h-0 text-info"
                       >
                         Browse files
                       </button>
@@ -101,7 +91,7 @@ export function BackupRunDetail({
                 </div>
                 {detail && <p className="break-all font-mono">{detail}</p>}
                 {component.error ? (
-                  <p className={theme.text.danger}>{component.error}</p>
+                  <p className="text-danger">{component.error}</p>
                 ) : (
                   <p>
                     {`${formatBytes(component.bytes_added)} added · ${component.files_new} new / ${component.files_changed} changed / ${component.files_unmodified} unchanged files · ${formatDuration(Math.round(component.duration_secs * 10) / 10)}`}
@@ -118,7 +108,7 @@ export function BackupRunDetail({
           <ul className="space-y-2">
             {run.skipped.map(({ kind, target, service, reason }, index) => (
               <Item key={index}>
-                <p className={cn('text-sm', theme.text.standard)}>
+                <p className="text-sm text-standard">
                   {kind}
                   {target && ` at ${target}`}
                   {service && ` (${service})`}

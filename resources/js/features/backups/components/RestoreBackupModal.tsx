@@ -2,8 +2,6 @@ import { useState } from 'react';
 import type { Component, Run } from '../../../api/generated/models';
 import { Banner } from '../../../shared/components/Banner';
 import { FormModal } from '../../../shared/components/FormModal';
-import { theme } from '../../../shared/theme';
-import { cn } from '../../../shared/utils/cn';
 import { formatDate } from '../../../shared/utils/formatters';
 import { describeComponent, restorableComponents, restoreDenialReason } from '../utils';
 import { OptionTile } from './OptionTile';
@@ -60,7 +58,7 @@ export function RestoreBackupModal({
           : 'Stopping the stack needs the stacks.manage permission, so the restore is refused while any of its containers run.'}
       </Banner>
       <fieldset className="space-y-2">
-        <legend className={theme.forms.label}>What to restore</legend>
+        <legend className="form-label">What to restore</legend>
         {run.components.map((component) => {
           const { id, snapshot_id: snapshot } = component;
           const { label, detail } = describeComponent(component);
@@ -69,10 +67,7 @@ export function RestoreBackupModal({
             return (
               <p
                 key={id}
-                className={cn(
-                  'rounded-lg border border-dashed border-zinc-200 p-3 text-sm dark:border-zinc-700',
-                  theme.text.subtle
-                )}
+                className="rounded-lg border border-dashed border-zinc-200 p-3 text-sm dark:border-zinc-700 text-subtle"
               >
                 {`${label} ${detail}: cannot be restored (no snapshot was taken during this backup)`}
               </p>

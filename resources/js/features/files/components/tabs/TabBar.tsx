@@ -1,7 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { OpenTab } from '../../types';
 import { FileIcon } from '../FileIcon';
 
@@ -49,10 +48,7 @@ export function TabBar({ tabs, activeTabId, onSelect, onClose, onContextMenu }: 
       ref={listRef}
       role="tablist"
       aria-label="Open files"
-      className={cn(
-        'scrollbar-thin flex shrink-0 overflow-x-auto border-b border-zinc-200 dark:border-zinc-800',
-        theme.surface.muted
-      )}
+      className="scrollbar-thin flex shrink-0 overflow-x-auto border-b border-zinc-200 dark:border-zinc-800 surface-muted"
     >
       {tabs.map((tab, index) => {
         const active = tab.id === activeTabId;
@@ -83,7 +79,7 @@ export function TabBar({ tabs, activeTabId, onSelect, onClose, onContextMenu }: 
               onKeyDown={(event) => handleKeyDown(event, index)}
               className={cn(
                 'flex h-full items-center gap-2 pl-3 pr-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500',
-                active ? cn(theme.text.strong, 'font-medium') : theme.text.muted
+                active ? cn('text-strong', 'font-medium') : 'text-muted'
               )}
             >
               <FileIcon fileName={tab.name} isDirectory={false} className="h-4 w-4 shrink-0" />
@@ -104,10 +100,9 @@ export function TabBar({ tabs, activeTabId, onSelect, onClose, onContextMenu }: 
               onClick={() => onClose(tab)}
               aria-label={`Close ${tab.name}`}
               className={cn(
-                'flex h-11 w-11 items-center justify-center rounded pointer-fine:h-5 pointer-fine:w-5',
-                'hover:bg-zinc-200 dark:hover:bg-zinc-700',
+                'flex h-11 w-11 items-center justify-center rounded pointer-fine:h-5 pointer-fine:w-5 hover:bg-zinc-200 dark:hover:bg-zinc-700',
                 !active && 'pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100',
-                theme.text.subtle
+                'text-subtle'
               )}
             >
               <XMarkIcon className="h-3.5 w-3.5" />

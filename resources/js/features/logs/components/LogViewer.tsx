@@ -15,7 +15,6 @@ import { useServerStack } from '../../../shared/contexts/ServerStackContext';
 import { copyToClipboard } from '../../../shared/utils/clipboard';
 import { cn } from '../../../shared/utils/cn';
 import { showToast } from '../../../shared/utils/toast';
-import { theme } from '../../../shared/theme';
 import { useStackLogs } from '../hooks/useStackLogs';
 
 const LEVELS: { value: string; label: string; tone: ChipTone }[] = [
@@ -41,7 +40,7 @@ const PERIODS = {
 };
 
 const toneOf = (level?: string) =>
-  theme.text[LEVELS.find(({ value }) => value === level)?.tone ?? 'muted'];
+  `text-${LEVELS.find(({ value }) => value === level)?.tone ?? 'muted'}`;
 
 const timeOf = (timestamp: string) => {
   const date = new Date(timestamp);
@@ -51,7 +50,7 @@ const timeOf = (timestamp: string) => {
 const asText = ({ timestamp, level = 'log', source, message }: LogEntry) =>
   `${new Date(timestamp).toLocaleString('en-GB')} [${level.toUpperCase()}] ${source ? `[${source}] ` : ''}${message}`;
 
-const field = cn('min-h-[44px] !w-auto min-w-0 !px-3 !py-1 text-xs', theme.forms.input);
+const field = 'min-h-[44px] !w-auto min-w-0 !px-3 !py-1 text-xs form-input';
 
 const HALF_ON_PHONES = 'grow basis-[45%] sm:grow-0 sm:basis-auto';
 
@@ -132,7 +131,7 @@ export default function LogViewer({ containers, service }: LogViewerProps) {
     }
   };
 
-  const bar = cn('border-zinc-200 px-3 py-2 dark:border-zinc-800', theme.surface.muted);
+  const bar = 'border-zinc-200 px-3 py-2 dark:border-zinc-800 surface-muted';
 
   return (
     <div className="flex h-full flex-col">
@@ -249,7 +248,7 @@ export default function LogViewer({ containers, service }: LogViewerProps) {
       >
         {query.isLoading && <LoadingSpinner size="md" text="Loading logs..." />}
         {query.data && shown.length === 0 && (
-          <p className={cn('p-6 text-center', theme.text.muted)}>
+          <p className="p-6 text-center text-muted">
             {logs.length > 0 ? 'No line matches your filters.' : 'No logs to display'}
           </p>
         )}
@@ -261,7 +260,7 @@ export default function LogViewer({ containers, service }: LogViewerProps) {
           >
             {timestamps && (
               <span
-                className={cn('shrink-0 select-none', theme.text.subtle)}
+                className="shrink-0 select-none text-subtle"
                 title={new Date(entry.timestamp).toLocaleString()}
               >
                 {timeOf(entry.timestamp)}
@@ -273,16 +272,13 @@ export default function LogViewer({ containers, service }: LogViewerProps) {
               </span>
             )}
             {mixed && entry.source && (
-              <span className={cn('min-w-0 select-none break-all sm:shrink-0', theme.text.subtle)}>
+              <span className="min-w-0 select-none break-all sm:shrink-0 text-subtle">
                 {entry.source}
               </span>
             )}
             <span
               data-testid="log-message"
-              className={cn(
-                'min-w-0 basis-full whitespace-pre-wrap [overflow-wrap:anywhere] sm:flex-1 sm:basis-0',
-                theme.text.standard
-              )}
+              className="min-w-0 basis-full whitespace-pre-wrap [overflow-wrap:anywhere] sm:flex-1 sm:basis-0 text-standard"
             >
               {entry.message}
             </span>
@@ -290,7 +286,7 @@ export default function LogViewer({ containers, service }: LogViewerProps) {
         ))}
       </div>
 
-      <div className={cn('border-t text-xs', bar, theme.text.muted)}>
+      <div className={cn('border-t text-xs', bar, 'text-muted')}>
         {`Showing ${shown.length} of ${logs.length}`}
       </div>
     </div>

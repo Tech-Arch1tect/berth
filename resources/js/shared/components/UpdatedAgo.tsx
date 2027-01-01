@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { theme } from '../theme';
 import { formatRelativeTime } from '../utils/formatters';
 
 export function UpdatedAgo({ at }: { at: number }) {
@@ -10,7 +9,7 @@ export function UpdatedAgo({ at }: { at: number }) {
   }, []);
   if (!at) return null;
   return (
-    <span className={theme.text.subtle}>
+    <span className="text-subtle">
       {`Updated ${formatRelativeTime(new Date(at).toISOString())}`}
     </span>
   );

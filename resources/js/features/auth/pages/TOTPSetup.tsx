@@ -11,12 +11,10 @@ import { AdminPage } from '../../../shared/components/AdminPage';
 import { Banner } from '../../../shared/components/Banner';
 import { Button } from '../../../shared/components/Button';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { CodeField } from '../components/CodeField';
 
-const heading = cn('mb-2 text-lg font-semibold', theme.text.strong);
-const text = cn('mb-3 text-sm', theme.text.muted);
+const heading = 'mb-2 text-lg font-semibold text-strong';
+const text = 'mb-3 text-sm text-muted';
 
 export default function TOTPSetup() {
   const navigate = useNavigate();
@@ -35,7 +33,7 @@ export default function TOTPSetup() {
   return (
     <AdminPage title="Setup Two-Factor Authentication" query={setupQuery}>
       {setup && (
-        <div className={cn('max-w-2xl space-y-6 rounded-lg p-6', theme.surface.panel)}>
+        <div className="max-w-2xl space-y-6 rounded-lg p-6 surface-panel">
           <section>
             <h2 className={heading}>Step 1: Scan QR Code</h2>
             <p className={text}>
@@ -48,13 +46,7 @@ export default function TOTPSetup() {
           <section>
             <h2 className={heading}>Step 2: Manual Entry</h2>
             <p className={text}>Or enter this secret manually in your authenticator app:</p>
-            <code
-              className={cn(
-                'block break-all rounded p-3 text-sm',
-                theme.surface.code,
-                theme.text.strong
-              )}
-            >
+            <code className="block break-all rounded p-3 text-sm surface-code text-strong">
               {setup.secret}
             </code>
           </section>
@@ -77,7 +69,7 @@ export default function TOTPSetup() {
               authentication is enabled.
             </Banner>
             <div className="flex flex-wrap justify-end gap-2">
-              <Link to="/profile" className={cn('min-h-[44px]', theme.buttons.secondary)}>
+              <Link to="/profile" className="min-h-[44px] button-secondary">
                 Cancel
               </Link>
               <Button

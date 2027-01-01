@@ -7,7 +7,6 @@ import {
   type ComposeCommand,
   type OperationDraft,
 } from '../utils/operationOptions';
-import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 
 interface OperationBuilderProps {
@@ -70,7 +69,7 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
   return (
     <div className={cn('space-y-6', className)}>
       <div>
-        <label className={cn(theme.forms.label, 'mb-2')}>Command</label>
+        <label className="form-label mb-2">Command</label>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
           {(Object.keys(commandDescriptions) as ComposeCommand[]).map((cmd) => (
             <button
@@ -79,9 +78,9 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
               aria-pressed={command === cmd}
               disabled={disabled}
               className={cn(
-                theme.selectable.tileBase,
-                command === cmd ? theme.selectable.tileActive : theme.selectable.tileInactive,
-                disabled && theme.selectable.tileDisabled
+                'tile',
+                command === cmd ? 'tile-active' : 'tile-inactive',
+                disabled && 'tile-disabled'
               )}
               type="button"
             >
@@ -94,7 +93,7 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
 
       {availableOptions.length > 0 && (
         <div>
-          <label className={cn(theme.forms.label, 'mb-2')}>Options</label>
+          <label className="form-label mb-2">Options</label>
           <div className="grid grid-cols-2 gap-2 md:grid-cols-3">
             {availableOptions.map((spec) => {
               const isSelected = flags.includes(spec.flag);
@@ -109,9 +108,9 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
                   onClick={() => onChange({ ...value, flags: toggle(flags, spec.flag) })}
                   disabled={disabled}
                   className={cn(
-                    theme.selectable.tileBase,
-                    isSelected ? theme.selectable.tileActive : theme.selectable.tileInactive,
-                    disabled ? theme.selectable.tileDisabled : 'cursor-pointer'
+                    'tile',
+                    isSelected ? 'tile-active' : 'tile-inactive',
+                    disabled ? 'tile-disabled' : 'cursor-pointer'
                   )}
                 >
                   <span className="font-mono text-xs font-medium leading-snug break-words">
@@ -130,9 +129,7 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
 
                 return (
                   <div key={spec.flag} className="flex flex-wrap items-center gap-2">
-                    <span className={cn('font-mono text-xs font-medium', theme.text.strong)}>
-                      {spec.flag}
-                    </span>
+                    <span className="font-mono text-xs font-medium text-strong">{spec.flag}</span>
 
                     {spec.value.kind === 'enum' && (
                       <select
@@ -140,7 +137,7 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
                         value={optionValue}
                         onChange={(e) => setValue(spec.flag, e.target.value)}
                         disabled={disabled}
-                        className={cn(theme.forms.input, 'w-32 px-2 py-1 text-sm')}
+                        className="form-input text-sm"
                       >
                         {spec.value.choices.map((choice) => (
                           <option key={choice} value={choice}>
@@ -161,8 +158,7 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
                         max={spec.value.max}
                         aria-invalid={invalid}
                         className={cn(
-                          theme.forms.input,
-                          'w-24 px-2 py-1 text-sm',
+                          'form-input text-sm',
                           invalid && 'border-red-500! dark:border-red-500!'
                         )}
                       />
@@ -178,17 +174,14 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
                         disabled={disabled}
                         aria-invalid={invalid}
                         className={cn(
-                          theme.forms.input,
-                          'w-40 px-2 py-1 text-sm font-mono',
+                          'form-input font-mono text-sm',
                           invalid && 'border-red-500! dark:border-red-500!'
                         )}
                       />
                     )}
 
                     {invalid && (
-                      <span className={cn('text-xs', theme.text.danger)}>
-                        {invalidValueHint(spec)}
-                      </span>
+                      <span className="text-xs text-danger">{invalidValueHint(spec)}</span>
                     )}
                   </div>
                 );
@@ -201,17 +194,13 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
       {services.length > 0 && (
         <div>
           <div className="flex items-center justify-between mb-2">
-            <label className={theme.forms.label}>Services (leave empty for all)</label>
+            <label className="form-label">Services (leave empty for all)</label>
             {selectedServices.length > 0 && (
               <button
                 type="button"
                 onClick={() => onChange({ ...value, services: [] })}
                 disabled={disabled}
-                className={cn(
-                  'text-sm transition-colors',
-                  theme.link.primary,
-                  disabled && 'opacity-50'
-                )}
+                className={cn('text-sm transition-colors link', disabled && 'opacity-50')}
               >
                 Clear all
               </button>
@@ -233,9 +222,9 @@ export const OperationBuilder: React.FC<OperationBuilderProps> = ({
                   }
                   disabled={disabled}
                   className={cn(
-                    theme.selectable.tileBase,
-                    isSelected ? theme.selectable.tileActive : theme.selectable.tileInactive,
-                    disabled ? theme.selectable.tileDisabled : 'cursor-pointer'
+                    'tile',
+                    isSelected ? 'tile-active' : 'tile-inactive',
+                    disabled ? 'tile-disabled' : 'cursor-pointer'
                   )}
                 >
                   <div className="font-medium truncate" title={service.name}>

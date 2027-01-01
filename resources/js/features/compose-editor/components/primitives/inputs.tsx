@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import { SelectField, TextField } from '../../../../shared/components/TextField';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { hasEnvVars } from '../../utils/composeNormaliser';
 import type { FieldProps } from '../../utils/fields';
 
@@ -110,7 +108,7 @@ function UnitInput({ units, defaultUnit, toUnit, ...input }: UnitInputProps) {
           setEmptyUnit(event.target.value);
           if (amount !== undefined) onChange(`${amount}${event.target.value}`);
         }}
-        className={cn('shrink-0', theme.forms.compact.input)}
+        className="shrink-0 compact-input"
       >
         {Object.entries(units).map(([option, text]) => (
           <option key={option} value={option}>

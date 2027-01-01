@@ -5,8 +5,6 @@ import { EmptyState } from '../../../../shared/components/EmptyState';
 import { LoadError } from '../../../../shared/components/LoadError';
 import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
-import { theme } from '../../../../shared/theme';
-import { cn } from '../../../../shared/utils/cn';
 import { imageStateOf, knownState, type ImageChecks } from '../../../image-updates/imageState';
 import { useStackImages, type Loadable } from '../../hooks/stackQueries';
 import { ImageCard, type UsedImage } from './ImageCard';
@@ -52,9 +50,9 @@ export function StackImagesTab({ services, checks, onSelectService }: StackImage
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 className={cn('text-xl font-bold', theme.text.strong)}>Images</h2>
+          <h2 className="text-xl font-bold text-strong">Images</h2>
           {query.data && (
-            <p className={cn('text-sm', theme.text.subtle)}>
+            <p className="text-sm text-subtle">
               {`${count(images.size, 'image')} in ${count(containers.length, 'container')}`}
             </p>
           )}

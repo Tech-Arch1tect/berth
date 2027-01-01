@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { changedEntries } from '../../utils/entryChanges';
 import { without, type FieldProps } from '../../utils/fields';
 import { AddButton, FieldSection, RemoveButton } from './FieldSection';
@@ -85,9 +84,9 @@ export function KeyValueList({
                   change(row.id, { name: event.target.value, masked: masked || undefined })
                 }
                 placeholder={namePlaceholder}
-                className={cn(theme.forms.compact.input, 'w-1/3 min-w-0 font-mono')}
+                className="compact-input w-1/3 min-w-0 font-mono"
               />
-              <span className={theme.text.muted}>=</span>
+              <span className="text-muted">=</span>
               <div className="relative min-w-0 flex-1">
                 <input
                   type={masked ? 'password' : 'text'}
@@ -96,11 +95,7 @@ export function KeyValueList({
                   value={row.value}
                   onChange={(event) => change(row.id, { value: event.target.value })}
                   placeholder="value"
-                  className={cn(
-                    theme.forms.compact.input,
-                    'w-full font-mono',
-                    maskSecrets && 'pr-8'
-                  )}
+                  className={cn('compact-input w-full font-mono', maskSecrets && 'pr-8')}
                 />
                 {maskSecrets && (
                   <button
@@ -123,7 +118,7 @@ export function KeyValueList({
               />
             </div>
             {taken && (
-              <p className={cn('mt-1 text-sm', theme.text.danger)}>
+              <p className="mt-1 text-sm text-danger">
                 {row.name} is already used above, so this row will not be saved.
               </p>
             )}

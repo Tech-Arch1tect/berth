@@ -3,7 +3,6 @@ import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import type { FileEntry } from '../../../../api/generated/models';
 import { cn } from '../../../../shared/utils/cn';
 import { formatBytes, formatDate } from '../../../../shared/utils/formatters';
-import { theme } from '../../../../shared/theme';
 import { octalFromListing } from '../../utils/permissions';
 
 const account = (name: string | undefined, id: number | undefined) =>
@@ -30,18 +29,14 @@ export function FileDetailsPanel({ entry }: { entry: FileEntry | null }) {
         type="button"
         aria-expanded={isExpanded}
         onClick={() => setIsExpanded(!isExpanded)}
-        className={cn(
-          'flex min-h-[44px] w-full items-center justify-between px-3 text-xs font-bold uppercase tracking-wider pointer-fine:min-h-8',
-          'transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50',
-          theme.text.muted
-        )}
+        className="flex min-h-[44px] w-full items-center justify-between px-3 text-xs font-bold uppercase tracking-wider pointer-fine:min-h-8 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50 text-muted"
       >
         Details
         <Chevron className="h-3.5 w-3.5" />
       </button>
 
       {isExpanded && !entry && (
-        <p className={cn('px-3 pb-3 text-xs italic', theme.text.subtle)}>
+        <p className="px-3 pb-3 text-xs italic text-subtle">
           Select a file or folder to view details
         </p>
       )}
@@ -51,19 +46,13 @@ export function FileDetailsPanel({ entry }: { entry: FileEntry | null }) {
             ([label, value]) =>
               value !== undefined && (
                 <div key={label}>
-                  <dt
-                    className={cn(
-                      'text-[10px] font-semibold uppercase tracking-wider',
-                      theme.text.subtle
-                    )}
-                  >
+                  <dt className="text-[10px] font-semibold uppercase tracking-wider text-subtle">
                     {label}
                   </dt>
                   <dd
                     title={value}
                     className={cn(
-                      'truncate text-xs',
-                      theme.text.standard,
+                      'truncate text-xs text-standard',
                       label === 'Permissions' && 'font-mono'
                     )}
                   >

@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
 import { CheckboxField } from '../../../../shared/components/TextField';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { InlineConfig, NetworkConfig, VolumeConfig } from '../../types';
 import { fieldsOf, removeAt, replaceAt } from '../../utils/fields';
 import { EntryCard } from '../primitives/EntryCard';
@@ -143,7 +141,7 @@ export function SourceFields({ noun, ...props }: FieldsProps<InlineConfig> & { n
   const source = sourceOf(config);
   if (config.content !== undefined) {
     return (
-      <p className={cn('text-sm', theme.text.muted)}>
+      <p className="text-sm text-muted">
         This {noun} is written in the compose file itself. Edit the file directly to change it.
       </p>
     );

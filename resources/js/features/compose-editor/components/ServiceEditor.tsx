@@ -1,6 +1,4 @@
 import { CheckboxField } from '../../../shared/components/TextField';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import type { ComposeServiceConfig } from '../types';
 import { changedEntries } from '../utils/entryChanges';
 import { fieldsOf } from '../utils/fields';
@@ -50,9 +48,9 @@ export function ServiceEditor({ name, canManageSecrets, ...stack }: ServiceEdito
 
   return (
     <div className="space-y-4">
-      <h3 className={cn('text-lg font-semibold', theme.text.strong)}>{name}</h3>
+      <h3 className="text-lg font-semibold text-strong">{name}</h3>
       {notOffered.length > 0 && (
-        <p className={cn('text-sm', theme.text.muted)}>
+        <p className="text-sm text-muted">
           Also set in the file, and kept when you save:{' '}
           <span className="break-words font-mono">{notOffered.join(', ')}</span>
         </p>

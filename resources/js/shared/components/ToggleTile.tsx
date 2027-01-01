@@ -1,5 +1,4 @@
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 interface ToggleTileProps {
   label: string;
@@ -13,11 +12,7 @@ export function ToggleTile({ label, selected, onToggle }: ToggleTileProps) {
       type="button"
       aria-pressed={selected}
       onClick={onToggle}
-      className={cn(
-        'min-h-[44px] cursor-pointer',
-        theme.selectable.tileBase,
-        selected ? theme.selectable.tileActive : theme.selectable.tileInactive
-      )}
+      className={cn('min-h-[44px] cursor-pointer tile', selected ? 'tile-active' : 'tile-inactive')}
     >
       <span className="block truncate font-medium" title={label}>
         {label}

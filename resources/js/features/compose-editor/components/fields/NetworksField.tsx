@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { ServiceNetworkConfig } from '../../types';
 import { fieldsOf, without, type FieldProps } from '../../utils/fields';
 import { AddSelect, Disclosure, FieldSection, RemoveButton } from '../primitives/FieldSection';
@@ -50,7 +48,7 @@ export function NetworksField({ value, onChange, available }: NetworksFieldProps
               <>
                 <span className="font-mono">{name}</span>
                 {aliases > 0 && (
-                  <span className={cn('text-xs', theme.text.subtle)}>
+                  <span className="text-xs text-subtle">
                     {aliases} {aliases === 1 ? 'alias' : 'aliases'}
                   </span>
                 )}

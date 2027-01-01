@@ -2,8 +2,6 @@ import { useState, type FormEvent } from 'react';
 import { PlusIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../../shared/components/Button';
 import { TextField } from '../../../../shared/components/TextField';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { ResourceConfigs, ResourceKind } from '../../types';
 import { without } from '../../utils/fields';
 import { useComposeEditor } from '../ComposeEditorProvider';
@@ -43,7 +41,7 @@ export function ResourceTab({ kind }: { kind: ResourceKind }) {
 
   return (
     <div className="space-y-4">
-      <h3 className={cn('text-lg font-semibold', theme.text.strong)}>{title}s</h3>
+      <h3 className="text-lg font-semibold text-strong">{title}s</h3>
       <form onSubmit={add} className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
           <TextField
@@ -70,7 +68,7 @@ export function ResourceTab({ kind }: { kind: ResourceKind }) {
       </form>
 
       {names.length === 0 && (
-        <p className={cn('py-4 text-sm italic', theme.text.muted)}>
+        <p className="py-4 text-sm italic text-muted">
           No {kind} defined. Add a {noun} above.
         </p>
       )}
@@ -81,7 +79,7 @@ export function ResourceTab({ kind }: { kind: ResourceKind }) {
           title={
             <>
               <span className="font-mono">{name}</span>
-              <span className={cn('text-xs', theme.text.subtle)}>{describe(resources[name])}</span>
+              <span className="text-xs text-subtle">{describe(resources[name])}</span>
             </>
           }
           action={

@@ -2,7 +2,6 @@ import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useModalFocus } from '../hooks/useModalFocus';
-import { theme } from '../theme';
 import { cn } from '../utils/cn';
 
 interface SheetProps {
@@ -38,11 +37,7 @@ export function Sheet({ label, onClose, header, tall = false, children }: SheetP
               type="button"
               aria-label="Close"
               onClick={onClose}
-              className={cn(
-                'flex h-11 w-11 items-center justify-center',
-                theme.buttons.ghost,
-                theme.text.muted
-              )}
+              className="flex h-11 w-11 items-center justify-center button-ghost text-muted"
             >
               <XMarkIcon className="h-5 w-5" />
             </button>

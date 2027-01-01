@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { FormModal } from '../../../shared/components/FormModal';
 import { TextField } from '../../../shared/components/TextField';
-import { theme } from '../../../shared/theme';
 import { BACKUP_LABEL_MAX_LENGTH, isValidBackupLabel, type StopMode } from '../utils';
 import { OptionTile } from './OptionTile';
 
@@ -74,7 +73,7 @@ export function BackupOptionsModal({
         }
       />
       <fieldset className="space-y-2">
-        <legend className={theme.forms.label}>While the backup runs</legend>
+        <legend className="form-label">While the backup runs</legend>
         {CHOICES.map((choice) => {
           const unavailable = choice.value !== '' && !canStopStack;
           return (

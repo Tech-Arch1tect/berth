@@ -5,15 +5,13 @@ import { DetailPanel } from '../../../shared/components/DetailPane';
 import { LoadError } from '../../../shared/components/LoadError';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { RecordList, type RecordListColumn } from '../../../shared/components/RecordList';
-import { theme } from '../../../shared/theme';
-import { cn } from '../../../shared/utils/cn';
 import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
 import { PAGE_SIZE, type Backups } from '../hooks/useBackups';
 import { BackupRunDetail } from './BackupRunDetail';
 import { BackupStatusBadge } from './BackupStatusBadge';
 
 const text = (value: ReactNode, title?: string) => (
-  <span className={cn('block truncate text-sm', theme.text.standard)} title={title}>
+  <span className="block truncate text-sm text-standard" title={title}>
     {value}
   </span>
 );
@@ -26,7 +24,7 @@ const columns: RecordListColumn<RunSummary>[] = [
       <>
         <BackupStatusBadge status={run.status} />
         {run.components_with_errors > 0 && run.status === 'completed' && (
-          <div className={cn('mt-1 text-xs', theme.text.warning)}>with component errors</div>
+          <div className="mt-1 text-xs text-warning">with component errors</div>
         )}
       </>
     ),
@@ -48,19 +46,17 @@ const columns: RecordListColumn<RunSummary>[] = [
   {
     key: 'id',
     header: 'Backup',
-    render: (run) => (
-      <span className={cn('font-mono text-xs', theme.text.subtle)}>{run.id.slice(0, 8)}</span>
-    ),
+    render: (run) => <span className="font-mono text-xs text-subtle">{run.id.slice(0, 8)}</span>,
   },
 ];
 
 const card = (run: RunSummary) => (
-  <div className={cn('space-y-1 text-xs', theme.text.muted)}>
+  <div className="space-y-1 text-xs text-muted">
     <div className="flex items-center justify-between gap-2">
       <BackupStatusBadge status={run.status} />
       {formatRelativeTime(run.started_at)}
     </div>
-    {run.label && <div className={cn('truncate text-sm', theme.text.strong)}>{run.label}</div>}
+    {run.label && <div className="truncate text-sm text-strong">{run.label}</div>}
     <div>
       {`${run.component_count} ${run.component_count === 1 ? 'component' : 'components'} · ${formatBytes(run.size_bytes)} · ${formatBytes(run.added_bytes)} added`}
     </div>

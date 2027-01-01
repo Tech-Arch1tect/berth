@@ -1,6 +1,5 @@
 import React from 'react';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 export interface LoadingSpinnerProps {
   size?: 'sm' | 'md' | 'lg';
@@ -19,12 +18,12 @@ export const LoadingSpinner: React.FC<LoadingSpinnerProps> = ({
     lg: 'h-12 w-12',
   };
 
-  const spinnerClass = size === 'sm' ? theme.effects.spinnerSm : theme.effects.spinner;
+  const spinnerClass = size === 'sm' ? 'spinner-small' : 'spinner';
 
   const content = (
     <div className="flex flex-col items-center justify-center gap-4">
       <div className={cn(spinnerClass, sizeClasses[size])} />
-      {text && <p className={cn('text-sm', theme.text.muted)}>{text}</p>}
+      {text && <p className="text-sm text-muted">{text}</p>}
     </div>
   );
 

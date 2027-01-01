@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { AdminPage } from '../../../../shared/components/AdminPage';
 import { Banner } from '../../../../shared/components/Banner';
 import { Button } from '../../../../shared/components/Button';
@@ -124,7 +122,7 @@ export default function Monitoring() {
         <Banner tone="warning" className="mb-4">
           Copy this token now. It will not be shown again.
         </Banner>
-        <label htmlFor="monitoring-token-request" className={cn(theme.forms.label, 'mb-2')}>
+        <label htmlFor="monitoring-token-request" className="form-label mb-2">
           Example request
         </label>
         <div className="flex items-start space-x-2">
@@ -133,7 +131,7 @@ export default function Monitoring() {
             value={request}
             readOnly
             rows={3}
-            className={cn(theme.forms.input, theme.surface.code, 'flex-1 font-mono text-sm')}
+            className="form-input surface-code flex-1 font-mono text-sm"
           />
           <CopyButton text={request} label="Copy example request to clipboard" />
         </div>

@@ -5,8 +5,6 @@ import {
   FolderPlusIcon,
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../shared/components/Button';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 
 interface FileManagerToolbarProps {
   canWrite: boolean;
@@ -16,12 +14,10 @@ interface FileManagerToolbarProps {
 export function FileManagerToolbar({ canWrite, onCreate }: FileManagerToolbarProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 sm:px-6">
-      <div className={cn('flex items-center gap-2 text-sm font-medium', theme.text.muted)}>
+      <div className="flex items-center gap-2 text-sm font-medium text-muted">
         <FolderIcon className="h-4 w-4" />
         Stack Files
-        <span className={cn(theme.badges.tag.base, theme.badges.tag.neutral)}>
-          {canWrite ? 'Read + Write' : 'Read'}
-        </span>
+        <span className="tag tag-neutral">{canWrite ? 'Read + Write' : 'Read'}</span>
       </div>
       {canWrite && (
         <div className="flex flex-wrap gap-2">

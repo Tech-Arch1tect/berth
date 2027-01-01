@@ -1,7 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useParams } from '@tanstack/react-router';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { AdminPage } from '../../../../shared/components/AdminPage';
 import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
@@ -64,7 +62,7 @@ export default function UserRoles() {
             : removal.error
         }
       >
-        <div className={cn(theme.surface.panel, 'max-w-3xl overflow-hidden rounded-md shadow')}>
+        <div className="surface-panel max-w-3xl overflow-hidden rounded-md shadow">
           <ul className="divide-y divide-slate-200 dark:divide-slate-700">
             {allRoles.map((role) => {
               const assigned = assignedRoleIds.includes(role.id);
@@ -73,26 +71,16 @@ export default function UserRoles() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className={cn('text-sm font-medium capitalize', theme.text.strong)}>
-                          {role.name}
-                        </h3>
+                        <h3 className="text-sm font-medium capitalize text-strong">{role.name}</h3>
                         {assigned && (
-                          <span
-                            className={cn(
-                              theme.badges.tag.base,
-                              theme.badges.tag.success,
-                              'inline-flex items-center gap-1'
-                            )}
-                          >
+                          <span className="tag tag-success">
                             <CheckCircleIcon className="h-3.5 w-3.5" />
                             Assigned
                           </span>
                         )}
                       </div>
                       {role.description && (
-                        <p className={cn('mt-0.5 text-sm', theme.text.subtle)}>
-                          {role.description}
-                        </p>
+                        <p className="mt-0.5 text-sm text-subtle">{role.description}</p>
                       )}
                     </div>
                     {assigned ? (
@@ -121,9 +109,7 @@ export default function UserRoles() {
               );
             })}
             {allRoles.length === 0 && (
-              <li className={cn('px-4 py-4 text-sm sm:px-6', theme.text.subtle)}>
-                No roles defined
-              </li>
+              <li className="px-4 py-4 text-sm sm:px-6 text-subtle">No roles defined</li>
             )}
           </ul>
         </div>

@@ -1,9 +1,8 @@
-import { theme } from '../../../../shared/theme';
 import type { FieldProps } from '../../utils/fields';
 import { KeyValueList } from '../primitives/KeyValueList';
 import { SelectInput, TextInput } from '../primitives/inputs';
 
-const headingLabel = `mb-2 block ${theme.forms.compact.heading}`;
+const headingLabel = 'mb-2 block compact-heading';
 
 const RESTART_POLICIES: Record<string, { label: string; hint: string }> = {
   '': { label: 'Not set', hint: 'Uses Docker default (no)' },

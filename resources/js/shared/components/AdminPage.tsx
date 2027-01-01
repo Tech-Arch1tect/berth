@@ -8,7 +8,6 @@ import { LoadingSpinner } from './LoadingSpinner';
 import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { messageFromApiError } from '../utils/api-errors';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 interface AdminPageProps {
   title: string;
@@ -42,7 +41,7 @@ export function AdminPage({
             description ? 'mb-2' : 'mb-6'
           )}
         >
-          <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>{title}</h1>
+          <h1 className="text-2xl font-bold sm:text-3xl text-strong">{title}</h1>
           <div className="flex flex-wrap gap-2">
             {extraActions}
             {action && (
@@ -52,7 +51,7 @@ export function AdminPage({
             )}
           </div>
         </div>
-        {description && <p className={cn('mb-4 text-sm', theme.text.muted)}>{description}</p>}
+        {description && <p className="mb-4 text-sm text-muted">{description}</p>}
         {error && (
           <Banner tone="danger" className="mb-4">
             {error}

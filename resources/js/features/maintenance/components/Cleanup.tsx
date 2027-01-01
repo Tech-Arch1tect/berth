@@ -8,7 +8,6 @@ import { Banner } from '../../../shared/components/Banner';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
 import { Table, type Column } from '../../../shared/components/Table';
-import { theme } from '../../../shared/theme';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { cn } from '../../../shared/utils/cn';
 import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
@@ -102,8 +101,8 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
       header: 'Name',
       render: ({ name, detail }) => (
         <div className="max-w-md whitespace-normal">
-          <span className={cn('break-all', theme.text.strong)}>{name}</span>
-          {detail && <span className={cn('ml-2 text-xs', theme.text.muted)}>{detail}</span>}
+          <span className="break-all text-strong">{name}</span>
+          {detail && <span className="ml-2 text-xs text-muted">{detail}</span>}
         </div>
       ),
     },
@@ -151,18 +150,14 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
               aria-pressed={option === type}
               className={cn(
                 'flex items-start gap-3 rounded-lg border-2 p-4 text-left transition-colors',
-                option === type ? theme.selection.tile.selected : theme.selection.tile.unselected
+                option === type ? 'choice-selected' : 'choice-unselected'
               )}
             >
-              <Icon className={cn('h-6 w-6 shrink-0', theme.text.muted)} />
+              <Icon className="h-6 w-6 shrink-0 text-muted" />
               <span className="min-w-0 text-sm">
-                <span className={cn('block font-medium', theme.text.strong)}>
-                  {pruneTypeLabels[option]}
-                </span>
-                <span className={cn('block', theme.text.muted)}>{TAGLINES[option]}</span>
-                <span
-                  className={cn('mt-1 block', count > 0 ? theme.text.strong : theme.text.muted)}
-                >
+                <span className="block font-medium text-strong">{pruneTypeLabels[option]}</span>
+                <span className="block text-muted">{TAGLINES[option]}</span>
+                <span className={cn('mt-1 block', count > 0 ? 'text-strong' : 'text-muted')}>
                   {count > 0 ? `${count} to remove` : 'Nothing to remove'}
                 </span>
               </span>
@@ -174,21 +169,21 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
       <Banner tone="info">{pruneDescription(type, all)}</Banner>
 
       {supportsAllMode(type) && (
-        <label className={cn('flex min-h-[44px] items-center gap-3 text-sm', theme.text.strong)}>
+        <label className="flex min-h-[44px] items-center gap-3 text-sm text-strong">
           <input
             type="checkbox"
             checked={all}
             disabled={prune.isPending || checking}
             onChange={(event) => setAllByType({ ...allByType, [type]: event.target.checked })}
-            className={theme.forms.checkbox}
+            className="form-checkbox"
           />
           {allModeLabels[type]}
         </label>
       )}
 
-      <section className={theme.table.panel}>
+      <section className="table-panel">
         {rows.length > 0 && (
-          <h2 className={cn('px-4 py-3 text-sm font-medium', theme.text.strong)}>
+          <h2 className="px-4 py-3 text-sm font-medium text-strong">
             {`${items(rows.length)} will be removed`}
           </h2>
         )}
@@ -202,13 +197,7 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
           />
         </div>
         {retained > 0 && (
-          <p
-            className={cn(
-              'border-t px-4 py-3 text-sm',
-              theme.cards.sectionDivider,
-              theme.text.muted
-            )}
-          >
+          <p className="border-t px-4 py-3 text-sm section-divider text-muted">
             {`${items(retained)} cannot be removed by this cleanup`}
           </p>
         )}

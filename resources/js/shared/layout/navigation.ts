@@ -18,7 +18,6 @@ import {
   UserCircleIcon,
   UsersIcon,
 } from '@heroicons/react/24/outline';
-import { theme } from '../theme';
 import { cn } from '../utils/cn';
 
 export interface NavItem {
@@ -73,5 +72,5 @@ export const isCurrent = ({ href }: NavItem, pathname: string) =>
 export const phoneBarItem = (active: boolean) =>
   cn(
     'flex min-h-[56px] flex-col items-center justify-center gap-0.5 pb-1 pt-1.5 text-[11px] font-medium',
-    active ? theme.text.info : theme.text.subtle
+    active ? 'text-info' : 'text-subtle'
   );

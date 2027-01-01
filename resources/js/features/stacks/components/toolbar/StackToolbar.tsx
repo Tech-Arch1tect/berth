@@ -16,7 +16,6 @@ import { ContextMenu } from '../../../../shared/components/ContextMenu';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { cn } from '../../../../shared/utils/cn';
 import { menuPosition, type MenuPosition } from '../../../../shared/utils/menuPosition';
-import { theme } from '../../../../shared/theme';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
 import { QuickActions } from '../QuickActions';
 
@@ -45,10 +44,7 @@ function IconButton({
       aria-label={title}
       disabled={spinning}
       onClick={onClick}
-      className={cn(
-        theme.buttons.icon,
-        'h-11 w-11 p-0 disabled:opacity-50 pointer-fine:h-8 pointer-fine:w-8'
-      )}
+      className="button-icon h-11 w-11 disabled:opacity-50 pointer-fine:h-8 pointer-fine:w-8"
     >
       <Icon className={cn('h-4 w-4', spinning && 'animate-spin')} />
     </button>
@@ -73,15 +69,10 @@ export function StackToolbar({
     search: fromAll ? {} : (list?.filters ?? {}),
   } as const;
   const toList = fromAll ? ({ to: '/stacks', search: list.filters } as const) : toServer;
-  const separator = <ChevronRightIcon className={cn('h-4 w-4 shrink-0', theme.text.subtle)} />;
+  const separator = <ChevronRightIcon className="h-4 w-4 shrink-0 text-subtle" />;
 
   return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 lg:flex-nowrap lg:justify-between lg:py-3',
-        theme.surface.muted
-      )}
-    >
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 lg:flex-nowrap lg:justify-between lg:py-3 surface-muted">
       <nav
         aria-label="Breadcrumb"
         className="flex min-w-0 flex-1 items-center gap-2 lg:flex-initial"
@@ -89,14 +80,11 @@ export function StackToolbar({
         <Link
           {...toList}
           aria-label={`Back to ${fromAll ? 'all' : serverName} stacks`}
-          className={cn(
-            'flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center lg:hidden',
-            theme.text.standard
-          )}
+          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center lg:hidden text-standard"
         >
           <ChevronLeftIcon className="h-5 w-5" />
         </Link>
-        <div className={cn('hidden min-w-0 items-center gap-2 lg:flex', theme.text.muted)}>
+        <div className="hidden min-w-0 items-center gap-2 lg:flex text-muted">
           <Link to="/" aria-label="Dashboard" className="shrink-0 hover:text-teal-600">
             <HomeIcon className="h-4 w-4" />
           </Link>
@@ -106,11 +94,11 @@ export function StackToolbar({
           </Link>
           {separator}
         </div>
-        <span className={cn('truncate text-sm font-semibold', theme.text.strong)}>{stackName}</span>
+        <span className="truncate text-sm font-semibold text-strong">{stackName}</span>
         {lost && (
           <span
             title="Changes appear with a delay until the connection is back"
-            className={cn(theme.badges.tag.base, theme.badges.tag.warning, 'shrink-0')}
+            className="tag tag-warning shrink-0"
           >
             <SignalSlashIcon className="h-3 w-3" />
             <span className="hidden sm:inline">Connection lost</span>

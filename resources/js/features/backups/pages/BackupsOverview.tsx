@@ -11,8 +11,6 @@ import type { ServerBackups, StackBackupSummary } from '../../../api/generated/m
 import { AdminPage } from '../../../shared/components/AdminPage';
 import { Banner } from '../../../shared/components/Banner';
 import { EmptyState } from '../../../shared/components/EmptyState';
-import { theme } from '../../../shared/theme';
-import { cn } from '../../../shared/utils/cn';
 import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
 import { OrphanedStackBackups } from '../components/OrphanedStackBackups';
 
@@ -30,12 +28,8 @@ function StackLine({ stack }: { stack: StackBackupSummary }) {
     : ['Never backed up'];
   return (
     <span className="min-w-0 flex-1">
-      <span className={cn('block truncate font-medium', theme.text.strong)}>
-        {stack.stack_name}
-      </span>
-      <span className={cn('block text-sm', theme.text.muted)}>
-        {facts.filter(Boolean).join(' · ')}
-      </span>
+      <span className="block truncate font-medium text-strong">{stack.stack_name}</span>
+      <span className="block text-sm text-muted">{facts.filter(Boolean).join(' · ')}</span>
     </span>
   );
 }
@@ -46,7 +40,7 @@ function GoneStack({ serverid, stack }: { serverid: number; stack: StackBackupSu
   return (
     <li>
       <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={row}>
-        <Chevron className={cn('h-4 w-4 shrink-0', theme.text.muted)} />
+        <Chevron className="h-4 w-4 shrink-0 text-muted" />
         <StackLine stack={stack} />
       </button>
       {open && <OrphanedStackBackups serverid={serverid} stackname={stack.stack_name} />}
@@ -65,12 +59,10 @@ function ServerSection({ server }: { server: ServerBackups }) {
       : 'The agent has no backup location configured';
 
   return (
-    <section
-      className={cn('mb-6 divide-y divide-zinc-200 dark:divide-zinc-800', theme.table.panel)}
-    >
+    <section className="mb-6 divide-y divide-zinc-200 dark:divide-zinc-800 table-panel">
       <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-        <h2 className={cn('font-medium', theme.text.strong)}>{server.server_name}</h2>
-        <span className={cn('text-sm', theme.text.muted)}>{state}</span>
+        <h2 className="font-medium text-strong">{server.server_name}</h2>
+        <span className="text-sm text-muted">{state}</span>
       </div>
       {error && (
         <div className="p-4">
@@ -78,18 +70,11 @@ function ServerSection({ server }: { server: ServerBackups }) {
         </div>
       )}
       {!error && stacks.length === 0 && (
-        <p className={cn('px-4 py-3 text-sm', theme.text.muted)}>
-          No stacks you can read backups for.
-        </p>
+        <p className="px-4 py-3 text-sm text-muted">No stacks you can read backups for.</p>
       )}
       {gone.length > 0 && (
-        <div className={theme.intent.warning.surface}>
-          <p
-            className={cn(
-              'flex items-center gap-2 px-4 py-2 text-sm font-medium',
-              theme.intent.warning.textStrong
-            )}
-          >
+        <div className="surface-warning">
+          <p className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-warning-strong">
             <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
             {`${gone.length} ${gone.length === 1 ? 'stack no longer exists, but its' : 'stacks no longer exist, but their'} backups remain`}
           </p>
@@ -109,7 +94,7 @@ function ServerSection({ server }: { server: ServerBackups }) {
           className={row}
         >
           <StackLine stack={stack} />
-          <ChevronRightIcon className={cn('h-4 w-4 shrink-0', theme.text.muted)} />
+          <ChevronRightIcon className="h-4 w-4 shrink-0 text-muted" />
         </Link>
       ))}
     </section>

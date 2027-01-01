@@ -1,6 +1,4 @@
 import { TrashIcon } from '@heroicons/react/24/outline';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import type { GrantableServer } from '../../../api/generated/models';
 import { BERTH_CODE_PRESET, stackPatternError } from '../../../shared/utils/permissionScopes';
 import type { SkippedPermission } from '../../../shared/utils/permissionScopes';
@@ -41,14 +39,14 @@ export function ApiKeyPresetSection({
   return (
     <>
       <div className="mb-4">
-        <label htmlFor="api-key-preset" className={cn(theme.forms.label, 'mb-2')}>
+        <label htmlFor="api-key-preset" className="form-label mb-2">
           Permissions
         </label>
         <select
           id="api-key-preset"
           value={state.presetId}
           onChange={(e) => patch({ presetId: e.target.value })}
-          className={cn('w-full', theme.forms.select)}
+          className="w-full form-select"
         >
           <option value="">None, add scopes later</option>
           {API_KEY_PRESETS.map((preset) => (
@@ -58,7 +56,7 @@ export function ApiKeyPresetSection({
           ))}
         </select>
         {chosen && (
-          <p className={cn('mt-1 text-sm', theme.text.muted)}>
+          <p className="mt-1 text-sm text-muted">
             Grants {presetPermissions(state).join(', ')} on the chosen servers and stacks. You can
             change them on the key's Scopes page.
           </p>
@@ -68,7 +66,7 @@ export function ApiKeyPresetSection({
       {chosen && (
         <>
           <div className="mb-4">
-            <label htmlFor="api-key-stack-pattern-1" className={cn(theme.forms.label, 'mb-2')}>
+            <label htmlFor="api-key-stack-pattern-1" className="form-label mb-2">
               Stack patterns
             </label>
             <div className="space-y-2">
@@ -86,7 +84,7 @@ export function ApiKeyPresetSection({
                         type="text"
                         value={pattern}
                         onChange={(e) => setPattern(index, e.target.value)}
-                        className={cn('flex-1 font-mono text-sm', theme.forms.input)}
+                        className="flex-1 font-mono text-sm form-input"
                         placeholder="prod-*"
                       />
                       {state.stackPatterns.length > 1 && (
@@ -98,17 +96,14 @@ export function ApiKeyPresetSection({
                             })
                           }
                           aria-label={`Remove pattern ${index + 1}`}
-                          className={cn(
-                            'inline-flex min-h-[44px] items-center text-sm leading-4',
-                            theme.buttons.danger
-                          )}
+                          className="inline-flex min-h-[44px] items-center text-sm leading-4 button-danger"
                         >
                           <TrashIcon className="h-4 w-4 mr-1" />
                           Remove
                         </button>
                       )}
                     </div>
-                    {error && <p className={cn('mt-1 text-sm', theme.text.danger)}>{error}</p>}
+                    {error && <p className="mt-1 text-sm text-danger">{error}</p>}
                   </div>
                 );
               })}
@@ -116,20 +111,17 @@ export function ApiKeyPresetSection({
             <button
               type="button"
               onClick={() => patch({ stackPatterns: [...state.stackPatterns, ''] })}
-              className={cn(
-                'mt-2 inline-flex min-h-[44px] items-center text-sm leading-4',
-                theme.buttons.secondary
-              )}
+              className="mt-2 inline-flex min-h-[44px] items-center text-sm leading-4 button-secondary"
             >
               Add pattern
             </button>
-            <p className={cn('mt-1 text-sm', theme.text.muted)}>
+            <p className="mt-1 text-sm text-muted">
               Use * for all stacks, or patterns like "prod-*".
             </p>
           </div>
 
           <fieldset className="mb-4">
-            <legend className={cn(theme.forms.label, 'mb-2')}>Servers</legend>
+            <legend className="form-label mb-2">Servers</legend>
             <div className="space-y-2">
               <label className="flex cursor-pointer items-center space-x-3">
                 <input
@@ -137,9 +129,9 @@ export function ApiKeyPresetSection({
                   name="api-key-preset-servers"
                   checked={state.allServers}
                   onChange={() => patch({ allServers: true })}
-                  className={theme.forms.checkbox}
+                  className="form-checkbox"
                 />
-                <span className={cn('text-sm font-medium', theme.text.strong)}>All servers</span>
+                <span className="text-sm font-medium text-strong">All servers</span>
               </label>
               <label className="flex cursor-pointer items-center space-x-3">
                 <input
@@ -147,20 +139,13 @@ export function ApiKeyPresetSection({
                   name="api-key-preset-servers"
                   checked={!state.allServers}
                   onChange={() => patch({ allServers: false })}
-                  className={theme.forms.checkbox}
+                  className="form-checkbox"
                 />
-                <span className={cn('text-sm font-medium', theme.text.strong)}>
-                  Individual servers
-                </span>
+                <span className="text-sm font-medium text-strong">Individual servers</span>
               </label>
             </div>
             {!state.allServers && (
-              <div
-                className={cn(
-                  'mt-2 max-h-64 space-y-2 overflow-y-auto rounded-md p-3',
-                  theme.surface.muted
-                )}
-              >
+              <div className="mt-2 max-h-64 space-y-2 overflow-y-auto rounded-md p-3 surface-muted">
                 {servers.map((server) => (
                   <label
                     key={server.server_id}
@@ -170,9 +155,9 @@ export function ApiKeyPresetSection({
                       type="checkbox"
                       checked={state.serverIds.includes(server.server_id)}
                       onChange={(e) => toggleServer(server.server_id, e.target.checked)}
-                      className={theme.forms.checkbox}
+                      className="form-checkbox"
                     />
-                    <span className={cn('text-sm', theme.text.strong)}>{server.server_name}</span>
+                    <span className="text-sm text-strong">{server.server_name}</span>
                   </label>
                 ))}
               </div>
@@ -186,30 +171,22 @@ export function ApiKeyPresetSection({
                   type="checkbox"
                   checked={state.fileEditing}
                   onChange={(e) => patch({ fileEditing: e.target.checked })}
-                  className={theme.forms.checkbox}
+                  className="form-checkbox"
                 />
-                <span className={cn('text-sm font-medium', theme.text.strong)}>
-                  Allow file editing
-                </span>
+                <span className="text-sm font-medium text-strong">Allow file editing</span>
               </label>
-              <p className={cn('mt-1 text-xs', theme.text.muted)}>
+              <p className="mt-1 text-xs text-muted">
                 Adds files.write; without it the key can only read files.
               </p>
             </div>
           )}
 
           {skipped.length > 0 && (
-            <div
-              className={cn(
-                'mb-4 rounded-lg border p-3',
-                theme.intent.warning.surface,
-                theme.intent.warning.border
-              )}
-            >
-              <p className={cn('text-sm', theme.intent.warning.textStrong)}>
+            <div className="mb-4 rounded-lg border p-3 surface-warning border-warning">
+              <p className="text-sm text-warning-strong">
                 Left out because your account cannot grant them:
               </p>
-              <ul className={cn('mt-1 list-disc pl-5 text-sm', theme.intent.warning.textStrong)}>
+              <ul className="mt-1 list-disc pl-5 text-sm text-warning-strong">
                 {skipped.map((skip) => (
                   <li key={`${skip.permission}|${skip.reason}`}>
                     {skip.permission}: {skip.reason}

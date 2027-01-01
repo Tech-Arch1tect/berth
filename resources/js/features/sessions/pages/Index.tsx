@@ -6,8 +6,6 @@ import {
   DeviceTabletIcon,
   InformationCircleIcon,
 } from '@heroicons/react/24/outline';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { AdminPage } from '../../../shared/components/AdminPage';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
@@ -58,7 +56,7 @@ export default function SessionsIndex() {
   });
 
   const tag = (text: string, tone: 'neutral' | 'info' | 'success' = 'neutral') => (
-    <span className={cn(theme.badges.tag.base, theme.badges.tag[tone])}>{text}</span>
+    <span className={`tag tag-${tone}`}>{text}</span>
   );
 
   return (
@@ -90,7 +88,7 @@ export default function SessionsIndex() {
             variant="info"
           />
         ) : (
-          <ul className={cn(theme.table.panel, theme.table.body)}>
+          <ul className="table-panel table-body">
             {sessions.map((session) => {
               const DeviceIcon = deviceIcon(session);
               return (
@@ -99,22 +97,20 @@ export default function SessionsIndex() {
                   className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between sm:px-6"
                 >
                   <div className="flex min-w-0 items-start gap-4">
-                    <DeviceIcon className={cn('h-8 w-8 flex-shrink-0', theme.text.muted)} />
+                    <DeviceIcon className="h-8 w-8 flex-shrink-0 text-muted" />
                     <div className="min-w-0 flex-1">
                       <div className="mb-1.5 flex flex-wrap items-center gap-2">
-                        <p className={cn('text-sm font-medium', theme.text.strong)}>
-                          {session.browser}
-                        </p>
+                        <p className="text-sm font-medium text-strong">{session.browser}</p>
                         {tag(session.device_type, session.desktop ? 'neutral' : 'info')}
                         {tag(session.type.toUpperCase())}
                         {session.current && tag('Current Session', 'success')}
                       </div>
-                      <p className={cn('text-sm', theme.text.muted)}>
+                      <p className="text-sm text-muted">
                         {session.os} · {session.device} ·{' '}
                         <span className="font-mono">{session.ip_address}</span>
                         {!/unknown/i.test(session.location) && <> · {session.location}</>}
                       </p>
-                      <p className={cn('mt-0.5 text-xs', theme.text.subtle)}>
+                      <p className="mt-0.5 text-xs text-subtle">
                         Active {relative(session.last_used)} · Signed in{' '}
                         {relative(session.created_at)} · Expires {relative(session.expires_at)}
                       </p>

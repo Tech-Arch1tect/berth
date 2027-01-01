@@ -1,6 +1,4 @@
 import { useMutation } from '@tanstack/react-query';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { AdminPage } from '../../../../shared/components/AdminPage';
 import { Banner } from '../../../../shared/components/Banner';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
@@ -179,12 +177,12 @@ export default function Notifications() {
 
         {!editor.editing && (
           <fieldset>
-            <legend className={theme.forms.label}>Kind</legend>
+            <legend className="form-label">Kind</legend>
             <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
               {(['email', 'webhook'] as const).map((option) => (
                 <label
                   key={option}
-                  className={cn('inline-flex items-center gap-2 text-sm', theme.text.standard)}
+                  className="inline-flex items-center gap-2 text-sm text-standard"
                 >
                   <input
                     type="radio"

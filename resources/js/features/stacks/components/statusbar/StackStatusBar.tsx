@@ -1,7 +1,6 @@
 import { UpdatedAgo } from '../../../../shared/components/UpdatedAgo';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { startingText } from '../../../operations/utils/operationText';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
 import { countReadyServices } from '../../utils/statusHelpers';
@@ -28,19 +27,13 @@ export function StackStatusBar({
   const { running } = operations;
 
   return (
-    <div
-      className={cn(
-        'flex h-6 shrink-0 items-center gap-4 whitespace-nowrap border-t border-zinc-200 px-3 text-xs dark:border-zinc-800',
-        theme.surface.muted,
-        theme.text.muted
-      )}
-    >
+    <div className="flex h-6 shrink-0 items-center gap-4 whitespace-nowrap border-t border-zinc-200 px-3 text-xs dark:border-zinc-800 surface-muted text-muted">
       <span className="flex items-center gap-1.5">
         <Dot className={dot} />
         {text}
       </span>
       <span>
-        <span className={cn(ready === required && theme.text.success)}>{ready}</span>
+        <span className={cn(ready === required && 'text-success')}>{ready}</span>
         {`/${required} services ready`}
       </span>
       <span className="ml-auto flex min-w-0 items-center gap-1.5">

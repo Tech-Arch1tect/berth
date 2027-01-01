@@ -4,9 +4,7 @@ import { useGetApiV1ServersServeridStacksStacknameBackups } from '../../../../ap
 import type { ComposeService } from '../../../../api/generated/models';
 import { useGetApiV1OperationLogs } from '../../../../api/generated/operation-logs/operation-logs';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
-import { theme } from '../../../../shared/theme';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
-import { cn } from '../../../../shared/utils/cn';
 import { formatBytes, formatRelativeTime } from '../../../../shared/utils/formatters';
 import { imageStatesOf, type ImageChecks } from '../../../image-updates/imageState';
 import { operationName } from '../../../operations/utils/operationText';
@@ -26,11 +24,9 @@ const cardClass =
 
 const CardText = ({ title, value, detail, tone }: Summary & { title: string }) => (
   <>
-    <span className={cn('block text-xs', theme.text.muted)}>{title}</span>
-    <span className={cn('mt-1 block font-semibold', theme.text[tone ?? 'strong'])}>{value}</span>
-    {detail && (
-      <span className={cn('mt-0.5 block break-words text-xs', theme.text.subtle)}>{detail}</span>
-    )}
+    <span className="block text-xs text-muted">{title}</span>
+    <span className={`mt-1 block font-semibold text-${tone ?? 'strong'}`}>{value}</span>
+    {detail && <span className="mt-0.5 block break-words text-xs text-subtle">{detail}</span>}
   </>
 );
 

@@ -2,7 +2,6 @@ import { Link, type LinkProps } from '@tanstack/react-router';
 import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import type { MaintenanceInfo } from '../../../api/generated/models';
 import { Card } from '../../../shared/components/Details';
-import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 import { formatBytes } from '../../../shared/utils/formatters';
 import {
@@ -16,10 +15,10 @@ import { totalDiskUsage } from '../pruneModes';
 import { KIND_INFO } from '../resources';
 
 const NOTABLE: Partial<Record<State, string>> = {
-  unhealthy: theme.text.danger,
-  restarting: theme.text.warning,
-  stopped: theme.text.info,
-  unused: theme.text.info,
+  unhealthy: 'text-danger',
+  restarting: 'text-warning',
+  stopped: 'text-info',
+  unused: 'text-info',
 };
 
 function Facts({ values }: { values: Record<string, string> }) {
@@ -27,8 +26,8 @@ function Facts({ values }: { values: Record<string, string> }) {
     <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {Object.entries(values).map(([label, value]) => (
         <div key={label}>
-          <dt className={cn('text-xs', theme.text.muted)}>{label}</dt>
-          <dd className={cn('break-all text-sm', theme.text.strong)}>{value}</dd>
+          <dt className="text-xs text-muted">{label}</dt>
+          <dd className="break-all text-sm text-strong">{value}</dd>
         </div>
       ))}
     </dl>
@@ -58,18 +57,15 @@ export function Overview({ info, linkTo }: OverviewProps) {
         key={kind}
         className="relative flex min-h-14 flex-wrap items-center gap-x-4 px-4 py-1 transition-colors hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
       >
-        <Icon className={cn('h-5 w-5 shrink-0', theme.text.muted)} />
+        <Icon className="h-5 w-5 shrink-0 text-muted" />
         <Link
           {...linkTo({ tab: kind })}
-          className={cn(
-            'w-24 font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-teal-500',
-            theme.text.strong
-          )}
+          className="w-24 font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-teal-500 text-strong"
         >
           {label}
         </Link>
-        <span className={cn('w-10 text-right', theme.text.strong)}>{count(info)}</span>
-        <span className={cn('w-20 text-right text-sm', theme.text.muted)}>
+        <span className="w-10 text-right text-strong">{count(info)}</span>
+        <span className="w-20 text-right text-sm text-muted">
           {size && formatBytes(size(info))}
         </span>
         <span className="order-last flex basis-full flex-wrap gap-x-4 pl-9 sm:order-none sm:flex-1 sm:basis-0 sm:pl-4">
@@ -86,16 +82,16 @@ export function Overview({ info, linkTo }: OverviewProps) {
             </Link>
           ))}
         </span>
-        <ChevronRightIcon className={cn('ml-auto h-4 w-4 shrink-0', theme.text.muted)} />
+        <ChevronRightIcon className="ml-auto h-4 w-4 shrink-0 text-muted" />
       </li>
     );
   };
 
   return (
     <div className="space-y-6">
-      <section className={theme.table.panel}>
-        <h2 className={cn('px-4 py-3 text-sm', theme.text.muted)}>
-          <span className={cn('mr-2 text-2xl font-bold', theme.text.strong)}>
+      <section className="table-panel">
+        <h2 className="px-4 py-3 text-sm text-muted">
+          <span className="mr-2 text-2xl font-bold text-strong">
             {formatBytes(totalDiskUsage(info))}
           </span>
           used by Docker
@@ -118,7 +114,7 @@ export function Overview({ info, linkTo }: OverviewProps) {
           }}
         />
         <details className="mt-2">
-          <summary className={cn('cursor-pointer py-3 text-sm', theme.text.muted)}>More</summary>
+          <summary className="cursor-pointer py-3 text-sm text-muted">More</summary>
           <Facts
             values={{
               'API version': system.api_version,

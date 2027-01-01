@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, ChevronUpIcon, ClockIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
 import { formatDuration } from '../../../shared/utils/formatters';
-import { theme } from '../../../shared/theme';
 import { formatOperationDuration } from '../../operation-logs/duration';
 import { useOperationsContext, type TrackedOperation } from '../contexts/OperationsContext';
 
@@ -16,16 +15,16 @@ function RunningTime({ since }: { since: string }) {
 }
 
 const dotOf = ({ running, succeeded }: TrackedOperation) => {
-  if (running) return cn(theme.badges.dot.info, 'animate-pulse');
-  if (succeeded === null) return theme.badges.dot.warning;
-  return succeeded ? theme.badges.dot.success : theme.badges.dot.danger;
+  if (running) return 'dot-info animate-pulse';
+  if (succeeded === null) return 'dot-warning';
+  return succeeded ? 'dot-success' : 'dot-danger';
 };
 
 function Result({ operation: { running, succeeded, exitCode } }: { operation: TrackedOperation }) {
   if (running || succeeded === null) return null;
   const failure = exitCode ? `Failed with exit code ${exitCode}` : 'Failed';
   return (
-    <div className={theme.logs.level[succeeded ? 'success' : 'error']}>
+    <div className={succeeded ? 'log-success' : 'log-error'}>
       {succeeded ? 'Complete' : failure}
     </div>
   );
@@ -58,16 +57,10 @@ function OperationTracker({ operation }: { operation: TrackedOperation }) {
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className={cn('h-2 w-2 shrink-0 rounded-full', dotOf(operation))} />
-            <span className={cn('truncate text-sm font-medium', theme.text.strong)}>
-              {stackName}
-            </span>
-            <code
-              className={cn('rounded px-2 py-1 text-xs', theme.surface.code, theme.text.strong)}
-            >
-              {command}
-            </code>
+            <span className="truncate text-sm font-medium text-strong">{stackName}</span>
+            <code className="rounded px-2 py-1 text-xs surface-code text-strong">{command}</code>
           </div>
-          <div className={cn('mt-1 flex items-center gap-3 text-xs', theme.text.muted)}>
+          <div className="mt-1 flex items-center gap-3 text-xs text-muted">
             {(running || !!durationMs) && (
               <span className="flex items-center gap-1">
                 <ClockIcon className="h-3 w-3" />
@@ -88,7 +81,7 @@ function OperationTracker({ operation }: { operation: TrackedOperation }) {
           type="button"
           onClick={() => setExpanded(!expanded)}
           aria-label={expanded ? 'Collapse output' : 'Expand output'}
-          className={cn(iconButton, theme.text.info, 'hover:bg-teal-100 dark:hover:bg-teal-900/30')}
+          className={cn(iconButton, 'text-info hover:bg-teal-100 dark:hover:bg-teal-900/30')}
         >
           <Chevron className="h-4 w-4" />
         </button>
@@ -97,7 +90,7 @@ function OperationTracker({ operation }: { operation: TrackedOperation }) {
             type="button"
             onClick={() => removeOperation(id)}
             aria-label="Dismiss"
-            className={cn(iconButton, theme.text.muted, 'hover:bg-zinc-100 dark:hover:bg-zinc-800')}
+            className={cn(iconButton, 'text-muted hover:bg-zinc-100 dark:hover:bg-zinc-800')}
           >
             <XMarkIcon className="h-4 w-4" />
           </button>
@@ -111,7 +104,7 @@ function OperationTracker({ operation }: { operation: TrackedOperation }) {
         >
           {running && lines.length === 0 && <div>Waiting for output...</div>}
           {lines.map(({ type, data }, index) => (
-            <div key={index} className={cn(type === 'error' && theme.logs.level.error)}>
+            <div key={index} className={cn(type === 'error' && 'log-error')}>
               {data}
             </div>
           ))}

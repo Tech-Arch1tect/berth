@@ -1,6 +1,4 @@
 import { Link } from '@tanstack/react-router';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { formatDay } from '../../../../shared/utils/formatters';
 import { timeValue } from '../../../../shared/utils/tableRows';
 import { deleteAction } from '../../../../shared/utils/rowActions';
@@ -109,7 +107,7 @@ export default function AdminUsers() {
                 to="/admin/users/$userid/roles"
                 params={{ userid: String(user.id) }}
                 aria-label={`Manage roles for ${user.username}`}
-                className={cn('min-h-[44px]', theme.buttons.secondary)}
+                className="min-h-[44px] button-secondary"
               >
                 Manage roles
               </Link>,

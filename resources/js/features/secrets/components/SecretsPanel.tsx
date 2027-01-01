@@ -1,6 +1,4 @@
 import { ArrowPathIcon, KeyIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { Banner } from '../../../shared/components/Banner';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
@@ -127,8 +125,8 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
       <div className="px-4 py-6 sm:px-6 lg:px-8 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <h2 className={cn('text-xl font-semibold', theme.text.strong)}>Secrets</h2>
-            <p className={cn('mt-1 text-sm', theme.text.subtle)}>
+            <h2 className="text-xl font-semibold text-strong">Secrets</h2>
+            <p className="mt-1 text-sm text-subtle">
               Stored on the server outside the stack directory. Values can be set or generated but
               never read back.
             </p>
@@ -185,13 +183,7 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
             Declare the secret with its path, attach it to the service, and point the image at the
             mounted file (most official images read <code>*_FILE</code> variables).
           </p>
-          <pre
-            className={cn(
-              'text-xs rounded p-3 overflow-x-auto',
-              theme.surface.code,
-              theme.text.standard
-            )}
-          >
+          <pre className="text-xs rounded p-3 overflow-x-auto surface-code text-standard">
             {`services:
   db:
     environment:
@@ -229,21 +221,18 @@ secrets:
               error={nameError ?? undefined}
             />
             <fieldset>
-              <legend className={theme.forms.label}>Value</legend>
+              <legend className="form-label">Value</legend>
               {VALUE_MODES.map(([value, label]) => (
                 <label
                   key={value}
-                  className={cn(
-                    'flex min-h-[44px] items-center gap-2 text-sm',
-                    theme.text.standard
-                  )}
+                  className="flex min-h-[44px] items-center gap-2 text-sm text-standard"
                 >
                   <input
                     type="radio"
                     name="secret-value-mode"
                     checked={mode.value === value}
                     onChange={() => mode.onChange(value)}
-                    className={theme.forms.checkbox}
+                    className="form-checkbox"
                   />
                   {label}
                 </label>
@@ -262,7 +251,7 @@ secrets:
             {...editor.field('value')}
           />
         )}
-        {settingsError && <p className={cn('text-sm', theme.text.danger)}>{settingsError}</p>}
+        {settingsError && <p className="text-sm text-danger">{settingsError}</p>}
       </FormModal>
 
       <ConfirmationModal {...deletion.dialog} />

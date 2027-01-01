@@ -10,7 +10,6 @@ import type { FileEntry } from '../../../../api/generated/models';
 import { EmptyState } from '../../../../shared/components/EmptyState';
 import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { useNestedFileTree } from '../../hooks/useNestedFileTree';
 import type { MenuTarget } from '../../utils/fileMenus';
 import { parentOf } from '../../utils/movedPath';
@@ -130,9 +129,7 @@ export function FileTree({ tree, canWrite, onMove, onContextMenu }: FileTreeProp
         )}
         {...dropZone('')}
       >
-        <span className={cn('truncate text-xs font-medium', theme.text.subtle)}>
-          {tree.rootPath || '/'}
-        </span>
+        <span className="truncate text-xs font-medium text-subtle">{tree.rootPath || '/'}</span>
       </div>
 
       <div role="tree" aria-label="Stack files" onKeyDown={handleKeyDown}>
@@ -168,16 +165,15 @@ export function FileTree({ tree, canWrite, onMove, onContextMenu }: FileTreeProp
                 }}
                 {...(isDirectory && dropZone(path))}
                 className={cn(
-                  'flex h-11 cursor-pointer select-none items-center transition-colors pointer-fine:h-7',
-                  'outline-none hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 dark:hover:bg-zinc-800',
+                  'flex h-11 cursor-pointer select-none items-center transition-colors pointer-fine:h-7 outline-none hover:bg-zinc-100 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 dark:hover:bg-zinc-800',
                   path === draggedPath && 'opacity-40',
-                  selected && !isDropTarget && theme.intent.info.surface,
+                  selected && !isDropTarget && 'surface-info',
                   isDropTarget &&
                     'bg-blue-500/10 ring-2 ring-inset ring-blue-500 dark:bg-blue-500/20'
                 )}
                 style={indent(level)}
               >
-                <span className={cn('flex h-4 w-4 shrink-0 items-center', theme.text.subtle)}>
+                <span className="flex h-4 w-4 shrink-0 items-center text-subtle">
                   {isDirectory &&
                     (tree.isLoading(path) ? (
                       <ArrowPathIcon className="h-3 w-3 animate-spin" />
@@ -191,7 +187,7 @@ export function FileTree({ tree, canWrite, onMove, onContextMenu }: FileTreeProp
                   data-drag-label
                   className={cn(
                     'flex min-w-0 flex-1 items-center gap-1.5 text-sm',
-                    selected ? cn(theme.intent.info.textStrong, 'font-medium') : theme.text.standard
+                    selected ? cn('text-info-strong', 'font-medium') : 'text-standard'
                   )}
                 >
                   <FileIcon
@@ -214,11 +210,7 @@ export function FileTree({ tree, canWrite, onMove, onContextMenu }: FileTreeProp
                   onClick={(event) => onContextMenu(event, { entry })}
                   aria-label={`Actions for ${name}`}
                   aria-haspopup="menu"
-                  className={cn(
-                    'mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded pointer-fine:h-6 pointer-fine:w-6',
-                    'hover:bg-zinc-200 dark:hover:bg-zinc-700',
-                    theme.text.subtle
-                  )}
+                  className="mr-1 flex h-11 w-11 shrink-0 items-center justify-center rounded pointer-fine:h-6 pointer-fine:w-6 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-subtle"
                 >
                   <EllipsisVerticalIcon className="h-4 w-4" />
                 </button>
@@ -226,24 +218,21 @@ export function FileTree({ tree, canWrite, onMove, onContextMenu }: FileTreeProp
               {error && (
                 <div
                   role="alert"
-                  className={cn('py-1 pr-2 text-xs', theme.text.danger)}
+                  className="py-1 pr-2 text-xs text-danger"
                   style={indent(level + 2)}
                 >
                   Could not load this folder: {error}{' '}
                   <button
                     type="button"
                     onClick={() => tree.reload(path)}
-                    className={cn('font-medium underline', theme.text.info)}
+                    className="font-medium underline text-info"
                   >
                     Retry
                   </button>
                 </div>
               )}
               {expanded && !error && tree.getChildren(path)?.length === 0 && (
-                <p
-                  className={cn('py-1 text-xs italic', theme.text.subtle)}
-                  style={indent(level + 2)}
-                >
+                <p className="py-1 text-xs italic text-subtle" style={indent(level + 2)}>
                   Empty folder
                 </p>
               )}

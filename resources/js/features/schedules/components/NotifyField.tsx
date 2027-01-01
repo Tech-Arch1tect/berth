@@ -1,6 +1,4 @@
 import { CheckboxField } from '../../../shared/components/TextField';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import type { DestinationOption } from '../../../api/generated/models';
 import type { NotifyOn } from '../scheduleForm';
 
@@ -33,9 +31,9 @@ export function NotifyField({
 
   return (
     <fieldset>
-      <legend className={theme.forms.label}>Notify</legend>
+      <legend className="form-label">Notify</legend>
       {destinations.length === 0 ? (
-        <p className={cn('mt-1 text-sm', theme.text.subtle)}>
+        <p className="mt-1 text-sm text-subtle">
           No notification destinations exist yet. An administrator can add email addresses and
           webhooks under Admin, Notifications.
         </p>
@@ -56,10 +54,7 @@ export function NotifyField({
               {NOTIFY_ON.map(({ value, label }) => (
                 <label
                   key={value}
-                  className={cn(
-                    'inline-flex min-h-[44px] items-center gap-2 text-sm',
-                    theme.text.standard
-                  )}
+                  className="inline-flex min-h-[44px] items-center gap-2 text-sm text-standard"
                 >
                   <input
                     type="radio"
@@ -72,7 +67,7 @@ export function NotifyField({
               ))}
             </div>
           )}
-          <p className={cn('mt-1 text-xs', theme.text.subtle)}>
+          <p className="mt-1 text-xs text-subtle">
             A notification names the job, the outcome and the step that failed. Command output is
             never sent.
           </p>

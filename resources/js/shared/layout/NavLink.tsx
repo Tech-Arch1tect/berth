@@ -1,6 +1,5 @@
 import { Link, useLocation } from '@tanstack/react-router';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
-import { theme } from '../theme';
 import { cn } from '../utils/cn';
 import { isCurrent, phoneBarItem, type NavBadge, type NavItem } from './navigation';
 
@@ -15,7 +14,6 @@ export function NavLink({ item, place, badge, onClick }: NavLinkProps) {
   const active = isCurrent(item, useLocation().pathname);
   const { name, href, icon: Icon } = item;
   const list = place === 'list';
-  const { navigation } = theme;
 
   return (
     <Link
@@ -28,9 +26,9 @@ export function NavLink({ item, place, badge, onClick }: NavLinkProps) {
         place === 'phoneBar'
           ? phoneBarItem(active)
           : cn(
-              navigation.itemBase,
-              active ? navigation.itemActive : navigation.itemInactive,
-              list ? 'gap-3' : 'justify-center px-0'
+              'group nav-item',
+              active ? 'nav-item-active' : 'nav-item-inactive',
+              list ? 'gap-3' : 'justify-center'
             )
       }
     >
@@ -39,7 +37,7 @@ export function NavLink({ item, place, badge, onClick }: NavLinkProps) {
           className={
             place === 'phoneBar'
               ? 'h-6 w-6'
-              : cn(navigation.iconBase, active ? navigation.iconActive : navigation.iconInactive)
+              : cn('nav-icon', active ? 'nav-icon-active' : 'nav-icon-inactive')
           }
         />
         {badge && !list && (
@@ -56,17 +54,13 @@ export function NavLink({ item, place, badge, onClick }: NavLinkProps) {
       {place !== 'rail' && name}
       {badge && list && (
         <span
-          className={cn(
-            theme.badges.tag.base,
-            badge.live ? theme.badges.tag.info : theme.badges.tag.neutral,
-            'ml-auto tabular-nums'
-          )}
+          className={cn('tag', badge.live ? 'tag-info' : 'tag-neutral', 'ml-auto tabular-nums')}
         >
           {badge.live && <ArrowPathIcon className="h-3 w-3 animate-spin" />}
           {badge.count}
         </span>
       )}
-      {active && list && !badge && <span className={navigation.indicator} />}
+      {active && list && !badge && <span className="nav-indicator" />}
     </Link>
   );
 }

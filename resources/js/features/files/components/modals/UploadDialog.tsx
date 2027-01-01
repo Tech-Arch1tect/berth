@@ -7,7 +7,6 @@ import { FormModal } from '../../../../shared/components/FormModal';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { cn } from '../../../../shared/utils/cn';
 import { formatBytes } from '../../../../shared/utils/formatters';
-import { theme } from '../../../../shared/theme';
 import { useNewEntryAttributes } from '../../hooks/useNewEntryAttributes';
 import type { UploadOptions } from '../../types';
 import { filledIn, modeProblem } from '../../utils/permissions';
@@ -100,11 +99,8 @@ export function UploadDialog({ directory, listDirectory, onUpload, onClose }: Up
       >
         <div
           className={cn(
-            'flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-6 text-sm',
-            theme.text.muted,
-            dragOver
-              ? cn(theme.intent.info.border, theme.intent.info.surface)
-              : 'border-zinc-300 dark:border-zinc-600'
+            'flex flex-col items-center gap-3 rounded-lg border-2 border-dashed p-6 text-sm text-muted',
+            dragOver ? cn('border-info', 'surface-info') : 'border-zinc-300 dark:border-zinc-600'
           )}
           onDragOver={(event) => {
             event.preventDefault();
@@ -135,13 +131,11 @@ export function UploadDialog({ directory, listDirectory, onUpload, onClose }: Up
             {files.map((file, index) => (
               <li
                 key={`${file.name}-${index}`}
-                className={cn(theme.surface.muted, 'flex items-center gap-3 rounded-md px-3 py-1')}
+                className="surface-muted flex items-center gap-3 rounded-md px-3 py-1"
               >
-                <DocumentIcon className={cn('h-5 w-5 shrink-0', theme.text.subtle)} />
-                <span className={cn('min-w-0 flex-1 truncate text-sm', theme.text.strong)}>
-                  {file.name}
-                </span>
-                <span className={cn('text-xs', theme.text.subtle)}>{formatBytes(file.size)}</span>
+                <DocumentIcon className="h-5 w-5 shrink-0 text-subtle" />
+                <span className="min-w-0 flex-1 truncate text-sm text-strong">{file.name}</span>
+                <span className="text-xs text-subtle">{formatBytes(file.size)}</span>
                 <button
                   type="button"
                   aria-label={`Remove ${file.name}`}
@@ -150,7 +144,7 @@ export function UploadDialog({ directory, listDirectory, onUpload, onClose }: Up
                     setFiles(files.filter((_, at) => at !== index));
                     setError(null);
                   }}
-                  className={theme.forms.compact.removeButton}
+                  className="compact-remove-button"
                 >
                   <XMarkIcon className="h-4 w-4" />
                 </button>

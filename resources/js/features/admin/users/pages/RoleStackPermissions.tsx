@@ -5,8 +5,6 @@ import { EmptyState } from '../../../../shared/components/EmptyState';
 import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { PermissionScopeEditor } from '../../../../shared/components/PermissionScopeEditor';
 import { useDocumentTitle } from '../../../../shared/hooks/useDocumentTitle';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { OPERATOR_PRESET, READ_ONLY_PRESET } from '../../../../shared/utils/permissionScopes';
 import type { ScopeEntry } from '../../../../shared/utils/permissionScopes';
@@ -104,11 +102,9 @@ export default function RoleStackPermissions() {
         />
 
         <div className="mb-6">
-          <h1 className={cn('text-2xl font-bold sm:text-3xl', theme.text.strong)}>
-            Stack Permissions
-          </h1>
+          <h1 className="text-2xl font-bold sm:text-3xl text-strong">Stack Permissions</h1>
           {role && (
-            <p className={cn('mt-1 text-sm', theme.text.subtle)}>
+            <p className="mt-1 text-sm text-subtle">
               Each card grants the <strong>{role.name}</strong> role permissions on one server, for
               stacks matching its pattern.
             </p>
@@ -117,28 +113,16 @@ export default function RoleStackPermissions() {
 
         {renderEditor()}
 
-        <div
-          className={cn(
-            'mt-6 rounded-lg p-4 border',
-            theme.intent.info.surface,
-            theme.intent.info.border
-          )}
-        >
-          <h3 className={cn('text-sm font-medium mb-2', theme.intent.info.textStrong)}>
-            Pattern Examples
-          </h3>
-          <div
-            className={cn('flex flex-wrap gap-x-4 gap-y-1 text-xs', theme.intent.info.textMuted)}
-          >
+        <div className="mt-6 rounded-lg p-4 border surface-info border-info">
+          <h3 className="text-sm font-medium mb-2 text-info-strong">Pattern Examples</h3>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-info">
             {PATTERN_EXAMPLES.map(([pattern, meaning]) => (
               <span key={pattern}>
-                <code className={cn('px-1 rounded', theme.surface.code)}>{pattern}</code> {meaning}
+                <code className="px-1 rounded surface-code">{pattern}</code> {meaning}
               </span>
             ))}
           </div>
-          <p className={cn('mt-2 text-xs', theme.intent.info.textMuted)}>
-            Pattern matching is case-insensitive.
-          </p>
+          <p className="mt-2 text-xs text-info">Pattern matching is case-insensitive.</p>
         </div>
       </div>
     </div>

@@ -1,6 +1,4 @@
 import { CheckCircleIcon, XCircleIcon } from '@heroicons/react/24/outline';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { categoryLabel } from '../categories';
 
 type Tone = 'neutral' | 'info' | 'success' | 'danger' | 'warning';
@@ -20,7 +18,7 @@ const CATEGORY_TONES: Record<string, Tone> = {
   file: 'warning',
 };
 
-const tag = (tone: Tone = 'neutral') => cn(theme.badges.tag.base, theme.badges.tag[tone]);
+const tag = (tone: Tone = 'neutral') => `tag tag-${tone}`;
 
 export function SeverityBadge({ severity }: { severity: string }) {
   return <span className={tag(SEVERITY_TONES[severity])}>{severity}</span>;

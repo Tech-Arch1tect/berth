@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { useIsDesktop } from '../hooks/useMediaQuery';
-import { theme } from '../theme';
 import { cn } from '../utils/cn';
 import { Sheet } from './Sheet';
 
@@ -22,16 +21,12 @@ export function DetailPanel({
       className="flex h-full w-full flex-col border-l border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-900"
     >
       <div className="flex shrink-0 items-center justify-between border-b border-zinc-200 bg-zinc-50 px-4 dark:border-zinc-700 dark:bg-zinc-800/50">
-        <h2 className={cn('text-sm font-semibold', theme.text.strong)}>{title}</h2>
+        <h2 className="text-sm font-semibold text-strong">{title}</h2>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className={cn(
-            'flex h-11 w-11 items-center justify-center',
-            theme.buttons.ghost,
-            theme.text.muted
-          )}
+          className="flex h-11 w-11 items-center justify-center button-ghost text-muted"
         >
           <XMarkIcon className="h-5 w-5" />
         </button>

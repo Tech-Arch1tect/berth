@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams, useSearch } from '@tanstack/react-router';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { isApiError } from '../../../api/client';
 import { AdminPage } from '../../../shared/components/AdminPage';
 import { EmptyState } from '../../../shared/components/EmptyState';
@@ -50,7 +48,7 @@ function StepName({
     <>
       <span className={isTyped ? 'font-mono text-xs' : undefined}>{stepTitle(step)}</span>
       {step.run_after_failure && (
-        <span className={cn('text-xs', theme.text.subtle)}> (runs after a failure)</span>
+        <span className="text-xs text-subtle"> (runs after a failure)</span>
       )}
     </>
   );
@@ -66,7 +64,7 @@ function StepOutput({ jobId, runId, stepId }: { jobId: number; runId: number; st
   if (isLoading) return <LoadingSpinner text="Loading output..." />;
   if (error || !data) {
     return (
-      <p className={cn('text-xs', theme.intent.danger.textStrong)}>
+      <p className="text-xs text-danger-strong">
         {messageFromApiError(error, 'The output could not be loaded')}
       </p>
     );
@@ -89,20 +87,20 @@ function RunStepList({
       {steps.map((step, index) => (
         <li key={step.id} className="text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className={cn('min-w-0 break-all', theme.text.standard)}>
+            <span className="min-w-0 break-all text-standard">
               {index + 1}. <StepName step={step} />
             </span>
             <RunOutcomeBadge outcome={step.state} />
           </div>
           {(step.reason || step.exit_code !== null || step.operation_log_id !== null) && (
-            <p className={cn('text-xs', theme.text.muted)}>
+            <p className="text-xs text-muted">
               {step.reason || (step.exit_code !== null ? `exit code ${step.exit_code}` : '')}
               {step.operation_log_id !== null && (
                 <>
                   {step.reason || step.exit_code !== null ? ' · ' : ''}
                   <button
                     type="button"
-                    className={theme.link.primary}
+                    className="link"
                     aria-expanded={openStep === step.id}
                     onClick={() => setOpenStep(openStep === step.id ? null : step.id)}
                   >
@@ -156,8 +154,8 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
     <div className="space-y-4 p-4">
       <div className="space-y-1">
         <RunOutcomeBadge outcome={run.outcome} />
-        {run.reason && <p className={cn('text-sm', theme.text.standard)}>{run.reason}</p>}
-        <p className={cn('text-sm', theme.text.muted)}>
+        {run.reason && <p className="text-sm text-standard">{run.reason}</p>}
+        <p className="text-sm text-muted">
           {run.triggered_by
             ? `${startedBy(run)}, started ${formatDate(run.started_at)}`
             : `Scheduled for ${formatDate(run.scheduled_for)}, started ${formatDate(run.started_at)}`}
@@ -167,12 +165,9 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
       {run.targets.length > 0 && (
         <ol className="space-y-2">
           {run.targets.map((target) => (
-            <li
-              key={target.position}
-              className={cn('rounded-md border p-3', theme.surface.panel, theme.text.standard)}
-            >
+            <li key={target.position} className="rounded-md border p-3 surface-panel text-standard">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className={cn('text-sm font-medium', theme.text.strong)}>
+                <span className="text-sm font-medium text-strong">
                   {target.position + 1}. {target.server_name || `Server #${target.server_id}`} /{' '}
                   <span className="font-mono">{target.stack_name}</span>
                 </span>
@@ -188,22 +183,22 @@ function RunDetailPanel({ jobId, runId }: { jobId: number; runId: number }) {
       )}
       {run.notifications.length > 0 && (
         <div>
-          <p className={cn('text-xs font-semibold', theme.text.standard)}>Notifications</p>
+          <p className="text-xs font-semibold text-standard">Notifications</p>
           <ul className="mt-1 space-y-1">
             {run.notifications.map((notification, index) => (
-              <li key={index} className={cn('text-sm', theme.text.standard)}>
+              <li key={index} className="text-sm text-standard">
                 {notification.destination_name}:{' '}
                 {notification.state === 'sent' ? (
-                  <span className={theme.text.success}>sent</span>
+                  <span className="text-success">sent</span>
                 ) : (
-                  <span className={theme.text.danger}>not sent, {notification.reason}</span>
+                  <span className="text-danger">not sent, {notification.reason}</span>
                 )}
               </li>
             ))}
           </ul>
         </div>
       )}
-      <p className={cn('text-xs', theme.text.subtle)}>
+      <p className="text-xs text-subtle">
         Its operations are recorded in Activity under{' '}
         {run.triggered_by
           ? run.triggered_by.username || 'the user who started it'
@@ -248,10 +243,10 @@ export default function ScheduleRuns() {
       header: 'Started',
       render: (run) => (
         <div>
-          <div className={cn('text-sm', theme.text.standard)} title={run.started_at}>
+          <div className="text-sm text-standard" title={run.started_at}>
             {formatDate(run.started_at)}
           </div>
-          <div className={cn('text-xs', theme.text.subtle)}>{startedBy(run)}</div>
+          <div className="text-xs text-subtle">{startedBy(run)}</div>
         </div>
       ),
     },
@@ -260,7 +255,7 @@ export default function ScheduleRuns() {
       header: 'Reason',
       className: 'max-w-[24rem]',
       render: (run) => (
-        <span className={cn('block truncate text-sm', theme.text.muted)} title={run.reason}>
+        <span className="block truncate text-sm text-muted" title={run.reason}>
           {run.reason}
         </span>
       ),
@@ -289,19 +284,16 @@ export default function ScheduleRuns() {
     >
       {job && (
         <>
-          <ol className={cn('space-y-2 text-sm', theme.text.standard)}>
+          <ol className="space-y-2 text-sm text-standard">
             {job.targets.map((target, index) => (
               <li key={index}>
-                <span className={cn('font-medium', theme.text.strong)}>
+                <span className="font-medium text-strong">
                   {index + 1}. {target.server_name}
                   {target.server_deleted ? ' (deleted)' : ''} /{' '}
                   <span className="font-mono">{target.stack_name}</span>
                 </span>
                 {target.continue_on_failure && (
-                  <span className={cn('text-xs', theme.text.subtle)}>
-                    {' '}
-                    (carries on after a failure)
-                  </span>
+                  <span className="text-xs text-subtle"> (carries on after a failure)</span>
                 )}
                 <ol className="ml-5 list-inside list-decimal">
                   {target.steps.map((step, stepIndex) => (
@@ -313,7 +305,7 @@ export default function ScheduleRuns() {
               </li>
             ))}
           </ol>
-          <p className={cn('mb-6 mt-1 text-sm', theme.text.subtle)}>
+          <p className="mb-6 mt-1 text-sm text-subtle">
             {job.paused_at
               ? pausedText(job, job.paused_at)
               : job.next_runs[0]
@@ -336,10 +328,10 @@ export default function ScheduleRuns() {
               renderCard={(run) => (
                 <div className="space-y-1">
                   <RunOutcomeBadge outcome={run.outcome} />
-                  <p className={cn('text-sm', theme.text.standard)}>
+                  <p className="text-sm text-standard">
                     {formatDate(run.started_at)} · {startedBy(run)}
                   </p>
-                  {run.reason && <p className={cn('text-xs', theme.text.muted)}>{run.reason}</p>}
+                  {run.reason && <p className="text-xs text-muted">{run.reason}</p>}
                 </div>
               )}
               onSelect={(run) => setSelectedRun(run.id)}

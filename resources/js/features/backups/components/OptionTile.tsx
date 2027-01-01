@@ -1,5 +1,4 @@
 import type { InputHTMLAttributes, ReactNode } from 'react';
-import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 
 interface OptionTileProps extends InputHTMLAttributes<HTMLInputElement> {
@@ -20,10 +19,10 @@ export function OptionTile({ label, title, children, ...input }: OptionTileProps
           : 'border-zinc-200 dark:border-zinc-700'
       )}
     >
-      <input {...input} className={cn('mt-1 shrink-0', theme.forms.checkbox)} />
+      <input {...input} className="mt-1 shrink-0 form-checkbox" />
       <span className="min-w-0">
-        <span className={cn('block text-sm font-medium', theme.text.strong)}>{label}</span>
-        <span className={cn('block break-words text-xs', theme.text.muted)}>{children}</span>
+        <span className="block text-sm font-medium text-strong">{label}</span>
+        <span className="block break-words text-xs text-muted">{children}</span>
       </span>
     </label>
   );

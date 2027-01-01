@@ -1,6 +1,5 @@
 import React from 'react';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 export interface EmptyStateProps {
   icon?: React.ComponentType<{ className?: string }>;
@@ -40,50 +39,40 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   };
 
   const variantClasses = {
-    default: theme.intent.neutral,
-    error: theme.intent.danger,
-    warning: theme.intent.warning,
-    info: theme.intent.info,
+    default: 'text-strong',
+    error: 'text-danger-strong',
+    warning: 'text-warning-strong',
+    info: 'text-info-strong',
   };
-
-  const colors = variantClasses[variant];
 
   return (
     <div className={cn('text-center', sizeClasses[size])}>
       {Icon && (
         <div className="relative mb-6">
           <div className="absolute inset-0 flex items-center justify-center">
-            <div
-              className={cn(
-                'rounded-full opacity-50',
-                theme.effects.emptyAura,
-                iconSizeClasses[size]
-              )}
-            />
+            <div className={cn('rounded-full opacity-50 empty-aura', iconSizeClasses[size])} />
           </div>
           <div className="relative">
-            <div className={cn(theme.icon.emptyState, 'mx-auto')}>
-              <Icon className={cn(iconSizeClasses[size], colors.textStrong)} />
+            <div className="icon-empty mx-auto">
+              <Icon className={cn(iconSizeClasses[size], variantClasses[variant])} />
             </div>
           </div>
         </div>
       )}
 
-      <h3 className={cn('text-xl font-semibold mb-2', theme.text.strong)}>{title}</h3>
+      <h3 className="text-xl font-semibold mb-2 text-strong">{title}</h3>
 
-      {description && (
-        <p className={cn('mb-6 max-w-md mx-auto', theme.text.muted)}>{description}</p>
-      )}
+      {description && <p className="mb-6 max-w-md mx-auto text-muted">{description}</p>}
 
       {(action || secondaryAction) && (
         <div className="flex flex-wrap justify-center gap-3">
           {action && (
-            <button onClick={action.onClick} className={theme.buttons.primary}>
+            <button onClick={action.onClick} className="button-primary">
               {action.label}
             </button>
           )}
           {secondaryAction && (
-            <button onClick={secondaryAction.onClick} className={theme.buttons.secondary}>
+            <button onClick={secondaryAction.onClick} className="button-secondary">
               {secondaryAction.label}
             </button>
           )}

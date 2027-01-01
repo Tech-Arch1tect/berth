@@ -1,6 +1,4 @@
 import { useState } from 'react';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { FieldProps } from '../../utils/fields';
 import { quoteArg, splitArgs } from '../../utils/shellWords';
 import { StringList } from '../primitives/StringList';
@@ -32,7 +30,7 @@ export function CommandField({ label, value, onChange, placeholder }: CommandFie
         ordered
       />
       {isSet && (
-        <p className={cn('rounded p-2 font-mono text-xs', theme.surface.muted)}>
+        <p className="rounded p-2 font-mono text-xs surface-muted">
           {value?.map(quoteArg).join(' ')}
         </p>
       )}
@@ -44,13 +42,13 @@ export function CommandField({ label, value, onChange, placeholder }: CommandFie
           onChange={(event) => setLine(event.target.value)}
           onKeyDown={(event) => event.key === 'Enter' && replace()}
           placeholder={placeholder}
-          className={cn('min-w-0 flex-1 font-mono', theme.forms.compact.input)}
+          className="min-w-0 flex-1 font-mono compact-input"
         />
         <button
           type="button"
           onClick={replace}
           disabled={args.length === 0}
-          className={theme.forms.compact.addButton}
+          className="compact-add-button"
         >
           {isSet ? 'Replace' : 'Set'}
         </button>

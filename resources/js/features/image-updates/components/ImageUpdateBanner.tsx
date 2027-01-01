@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { formatDistanceToNow } from 'date-fns';
 import { ArrowUpCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import type { ImageUpdate } from '../../../api/generated/models';
-import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 
 interface ImageUpdateBannerProps {
@@ -30,9 +29,9 @@ export function ImageUpdateBanner({ updates, lastChecked, onViewDetails }: Image
   const failed = updates.filter((update) => update.check_error).length;
 
   const strip = (tone: 'info' | 'warning', Icon: typeof ArrowUpCircleIcon, text: ReactNode) => {
-    const { border, surface, textStrong } = theme.intent[tone];
+    const textStrong = `text-${tone}-strong`;
     return (
-      <div className={cn('flex items-center gap-3 border-b px-4 py-2', border, surface)}>
+      <div className={`flex items-center gap-3 border-b px-4 py-2 border-${tone} surface-${tone}`}>
         <Icon className={cn('h-5 w-5 shrink-0', textStrong)} />
         <p className={cn('min-w-0 flex-1 text-sm', textStrong)}>{text}</p>
         <button
@@ -58,9 +57,7 @@ export function ImageUpdateBanner({ updates, lastChecked, onViewDetails }: Image
           <>
             {describeServices(services)}
             {lastChecked && (
-              <span
-                className={cn('ml-2 hidden text-xs sm:inline', theme.intent.info.textMuted)}
-              >{`checked ${formatDistanceToNow(new Date(lastChecked), { addSuffix: true })}`}</span>
+              <span className="ml-2 hidden text-xs sm:inline text-info">{`checked ${formatDistanceToNow(new Date(lastChecked), { addSuffix: true })}`}</span>
             )}
           </>
         )}

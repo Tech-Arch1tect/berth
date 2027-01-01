@@ -9,7 +9,6 @@ import {
   FireIcon,
   ServerIcon,
 } from '@heroicons/react/24/outline';
-import { theme } from '../../../shared/theme';
 import type { ContainerStats, StackStats as StackStatsData } from '../../../api/generated/models';
 import { cn } from '../../../shared/utils/cn';
 import { formatBytes, formatCpu, formatNumber } from '../../../shared/utils/formatters';
@@ -28,10 +27,10 @@ type Tone = 'neutral' | 'ok' | 'warning' | 'danger';
 const missing = 'n/a';
 
 const toneText: Record<Tone, string> = {
-  neutral: theme.text.strong,
-  ok: theme.text.strong,
-  warning: theme.text.warning,
-  danger: theme.text.danger,
+  neutral: 'text-strong',
+  ok: 'text-strong',
+  warning: 'text-warning',
+  danger: 'text-danger',
 };
 
 const toneBar: Record<Tone, string> = {
@@ -91,13 +90,13 @@ const StatTile = ({
   detail: string;
   tone?: Tone;
 }) => (
-  <div className={cn('rounded-xl p-4', theme.surface.panel)}>
+  <div className="rounded-xl p-4 surface-panel">
     <div className="flex items-center gap-2">
-      <Icon className={cn('h-4 w-4', theme.text.subtle)} />
-      <p className={cn('text-xs font-medium', theme.text.subtle)}>{label}</p>
+      <Icon className="h-4 w-4 text-subtle" />
+      <p className="text-xs font-medium text-subtle">{label}</p>
     </div>
     <p className={cn('mt-2 text-2xl font-semibold tabular-nums', toneText[tone])}>{value}</p>
-    <p className={cn('mt-0.5 text-xs', theme.text.subtle)}>{detail}</p>
+    <p className="mt-0.5 text-xs text-subtle">{detail}</p>
   </div>
 );
 
@@ -115,10 +114,10 @@ const Metric = ({
   meter?: number | null;
 }) => (
   <div className="min-w-0">
-    <p className={cn('text-xs', theme.text.subtle)}>{label}</p>
+    <p className="text-xs text-subtle">{label}</p>
     <p className={cn('truncate text-sm font-medium tabular-nums', toneText[tone])}>{value}</p>
     {meter !== null && meter !== undefined ? <Meter percent={meter} tone={tone} /> : null}
-    {detail ? <p className={cn('mt-0.5 truncate text-xs', theme.text.subtle)}>{detail}</p> : null}
+    {detail ? <p className="mt-0.5 truncate text-xs text-subtle">{detail}</p> : null}
   </div>
 );
 
@@ -254,11 +253,7 @@ const ContainerRow = ({
           onClick={onToggle}
           aria-expanded={isExpanded}
           aria-label={`Details of ${container.service_name}`}
-          className={cn(
-            'flex h-11 w-11 shrink-0 items-center justify-center',
-            theme.buttons.ghost,
-            theme.text.subtle
-          )}
+          className="flex h-11 w-11 shrink-0 items-center justify-center button-ghost text-subtle"
         >
           {isExpanded ? (
             <ChevronDownIcon className="h-5 w-5" />
@@ -276,16 +271,11 @@ const ContainerRow = ({
           <button
             type="button"
             onClick={() => onSelect(container.service_name)}
-            className={cn(
-              'block max-w-full truncate text-sm font-medium hover:underline',
-              theme.text.strong
-            )}
+            className="block max-w-full truncate text-sm font-medium hover:underline text-strong"
           >
             {container.service_name}
           </button>
-          <span className={cn('block truncate font-mono text-xs', theme.text.subtle)}>
-            {container.name}
-          </span>
+          <span className="block truncate font-mono text-xs text-subtle">{container.name}</span>
         </span>
         <span className="flex flex-shrink-0 flex-wrap items-center justify-end gap-1">
           {!running && <Tag>{container.state}</Tag>}
@@ -303,7 +293,7 @@ const ContainerRow = ({
       {isExpanded ? (
         <div className="grid gap-3 border-t border-zinc-100 px-3 py-3 sm:grid-cols-2 xl:grid-cols-4 dark:border-zinc-800">
           {Object.entries(detailsOf(container)).map(([title, values]) => (
-            <div key={title} className={cn('rounded-lg p-3', theme.surface.subtle)}>
+            <div key={title} className="rounded-lg p-3 surface-subtle">
               <Section title={title}>
                 <Rows values={values} />
               </Section>
@@ -373,13 +363,7 @@ const Summary = ({ stats }: { stats: StackStatsData }) => {
         tone={oomKills ? 'danger' : 'neutral'}
       />
       <div className="col-span-2 lg:col-span-4">
-        <div
-          className={cn(
-            'flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg px-3 py-2 text-xs',
-            theme.surface.subtle,
-            theme.text.subtle
-          )}
-        >
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg px-3 py-2 text-xs surface-subtle text-subtle">
           <span className="flex items-center gap-1.5">
             <ServerIcon className="h-3.5 w-3.5" />
             {running.length} of {stats.containers.length} containers running
@@ -483,7 +467,7 @@ export const StackStats = ({ stats, isLoading, onSelect }: StackStatsProps) => {
       <Summary stats={stats} />
 
       <div role="group" aria-label="Sort by" className="flex flex-wrap items-center gap-2">
-        <span className={cn('text-sm', theme.text.muted)}>Sort by</span>
+        <span className="text-sm text-muted">Sort by</span>
         {(Object.keys(loadOf) as SortKey[]).map((key) => (
           <FilterChip
             key={key}

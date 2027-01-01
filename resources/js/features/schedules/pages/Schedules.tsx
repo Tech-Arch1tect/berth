@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CalendarDaysIcon, ClockIcon, PauseIcon, PlayIcon } from '@heroicons/react/24/outline';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { AdminPage } from '../../../shared/components/AdminPage';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
 import { Table } from '../../../shared/components/Table';
@@ -53,7 +51,7 @@ export default function Schedules() {
   const nextRun = (job: JobInfo) => {
     if (!job.paused_at) return job.next_runs[0] && formatDate(job.next_runs[0]);
     return (
-      <span className={theme.text.warning}>
+      <span className="text-warning">
         {job.paused_reason
           ? `Paused: ${job.paused_reason}`
           : `Paused by ${job.paused_by?.username ?? 'unknown'}`}
@@ -118,7 +116,7 @@ export default function Schedules() {
               to="/schedules/$jobid"
               params={{ jobid: String(job.id) }}
               aria-label={`Runs of ${job.name}`}
-              className={cn('min-h-[44px]', theme.buttons.secondary)}
+              className="min-h-[44px] button-secondary"
             >
               <ClockIcon className="h-4 w-4" />
               Runs

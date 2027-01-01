@@ -6,7 +6,6 @@ import { Modal } from '../../../shared/components/Modal';
 import { useServerStack } from '../../../shared/contexts/ServerStackContext';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { useOperationsContext } from '../contexts/OperationsContext';
 import { useOperations } from '../hooks/useOperations';
 import {
@@ -32,7 +31,7 @@ export function AdvancedOperationsModal({ services, onClose }: AdvancedOperation
   const [draft, setDraft] = useState(emptyOperationDraft);
   const start = useMutation({ mutationFn: () => startOperation(operationFromDraft(draft)) });
   const runningCount = operations.filter((operation) => operation.running).length;
-  const heading = cn('text-sm font-semibold', theme.text.strong);
+  const heading = 'text-sm font-semibold text-strong';
   const half = 'min-h-0 flex-1 overflow-y-auto lg:w-1/2 lg:flex-none';
 
   return (
@@ -80,7 +79,7 @@ export function AdvancedOperationsModal({ services, onClose }: AdvancedOperation
             Operations ({runningCount} running, {operations.length - runningCount} completed)
           </h4>
           {operations.length === 0 && (
-            <p className={cn('p-8 text-center text-sm', theme.text.muted)}>No operations running</p>
+            <p className="p-8 text-center text-sm text-muted">No operations running</p>
           )}
           <OperationList />
         </div>

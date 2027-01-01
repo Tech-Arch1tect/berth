@@ -2,8 +2,6 @@ import { useState } from 'react';
 import type { ChmodRequest, FileEntry } from '../../../../api/generated/models';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { CheckboxField, TextField } from '../../../../shared/components/TextField';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { useDialogSubmit } from '../../hooks/useDialogSubmit';
 import { modeProblem, octalFromListing } from '../../utils/permissions';
 
@@ -47,7 +45,7 @@ export function PermissionsDialog({ entry, onChange, onClose }: PermissionsDialo
         error={modeProblem(mode)}
         hint="Three digits, for example 644 or 755"
       />
-      <table className={cn('w-full text-sm', theme.text.standard)}>
+      <table className="w-full text-sm text-standard">
         <thead>
           <tr>
             <td />
@@ -76,7 +74,7 @@ export function PermissionsDialog({ entry, onChange, onClose }: PermissionsDialo
                           digits.map((digit, at) => (at === index ? digit ^ bit : digit)).join('')
                         )
                       }
-                      className={theme.forms.checkbox}
+                      className="form-checkbox"
                     />
                   </label>
                 </td>

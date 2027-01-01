@@ -1,7 +1,6 @@
 import React from 'react';
 import { ArrowUpCircleIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 
 interface UpdateAvailableBadgeProps {
   count: number;
@@ -19,8 +18,7 @@ export const UpdateAvailableBadge: React.FC<UpdateAvailableBadgeProps> = ({
   return (
     <span
       className={cn(
-        theme.badges.tag.base,
-        theme.badges.tag.info,
+        'tag tag-info',
         variant === 'compact' ? 'text-xs px-2 py-0.5' : 'text-sm px-2.5 py-1',
         className
       )}

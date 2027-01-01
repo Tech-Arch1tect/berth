@@ -7,7 +7,6 @@ import type { Server } from '../../../shared/types/server';
 import { cn } from '../../../shared/utils/cn';
 import type { ServerStatus } from '../../../shared/utils/serverStatus';
 import { StorageManager, type StackSort } from '../../../shared/utils/storage';
-import { theme } from '../../../shared/theme';
 import type { StackFilters } from '../utils/stackFilters';
 import type { StackHealth } from '../utils/statusHelpers';
 
@@ -62,11 +61,7 @@ function ExcludeField({
             type="button"
             aria-label={`Stop excluding ${word}`}
             onClick={() => onChange(words.filter((other) => other !== word))}
-            className={cn(
-              theme.badges.tag.base,
-              theme.badges.tag.neutral,
-              'min-h-11 max-w-full hover:bg-zinc-200 pointer-fine:min-h-7 dark:hover:bg-zinc-700'
-            )}
+            className="tag tag-neutral min-h-11 max-w-full hover:bg-zinc-200 pointer-fine:min-h-7 dark:hover:bg-zinc-700"
           >
             <span className="truncate font-mono">{word}</span>
             <XMarkIcon className="h-3.5 w-3.5 shrink-0" />
@@ -95,16 +90,12 @@ function ServerRow({
       onClick={onClick}
       className={cn(
         'flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800',
-        active
-          ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/30 dark:text-teal-400'
-          : theme.text.strong
+        active ? 'bg-teal-50 text-teal-700 dark:bg-teal-950/30 dark:text-teal-400' : 'text-strong'
       )}
     >
       <span className="flex min-w-0 items-center gap-2">{children}</span>
       {count !== undefined && (
-        <span className={cn(theme.badges.tag.base, theme.badges.tag[active ? 'info' : 'neutral'])}>
-          {count}
-        </span>
+        <span className={cn('tag', active ? 'tag-info' : 'tag-neutral')}>{count}</span>
       )}
     </button>
   );
@@ -112,12 +103,7 @@ function ServerRow({
 
 const Group = ({ title, children }: { title: string; children: ReactNode }) => (
   <details open className="group border-b border-zinc-200 last:border-b-0 dark:border-zinc-800">
-    <summary
-      className={cn(
-        'flex min-h-11 cursor-pointer items-center gap-2 px-3 text-xs font-semibold uppercase tracking-wider hover:bg-zinc-100 dark:hover:bg-zinc-800',
-        theme.text.muted
-      )}
-    >
+    <summary className="flex min-h-11 cursor-pointer items-center gap-2 px-3 text-xs font-semibold uppercase tracking-wider hover:bg-zinc-100 dark:hover:bg-zinc-800 text-muted">
       <ChevronRightIcon className="h-4 w-4 transition-transform group-open:rotate-90" />
       {title}
     </summary>
@@ -166,7 +152,7 @@ export function StackFiltersPanel({
                 <ServerStatusDot status={status} />
                 <span className="min-w-0">
                   <span className="block truncate">{server.name}</span>
-                  <span className={cn('block truncate text-xs font-normal', theme.text.subtle)}>
+                  <span className="block truncate text-xs font-normal text-subtle">
                     {`${server.host}:${server.port}`}
                   </span>
                 </span>

@@ -8,8 +8,6 @@ import {
 } from '@heroicons/react/24/outline';
 import type { Meta } from '../../api/generated/models';
 import { messageFromApiError } from '../utils/api-errors';
-import { cn } from '../utils/cn';
-import { theme } from '../theme';
 import { Button } from './Button';
 import { DetailPanel } from './DetailPane';
 import { EmptyState } from './EmptyState';
@@ -86,25 +84,19 @@ export function LogBrowser<T extends { id: number }>({
   const toolbar = (
     <div className="flex flex-wrap items-center gap-3 bg-white px-4 py-3 dark:bg-zinc-900">
       <div className="min-w-0">
-        <h1 className={cn('text-lg font-semibold', theme.text.strong)}>{title}</h1>
-        <p className={cn('text-xs', theme.text.muted)}>{subtitle}</p>
+        <h1 className="text-lg font-semibold text-strong">{title}</h1>
+        <p className="text-xs text-muted">{subtitle}</p>
       </div>
       <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
         <div className="relative min-w-0 flex-1 sm:w-64 sm:flex-none">
-          <MagnifyingGlassIcon
-            className={cn('absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2', theme.text.muted)}
-          />
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted" />
           <input
             type="search"
             value={search}
             onChange={(event) => onSearchChange(event.target.value)}
             placeholder={`Search ${noun}...`}
             aria-label={`Search ${noun}`}
-            className={cn(
-              'min-h-[44px] w-full rounded-lg border border-zinc-300 bg-white pl-9 pr-3 text-sm dark:border-zinc-600 dark:bg-zinc-800',
-              'placeholder:text-zinc-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-teal-500 dark:placeholder:text-zinc-500',
-              theme.text.standard
-            )}
+            className="min-h-[44px] w-full rounded-lg border border-zinc-300 bg-white pl-9 pr-3 text-sm dark:border-zinc-600 dark:bg-zinc-800 placeholder:text-zinc-400 focus:border-transparent focus:outline-none focus:ring-2 focus:ring-teal-500 dark:placeholder:text-zinc-500 text-standard"
           />
         </div>
         <Button
@@ -195,12 +187,7 @@ export function LogBrowser<T extends { id: number }>({
       }
       statusBar={
         query.data && (
-          <div
-            className={cn(
-              'flex flex-wrap items-center gap-x-4 gap-y-1 bg-zinc-50 px-4 py-2 text-xs dark:bg-zinc-800/50',
-              theme.text.muted
-            )}
-          >
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 bg-zinc-50 px-4 py-2 text-xs dark:bg-zinc-800/50 text-muted">
             <span>
               Showing {first.toLocaleString()} - {Math.min(page * pageSize, total).toLocaleString()}{' '}
               of {total.toLocaleString()} {noun}

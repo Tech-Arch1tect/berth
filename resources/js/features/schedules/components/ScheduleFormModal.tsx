@@ -2,8 +2,6 @@ import { useState } from 'react';
 import { useMutation, useQueries, useQueryClient } from '@tanstack/react-query';
 import { FormModal } from '../../../shared/components/FormModal';
 import { SelectField, TextField } from '../../../shared/components/TextField';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { useDebounced } from '../../../shared/hooks/useDebounced';
 import { useGetApiV1NotificationDestinations } from '../../../api/generated/notifications/notifications';
@@ -89,14 +87,14 @@ function NextRuns({ cronExpression, timezone }: { cronExpression: string; timezo
   );
   const format = runTimeFormat(timezone);
   return (
-    <div className={cn('rounded-md p-3', theme.surface.muted)}>
-      <p className={cn('text-xs font-semibold', theme.text.standard)}>Next runs</p>
+    <div className="rounded-md p-3 surface-muted">
+      <p className="text-xs font-semibold text-standard">Next runs</p>
       {preview.isError ? (
-        <p className={cn('mt-1 text-sm', theme.text.danger)}>
+        <p className="mt-1 text-sm text-danger">
           {messageFromApiError(preview.error, 'The schedule could not be checked')}
         </p>
       ) : (
-        <ul className={cn('mt-1 space-y-0.5 text-sm', theme.text.standard)}>
+        <ul className="mt-1 space-y-0.5 text-sm text-standard">
           {(preview.data?.data?.next_runs ?? []).map((run) => (
             <li key={run}>{format.format(new Date(run))}</li>
           ))}
@@ -169,7 +167,7 @@ export function ScheduleFormModal({ job, onClose }: ScheduleFormModalProps) {
       }
     >
       {deletedTargets.length > 0 && (
-        <p className={cn('text-sm', theme.text.warning)}>
+        <p className="text-sm text-warning">
           Targets on deleted servers are dropped from this job when you save:{' '}
           {deletedTargets
             .map((target) => `${target.server_name} / ${target.stack_name}`)

@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FC } from 'react';
 import { EllipsisHorizontalIcon } from '@heroicons/react/24/outline';
-import { theme } from '../theme';
 import { cn } from '../utils/cn';
 import type { Tab } from './Tabs';
 
@@ -18,8 +17,7 @@ const MORE_RESERVE = 100;
 
 function tabClass(active: boolean, disabled?: boolean) {
   return cn(
-    'inline-flex flex-shrink-0 items-center gap-2 whitespace-nowrap',
-    'min-h-[44px] border-b-2 -mb-px px-3 text-sm font-medium transition-colors',
+    'inline-flex flex-shrink-0 items-center gap-2 whitespace-nowrap min-h-[44px] border-b-2 -mb-px px-3 text-sm font-medium transition-colors',
     active
       ? 'border-teal-500 text-teal-600 dark:text-teal-400'
       : 'border-transparent text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-100',
@@ -138,7 +136,7 @@ export const SectionTabs: FC<SectionTabsProps> = ({
           inMenu
             ? cn(
                 'flex min-h-[44px] w-full items-center gap-2 px-3 py-2 text-left text-sm',
-                active ? theme.text.info : theme.text.standard,
+                active ? 'text-info' : 'text-standard',
                 'hover:bg-zinc-100 dark:hover:bg-zinc-800',
                 tab.disabled && 'cursor-not-allowed opacity-40'
               )

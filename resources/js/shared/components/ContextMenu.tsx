@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useRef, type ComponentType, type KeyboardEv
 import { createPortal } from 'react-dom';
 import { cn } from '../utils/cn';
 import type { MenuPosition } from '../utils/menuPosition';
-import { theme } from '../theme';
 
 export interface MenuItem {
   label: string;
@@ -86,10 +85,7 @@ export function ContextMenu({ label, position: { x, y }, groups, onClose }: Cont
       tabIndex={-1}
       onKeyDown={handleKeyDown}
       onContextMenu={(event) => event.preventDefault()}
-      className={cn(
-        'fixed z-50 max-h-[calc(100vh-16px)] min-w-[180px] overflow-y-auto rounded-xl border py-1.5 shadow-xl outline-none',
-        'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900'
-      )}
+      className="fixed z-50 max-h-[calc(100vh-16px)] min-w-[180px] overflow-y-auto rounded-xl border py-1.5 shadow-xl outline-none border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"
     >
       {groups
         .filter((group) => group.length > 0)
@@ -113,15 +109,14 @@ export function ContextMenu({ label, position: { x, y }, groups, onClose }: Cont
                   onSelect();
                 }}
                 className={cn(
-                  'flex min-h-[44px] w-full items-center gap-2.5 px-3 py-2 text-left text-sm outline-none lg:min-h-0',
-                  'disabled:cursor-not-allowed disabled:opacity-40',
+                  'flex min-h-[44px] w-full items-center gap-2.5 px-3 py-2 text-left text-sm outline-none lg:min-h-0 disabled:cursor-not-allowed disabled:opacity-40',
                   danger
                     ? cn(
-                        theme.text.danger,
+                        'text-danger',
                         'enabled:hover:bg-rose-50 enabled:focus:bg-rose-50 dark:enabled:hover:bg-rose-900/20 dark:enabled:focus:bg-rose-900/20'
                       )
                     : cn(
-                        theme.text.standard,
+                        'text-standard',
                         'enabled:hover:bg-zinc-100 enabled:focus:bg-zinc-100 dark:enabled:hover:bg-zinc-800 dark:enabled:focus:bg-zinc-800'
                       )
                 )}

@@ -13,7 +13,6 @@ import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { SectionTabs } from '../../../shared/components/SectionTabs';
 import { UpdatedAgo } from '../../../shared/components/UpdatedAgo';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
-import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 import { ActivitySection, AttentionSection, ServersSection } from '../components/DashboardSections';
 import { useDashboard, type DashboardData } from '../hooks/useDashboard';
@@ -23,7 +22,7 @@ const SECTIONS = {
   attention: 'dashboard-attention',
   activity: 'dashboard-activity',
 };
-const iconButton = cn('flex h-11 w-11 items-center justify-center', theme.buttons.ghost);
+const iconButton = 'flex h-11 w-11 items-center justify-center button-ghost';
 
 function scrollToSection(id: string) {
   const section = document.getElementById(id);
@@ -39,27 +38,17 @@ function scrollToSection(id: string) {
 
 const Share = ({ part, all, label }: { part: number; all: number; label: string }) => (
   <span>
-    <span className={cn(all > 0 && part === all && theme.text.success)}>{part}</span>
+    <span className={cn(all > 0 && part === all && 'text-success')}>{part}</span>
     {`/${all} ${label}`}
   </span>
 );
 
 const StatusBar = ({ totals, updatedAt }: Pick<DashboardData, 'totals' | 'updatedAt'>) => (
-  <div
-    className={cn(
-      'flex min-h-6 shrink-0 flex-wrap items-center gap-x-4 border-t border-zinc-200 px-3 text-xs dark:border-zinc-800',
-      theme.surface.muted,
-      theme.text.muted
-    )}
-  >
+  <div className="flex min-h-6 shrink-0 flex-wrap items-center gap-x-4 border-t border-zinc-200 px-3 text-xs dark:border-zinc-800 surface-muted text-muted">
     <Share part={totals.online} all={totals.active} label="servers online" />
     <Share part={totals.healthy} all={totals.stacks} label="stacks healthy" />
-    {totals.starting > 0 && (
-      <span className={theme.text.warning}>{`${totals.starting} starting`}</span>
-    )}
-    {totals.unhealthy > 0 && (
-      <span className={theme.text.danger}>{`${totals.unhealthy} unhealthy`}</span>
-    )}
+    {totals.starting > 0 && <span className="text-warning">{`${totals.starting} starting`}</span>}
+    {totals.unhealthy > 0 && <span className="text-danger">{`${totals.unhealthy} unhealthy`}</span>}
     <span className="ml-auto">
       <UpdatedAgo at={updatedAt} />
     </span>
@@ -86,20 +75,15 @@ export default function Dashboard() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div
-        className={cn(
-          'flex shrink-0 items-center gap-1 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800',
-          theme.surface.muted
-        )}
-      >
-        <h1 className={cn('mr-auto text-lg font-bold', theme.brand.titleColor)}>Dashboard</h1>
+      <div className="flex shrink-0 items-center gap-1 border-b border-zinc-200 px-4 py-2 dark:border-zinc-800 surface-muted">
+        <h1 className="mr-auto text-lg font-bold text-strong">Dashboard</h1>
         <button
           type="button"
           onClick={data.refetch}
           disabled={data.isFetching}
           title="Refresh all data"
           aria-label="Refresh all data"
-          className={cn(iconButton, theme.text.muted)}
+          className={cn(iconButton, 'text-muted')}
         >
           <ArrowPathIcon className={cn('h-4 w-4', data.isFetching && 'animate-spin')} />
         </button>
@@ -108,7 +92,7 @@ export default function Dashboard() {
             to="/admin/servers"
             title="Server management"
             aria-label="Server management"
-            className={cn(iconButton, theme.text.muted)}
+            className={cn(iconButton, 'text-muted')}
           >
             <Cog6ToothIcon className="h-4 w-4" />
           </Link>

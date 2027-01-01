@@ -1,6 +1,5 @@
 import type { ButtonHTMLAttributes, ComponentType } from 'react';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: 'primary' | 'secondary' | 'danger' | 'warning';
@@ -24,7 +23,7 @@ export function Button({
       type="button"
       {...rest}
       disabled={disabled || pending}
-      className={cn('min-h-[44px]', theme.buttons[tone], className)}
+      className={cn(`min-h-[44px] button-${tone}`, className)}
     >
       {Icon && <Icon className="h-4 w-4" />}
       {pending ? pendingLabel : children}

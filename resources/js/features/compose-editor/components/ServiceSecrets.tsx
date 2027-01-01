@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { useGetApiV1ServersServeridStacksStacknameSecrets } from '../../../api/generated/secrets/secrets';
 import { TextField } from '../../../shared/components/TextField';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { without } from '../utils/fields';
 import { useComposeEditor } from './ComposeEditorProvider';
 import { AddSelect, FieldSection, RemoveButton } from './primitives/FieldSection';
@@ -73,22 +71,17 @@ export function ServiceSecrets({
       }
     >
       {!editable && (
-        <p className={cn('text-xs', theme.text.subtle)}>
+        <p className="text-xs text-subtle">
           This service sets target, uid, gid or mode on its secrets; edit the compose file directly
           to change them.
         </p>
       )}
-      {error && <p className={cn('text-xs', theme.intent.danger.textMuted)}>{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
       {attached.map((name) => (
-        <div
-          key={name}
-          className={cn('flex flex-wrap items-end gap-3 rounded-lg p-3', theme.surface.subtle)}
-        >
+        <div key={name} className="flex flex-wrap items-end gap-3 rounded-lg p-3 surface-subtle">
           <div className="min-w-0">
-            <span className={cn('block font-mono text-sm', theme.text.strong)}>{name}</span>
-            <span className={cn('block font-mono text-xs', theme.text.subtle)}>
-              {mountedPath(name)}
-            </span>
+            <span className="block font-mono text-sm text-strong">{name}</span>
+            <span className="block font-mono text-xs text-subtle">{mountedPath(name)}</span>
           </div>
           <div className="min-w-[12rem] flex-1">
             <VariableInput

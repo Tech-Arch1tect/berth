@@ -7,8 +7,6 @@ import { FormModal } from '../../../../shared/components/FormModal';
 import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { useDialogSubmit } from '../../hooks/useDialogSubmit';
 import { directoryQuery } from '../../hooks/useFileQueries';
 import { parentOf } from '../../utils/movedPath';
@@ -39,11 +37,8 @@ export function MoveDialog({ entry, onMove, onClose }: MoveDialogProps) {
     onClose,
     `${entry.name} could not be moved`
   );
-  const row = cn(
-    'flex min-h-[44px] w-full items-center gap-2 px-3 text-left text-sm',
-    'hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800',
-    theme.text.standard
-  );
+  const row =
+    'flex min-h-[44px] w-full items-center gap-2 px-3 text-left text-sm hover:bg-zinc-100 disabled:opacity-50 dark:hover:bg-zinc-800 text-standard';
   return (
     <FormModal
       {...modal}
@@ -57,9 +52,9 @@ export function MoveDialog({ entry, onMove, onClose }: MoveDialogProps) {
         key={directory}
         ref={browsed ? focusOnMount : undefined}
         tabIndex={-1}
-        className={cn('break-all text-sm outline-none', theme.text.muted)}
+        className="break-all text-sm outline-none text-muted"
       >
-        Move to <strong className={theme.text.strong}>/{directory}</strong>
+        Move to <strong className="text-strong">/{directory}</strong>
         {directory === current && ' (where it is now)'}
       </p>
       <div className="max-h-64 overflow-y-auto rounded-lg border border-zinc-200 dark:border-zinc-700">
@@ -93,7 +88,7 @@ export function MoveDialog({ entry, onMove, onClose }: MoveDialogProps) {
           </Banner>
         )}
         {listing.isSuccess && folders.length === 0 && (
-          <p className={cn('px-3 py-3 text-sm', theme.text.subtle)}>No folders in here</p>
+          <p className="px-3 py-3 text-sm text-subtle">No folders in here</p>
         )}
       </div>
     </FormModal>

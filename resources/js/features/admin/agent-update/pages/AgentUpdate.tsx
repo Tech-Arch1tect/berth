@@ -7,8 +7,6 @@ import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { Table } from '../../../../shared/components/Table';
 import { CheckboxField, TextField } from '../../../../shared/components/TextField';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { UpdateProgress, type ServerProgress } from '../components/UpdateProgress';
 import { AGENT_SERVICE_NAMES, discoverAgents, updateAgent, type AgentServer } from '../agentUpdate';
 
@@ -21,7 +19,7 @@ const agentStatus = ({ state, image, reason }: AgentServer) => {
     );
   }
   if (state === 'unreachable') {
-    return <span className={theme.text.warning}>{`Could not be reached: ${reason}`}</span>;
+    return <span className="text-warning">{`Could not be reached: ${reason}`}</span>;
   }
   return state === 'inactive' ? 'Inactive server' : 'No agent stack';
 };
@@ -84,7 +82,7 @@ export default function AgentUpdate() {
           )
         }
         aria-label={`Select ${server.name}`}
-        className={cn('disabled:opacity-50', theme.forms.checkbox)}
+        className="disabled:opacity-50 form-checkbox"
       />
       {server.name}
     </label>
@@ -117,7 +115,7 @@ export default function AgentUpdate() {
         <div className="space-y-6">
           <section className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <p className={cn('mr-auto text-sm', theme.text.muted)}>
+              <p className="mr-auto text-sm text-muted">
                 {countAgents(agents.length)} found, {selected.length} selected
               </p>
               <Button disabled={isUpdating} onClick={() => setDeselected([])}>
@@ -159,8 +157,8 @@ export default function AgentUpdate() {
               }}
             />
           ) : (
-            <section className={cn('space-y-4 rounded-lg p-6', theme.surface.panel)}>
-              <h2 className={cn('text-lg font-medium', theme.text.strong)}>Update Configuration</h2>
+            <section className="space-y-4 rounded-lg p-6 surface-panel">
+              <h2 className="text-lg font-medium text-strong">Update Configuration</h2>
               <CheckboxField
                 label="Change image tag"
                 hint="Update compose file with a new image tag before restarting"

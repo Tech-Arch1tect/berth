@@ -1,7 +1,5 @@
 import { useState } from 'react';
 import { ArrowDownIcon, ArrowUpIcon } from '@heroicons/react/24/outline';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { FieldProps } from '../../utils/fields';
 import { AddButton, FieldSection, RemoveButton } from './FieldSection';
 
@@ -63,7 +61,7 @@ export function StringList({
                 update(items.map((other, i) => (i === index ? event.target.value : other)))
               }
               placeholder={placeholder}
-              className={cn(theme.forms.compact.input, 'min-w-0 flex-1 font-mono')}
+              className="compact-input min-w-0 flex-1 font-mono"
             />
             {ordered && (
               <>
@@ -72,7 +70,7 @@ export function StringList({
                   aria-label={`Move ${label} up`}
                   onClick={() => move(index, index - 1)}
                   disabled={index === 0}
-                  className={theme.forms.compact.iconButton}
+                  className="compact-icon-button"
                 >
                   <ArrowUpIcon className="h-4 w-4" />
                 </button>
@@ -81,7 +79,7 @@ export function StringList({
                   aria-label={`Move ${label} down`}
                   onClick={() => move(index, index + 1)}
                   disabled={index === items.length - 1}
-                  className={theme.forms.compact.iconButton}
+                  className="compact-icon-button"
                 >
                   <ArrowDownIcon className="h-4 w-4" />
                 </button>

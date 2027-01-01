@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { TextField } from '../../../../shared/components/TextField';
-import { theme } from '../../../../shared/theme';
 import type { NewServiceConfig } from '../../types';
 import { fieldsOf } from '../../utils/fields';
 import { serviceNameError } from '../../utils/serviceNames';
@@ -47,7 +46,7 @@ export function AddServiceDialog({ takenNames, onAdd, onClose }: AddServiceDialo
     >
       <TextField
         label="Name"
-        labelClassName={`mb-2 block ${theme.forms.compact.heading}`}
+        labelClassName="mb-2 block compact-heading"
         compact
         mono
         value={name}

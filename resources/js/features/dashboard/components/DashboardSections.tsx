@@ -13,18 +13,15 @@ import {
 import type { OperationLogInfo } from '../../../api/generated/models';
 import { LoadError } from '../../../shared/components/LoadError';
 import { ServerStatusDot } from '../../../shared/components/ServerStatusBadge';
-import { theme } from '../../../shared/theme';
 import { cn } from '../../../shared/utils/cn';
 import { SERVER_STATUS_LABEL } from '../../../shared/utils/serverStatus';
 import { StatusBadge } from '../../operation-logs/components/badges';
 import { operationDuration } from '../../operation-logs/duration';
 import { FAILED_DAYS, type DashboardData } from '../hooks/useDashboard';
 
-const heading = cn('text-sm font-bold uppercase tracking-wider', theme.text.subtle);
-const headingLink = cn(
-  'flex min-h-11 items-center gap-1 text-xs font-medium pointer-fine:min-h-0',
-  theme.link.primary
-);
+const heading = 'text-sm font-bold uppercase tracking-wider text-subtle';
+const headingLink =
+  'flex min-h-11 items-center gap-1 text-xs font-medium pointer-fine:min-h-0 link';
 const row =
   'flex min-h-11 items-center gap-3 px-3 py-2 text-sm transition-colors hover:bg-zinc-100 dark:hover:bg-zinc-800/60';
 
@@ -36,7 +33,7 @@ const Rows = ({ children }: { children: ReactNode }) => (
 
 const Note = ({
   icon: Icon,
-  className = theme.text.muted,
+  className = 'text-muted',
   children,
 }: {
   icon: typeof CheckCircleIcon;
@@ -72,7 +69,7 @@ export function ServersSection({ id, data }: { id: string; data: DashboardData }
       <LoadError what="list of servers" query={serversQuery} />
       {servers.length === 0 && !serversQuery.error && (
         <Rows>
-          <div className={cn('p-8 text-center text-sm', theme.text.muted)}>
+          <div className="p-8 text-center text-sm text-muted">
             <ServerIcon className="mx-auto mb-2 h-10 w-10" />
             No servers configured
           </div>
@@ -88,27 +85,25 @@ export function ServersSection({ id, data }: { id: string; data: DashboardData }
             >
               <ServerStatusDot status={status} />
               <div className="min-w-0 flex-1">
-                <div className={cn('truncate font-medium', theme.text.strong)}>{server.name}</div>
-                <div className={cn('truncate font-mono text-xs', theme.text.subtle)}>
+                <div className="truncate font-medium text-strong">{server.name}</div>
+                <div className="truncate font-mono text-xs text-subtle">
                   {`${server.host}:${server.port}`}
                 </div>
               </div>
-              <span className={cn('shrink-0 text-xs', theme.text.muted)}>
-                {SERVER_STATUS_LABEL[status]}
-              </span>
+              <span className="shrink-0 text-xs text-muted">{SERVER_STATUS_LABEL[status]}</span>
               {stats && (
                 <span
                   title={`${stats.healthy_stacks} healthy${stats.starting_stacks > 0 ? ` and ${stats.starting_stacks} starting` : ''} of ${stats.total_stacks} stacks`}
                   className={cn(
-                    theme.badges.tag.base,
-                    theme.badges.tag[stats.unhealthy_stacks > 0 ? 'warning' : 'neutral'],
-                    'shrink-0 px-2 py-0.5 tabular-nums'
+                    'tag',
+                    stats.unhealthy_stacks > 0 ? 'tag-warning' : 'tag-neutral',
+                    'shrink-0 tabular-nums'
                   )}
                 >
                   {`${stats.healthy_stacks}/${stats.total_stacks}`}
                 </span>
               )}
-              <ChevronRightIcon className={cn('h-4 w-4 shrink-0', theme.text.subtle)} />
+              <ChevronRightIcon className="h-4 w-4 shrink-0 text-subtle" />
             </Link>
           ))}
         </Rows>
@@ -123,9 +118,9 @@ export function AttentionSection({ id, data }: { id: string; data: DashboardData
   const entry = (key: string, link: LinkProps, icon: ReactNode, name: string, detail: string) => (
     <Link key={key} {...link} className={row}>
       {icon}
-      <span className={cn('shrink-0 font-medium', theme.text.strong)}>{name}</span>
-      <span className={cn('min-w-0 flex-1 truncate', theme.text.muted)}>{detail}</span>
-      <ChevronRightIcon className={cn('h-4 w-4 shrink-0', theme.text.subtle)} />
+      <span className="shrink-0 font-medium text-strong">{name}</span>
+      <span className="min-w-0 flex-1 truncate text-muted">{detail}</span>
+      <ChevronRightIcon className="h-4 w-4 shrink-0 text-subtle" />
     </Link>
   );
 
@@ -171,7 +166,7 @@ export function AttentionSection({ id, data }: { id: string; data: DashboardData
             )
           )}
           {failedCount > failedShown.length && (
-            <Link {...failedOperations} className={cn(row, 'font-medium', theme.link.primary)}>
+            <Link {...failedOperations} className={cn(row, 'font-medium link')}>
               {`All ${failedCount} failed operations of the last ${FAILED_DAYS} days`}
             </Link>
           )}
@@ -198,13 +193,13 @@ function ActivityRow({ log }: { log: OperationLogInfo }) {
   const content = (
     <div className="min-w-0 flex-1 space-y-1">
       <div className="flex items-center justify-between gap-2">
-        <span className={cn('truncate font-mono', theme.text.strong)}>{log.command}</span>
+        <span className="truncate font-mono text-strong">{log.command}</span>
         <StatusBadge log={log} />
       </div>
-      <div className={cn('truncate', theme.text.muted)}>
+      <div className="truncate text-muted">
         {[log.stack_name, log.server_name].filter(Boolean).join(' · ')}
       </div>
-      <div className={cn('text-xs tabular-nums', theme.text.subtle)}>
+      <div className="text-xs tabular-nums text-subtle">
         {[log.duration_ms ? operationDuration(log) : '', log.formatted_date]
           .filter(Boolean)
           .join(' · ')}

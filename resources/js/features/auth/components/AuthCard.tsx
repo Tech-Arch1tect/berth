@@ -4,8 +4,6 @@ import { Banner } from '../../../shared/components/Banner';
 import { Button } from '../../../shared/components/Button';
 import { useDocumentTitle } from '../../../shared/hooks/useDocumentTitle';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 
 interface AuthCardProps {
   title: string;
@@ -16,11 +14,11 @@ interface AuthCardProps {
 export function AuthCard({ title, description, children }: AuthCardProps) {
   useDocumentTitle(title);
   return (
-    <div className={cn(theme.layout.authShell, 'flex items-center justify-center px-4 py-12')}>
-      <div className={cn('w-full max-w-md space-y-6', theme.cards.auth)}>
+    <div className="auth-shell flex items-center justify-center px-4 py-12">
+      <div className="w-full max-w-md space-y-6 card-auth">
         <div className="text-center">
-          <h1 className={cn('text-2xl font-bold', theme.text.strong)}>{title}</h1>
-          {description && <p className={cn('mt-2 text-sm', theme.text.muted)}>{description}</p>}
+          <h1 className="text-2xl font-bold text-strong">{title}</h1>
+          {description && <p className="mt-2 text-sm text-muted">{description}</p>}
         </div>
         {children}
       </div>
@@ -66,7 +64,7 @@ export function AuthForm({ request, submitLabel, pendingLabel, children }: AuthF
 export function AuthLink({ to, children }: { to: LinkProps['to']; children: string }) {
   return (
     <p className="text-center text-sm">
-      <Link to={to} className={cn('font-medium transition-colors', theme.link.primary)}>
+      <Link to={to} className="font-medium transition-colors link">
         {children}
       </Link>
     </p>

@@ -5,7 +5,6 @@ import { Button } from '../../../../shared/components/Button';
 import { CopyButton } from '../../../../shared/components/CopyButton';
 import { cn } from '../../../../shared/utils/cn';
 import { formatRelativeTime } from '../../../../shared/utils/formatters';
-import { theme } from '../../../../shared/theme';
 import type { ImageChecks } from '../../../image-updates/imageState';
 import type { Loadable } from '../../hooks/stackQueries';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
@@ -67,15 +66,9 @@ function Problems({
   return (
     <section
       aria-label="Problems"
-      className={cn(
-        'overflow-hidden rounded-lg border',
-        theme.intent.danger.surface,
-        theme.intent.danger.border
-      )}
+      className="overflow-hidden rounded-lg border surface-danger border-danger"
     >
-      <h2
-        className={cn('flex items-center gap-2 px-4 py-3 text-sm font-semibold', theme.text.danger)}
-      >
+      <h2 className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-danger">
         <ExclamationCircleIcon className="h-5 w-5" />
         {`${problems.length} ${problems.length === 1 ? 'service needs' : 'services need'} attention`}
       </h2>
@@ -86,15 +79,10 @@ function Problems({
             <li key={service.name} className="flex flex-wrap items-center gap-3 px-4 py-2">
               <Icon className={cn('h-5 w-5 shrink-0', color)} />
               <div className="min-w-0 flex-1">
-                <p className={cn('text-sm font-medium', theme.text.strong)}>{service.name}</p>
-                <p className={cn('text-sm', theme.text.muted)}>{`${reason}${endOf(service)}`}</p>
+                <p className="text-sm font-medium text-strong">{service.name}</p>
+                <p className="text-sm text-muted">{`${reason}${endOf(service)}`}</p>
                 {output && (
-                  <p
-                    className={cn(
-                      'mt-1 line-clamp-3 break-words font-mono text-xs',
-                      theme.text.danger
-                    )}
-                  >
+                  <p className="mt-1 line-clamp-3 break-words font-mono text-xs text-danger">
                     {output}
                   </p>
                 )}
@@ -130,7 +118,7 @@ export function OverviewPanel({ stack, imageUpdates, lastChecked, onSelect }: Ov
     <button
       type="button"
       onClick={() => onSelect(selection)}
-      className={cn('min-h-[44px] text-sm hover:underline', theme.text.info)}
+      className="min-h-[44px] text-sm hover:underline text-info"
     >
       {text}
     </button>
@@ -139,8 +127,8 @@ export function OverviewPanel({ stack, imageUpdates, lastChecked, onSelect }: Ov
   return (
     <div className="h-full overflow-auto p-4 sm:p-6">
       <div className="mx-auto max-w-6xl space-y-4">
-        <p className={cn('text-sm', theme.text.muted)}>
-          <span className={cn('mr-3 text-lg font-semibold', theme.text[tone])}>{label}</span>
+        <p className="text-sm text-muted">
+          <span className={`mr-3 text-lg font-semibold text-${tone}`}>{label}</span>
           {`${ready} of ${required} services ready`}
         </p>
 
@@ -150,7 +138,7 @@ export function OverviewPanel({ stack, imageUpdates, lastChecked, onSelect }: Ov
           onSelect={selectService}
         />
 
-        <section className={cn(theme.table.panel, 'rounded-lg shadow-none')}>
+        <section className="table-panel shadow-none">
           <ServiceList
             services={services}
             stats={{ ...stats, data: stats.data?.containers }}
@@ -170,15 +158,13 @@ export function OverviewPanel({ stack, imageUpdates, lastChecked, onSelect }: Ov
 
         <div className="flex flex-wrap items-center gap-x-6">
           <span className="flex min-w-0 items-center">
-            <span className={cn('break-all font-mono text-xs', theme.text.muted)}>
-              {details.data?.path}
-            </span>
+            <span className="break-all font-mono text-xs text-muted">{details.data?.path}</span>
             <CopyButton text={details.data?.path ?? ''} label="Copy the path" />
           </span>
           {permissions.canViewFiles ? (
             link(details.data?.compose_file, { type: 'files' })
           ) : (
-            <span className={cn('text-sm', theme.text.muted)}>{details.data?.compose_file}</span>
+            <span className="text-sm text-muted">{details.data?.compose_file}</span>
           )}
           {link(`${countOf('network', networks)}, ${countOf('volume', realVolumes)}`, {
             type: 'resources',

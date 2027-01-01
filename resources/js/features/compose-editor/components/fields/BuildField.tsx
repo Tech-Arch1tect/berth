@@ -1,5 +1,3 @@
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { BuildConfig } from '../../types';
 import { fieldsOf, type FieldProps } from '../../utils/fields';
 import { ClearButton, FieldSection } from '../primitives/FieldSection';
@@ -17,7 +15,7 @@ export function BuildField({ value: build, onChange }: FieldProps<BuildConfig>) 
         Object.keys(build ?? {}).length > 0 && <ClearButton onClick={() => onChange(undefined)} />
       }
     >
-      <div className={cn('space-y-4 rounded-lg p-3', theme.surface.subtle)}>
+      <div className="space-y-4 rounded-lg p-3 surface-subtle">
         <TextInput
           label="Context"
           {...field('context')}

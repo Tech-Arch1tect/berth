@@ -5,7 +5,6 @@ import { ResizableDivider } from '../../../../shared/components/ResizableDivider
 import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
 import { useResizablePane } from '../../../../shared/hooks/useResizablePane';
 import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 
 const COLLAPSED_KEY = 'berth-file-manager-sidebar-collapsed';
 
@@ -46,7 +45,7 @@ export function FileManagerLayout({
   const showEditor = isDesktop || mobilePane === 'editor';
 
   return (
-    <div className={cn('flex h-full flex-col', theme.surface.panel)}>
+    <div className="flex h-full flex-col surface-panel">
       <div className={cn('shrink-0 border-b', border)}>{toolbar}</div>
 
       <div ref={setContainer} className="flex min-h-0 flex-1 bg-white dark:bg-zinc-900">
@@ -63,22 +62,17 @@ export function FileManagerLayout({
                 className={cn(
                   'flex shrink-0 items-center justify-between border-b px-3 py-1',
                   border,
-                  theme.surface.muted
+                  'surface-muted'
                 )}
               >
-                <span
-                  className={cn('text-xs font-bold uppercase tracking-wider', theme.text.muted)}
-                >
+                <span className="text-xs font-bold uppercase tracking-wider text-muted">
                   Explorer
                 </span>
                 <button
                   type="button"
                   aria-label="Collapse sidebar"
                   onClick={() => collapse(true)}
-                  className={cn(
-                    theme.buttons.icon,
-                    'min-h-[44px] min-w-[44px] pointer-fine:min-h-9 pointer-fine:min-w-9'
-                  )}
+                  className="button-icon min-h-[44px] min-w-[44px] pointer-fine:min-h-9 pointer-fine:min-w-9"
                 >
                   <ChevronLeftIcon className="h-4 w-4" />
                 </button>
@@ -97,8 +91,7 @@ export function FileManagerLayout({
               className={cn(
                 'flex w-11 shrink-0 items-center justify-center border-r transition-colors hover:bg-zinc-200 pointer-fine:w-6 dark:hover:bg-zinc-700',
                 border,
-                theme.surface.muted,
-                theme.text.muted
+                'surface-muted text-muted'
               )}
             >
               <ChevronRightIcon className="h-4 w-4" />

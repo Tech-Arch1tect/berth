@@ -21,7 +21,6 @@ import { useAddressState } from '../../../shared/hooks/useAddressState';
 import type { Server } from '../../../shared/types/server';
 import { cn } from '../../../shared/utils/cn';
 import { StorageManager } from '../../../shared/utils/storage';
-import { theme } from '../../../shared/theme';
 import { useStacks } from '../hooks/useStacks';
 import { countFilters, filterStacks, type StackFilters } from '../utils/stackFilters';
 import { countStackHealth } from '../utils/statusHelpers';
@@ -42,20 +41,15 @@ function Statistics({ stacks }: { stacks: Stack[] }) {
     { label: 'Containers', value: containers, icon: ServerIcon, tone: 'info' },
   ] as const;
   return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center gap-4 rounded-xl border border-zinc-200 px-4 py-3 dark:border-zinc-800',
-        theme.surface.panel
-      )}
-    >
+    <div className="flex flex-wrap items-center gap-4 rounded-xl border border-zinc-200 px-4 py-3 dark:border-zinc-800 surface-panel">
       {figures.map(({ label, value, icon: Icon, tone }) => (
         <div key={label} className="flex items-center gap-2">
-          <div className={cn('rounded-lg p-2', theme.intent[tone].surface)}>
-            <Icon className={cn('h-4 w-4', theme.text[tone])} />
+          <div className={`rounded-lg p-2 surface-${tone}`}>
+            <Icon className={`h-4 w-4 text-${tone}`} />
           </div>
           <div>
-            <div className={cn('text-xs font-medium', theme.text.subtle)}>{label}</div>
-            <div className={cn('text-lg font-bold tabular-nums', theme.text.strong)}>{value}</div>
+            <div className="text-xs font-medium text-subtle">{label}</div>
+            <div className="text-lg font-bold tabular-nums text-strong">{value}</div>
           </div>
         </div>
       ))}
@@ -146,14 +140,12 @@ export function StackList({
     <FilterLayout
       activeFilterCount={filterCount}
       toolbar={
-        <div
-          className={cn('flex items-center justify-between gap-4 px-4 py-3', theme.surface.muted)}
-        >
+        <div className="flex items-center justify-between gap-4 px-4 py-3 surface-muted">
           <div className="flex min-w-0 items-center gap-3">
-            <div className={cn('shrink-0 rounded-lg p-1.5', theme.brand.accent)}>
+            <div className="shrink-0 rounded-lg p-1.5 brand">
               <CircleStackIcon className="h-5 w-5" />
             </div>
-            <h1 className={cn('text-lg font-bold', theme.brand.titleColor)}>{title}</h1>
+            <h1 className="text-lg font-bold text-strong">{title}</h1>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {actions}
@@ -196,8 +188,8 @@ export function StackList({
             <LoadError key={server.id} what={`stacks of ${server.name}`} query={query} />
           ))}
           {loadingCount > 0 && stacks.length > 0 && (
-            <p className={cn('flex items-center gap-2 text-sm', theme.text.muted)}>
-              <span className={cn(theme.effects.spinnerSm, 'h-4 w-4')} />
+            <p className="flex items-center gap-2 text-sm text-muted">
+              <span className="spinner-small h-4 w-4" />
               {`Loading stacks from ${loadingCount} more ${loadingCount === 1 ? 'server' : 'servers'}...`}
             </p>
           )}
@@ -205,13 +197,7 @@ export function StackList({
         </div>
       }
       statusBar={
-        <div
-          className={cn(
-            'flex h-6 items-center gap-4 px-3 text-xs',
-            theme.surface.muted,
-            theme.text.muted
-          )}
-        >
+        <div className="flex h-6 items-center gap-4 px-3 text-xs surface-muted text-muted">
           <span>
             {`Showing ${shown.length}${shown.length === stacks.length ? '' : ` of ${stacks.length}`} ${shown.length === 1 ? 'stack' : 'stacks'}`}
           </span>

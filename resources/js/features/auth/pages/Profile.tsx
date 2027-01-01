@@ -13,14 +13,13 @@ import { TextField } from '../../../shared/components/TextField';
 import { useFormModal } from '../../../shared/hooks/useFormModal';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
 import { CodeField } from '../components/CodeField';
 
 const longDate = (value: string) =>
   new Date(value).toLocaleDateString('en-GB', { year: 'numeric', month: 'long', day: 'numeric' });
 
-const panel = cn('rounded-lg p-6', theme.surface.panel);
-const heading = cn('text-lg font-semibold', theme.text.strong);
+const panel = 'rounded-lg p-6 surface-panel';
+const heading = 'text-lg font-semibold text-strong';
 
 export default function Profile() {
   const { user } = useAuth();
@@ -50,8 +49,8 @@ export default function Profile() {
           <dl className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
             {details.map(([label, value]) => (
               <div key={label}>
-                <dt className={cn('text-sm font-medium', theme.text.muted)}>{label}</dt>
-                <dd className={cn('mt-1 break-words', theme.text.strong)}>{value}</dd>
+                <dt className="text-sm font-medium text-muted">{label}</dt>
+                <dd className="mt-1 break-words text-strong">{value}</dd>
               </div>
             ))}
           </dl>
@@ -60,17 +59,12 @@ export default function Profile() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className={heading}>Two-Factor Authentication</h2>
             {enabled !== undefined && (
-              <span
-                className={cn(
-                  theme.badges.tag.base,
-                  theme.badges.tag[enabled ? 'success' : 'danger']
-                )}
-              >
+              <span className={cn('tag', enabled ? 'tag-success' : 'tag-danger')}>
                 {enabled ? 'Enabled' : 'Disabled'}
               </span>
             )}
           </div>
-          <p className={cn('mb-4 mt-1 text-sm', theme.text.muted)}>
+          <p className="mb-4 mt-1 text-sm text-muted">
             Ask for a code from your authenticator app each time you sign in.
           </p>
           {enabled === undefined && statusQuery.error !== null && (
@@ -86,7 +80,7 @@ export default function Profile() {
               Disable 2FA
             </Button>
           ) : enabled === false ? (
-            <Link to="/auth/totp/setup" className={cn('min-h-[44px]', theme.buttons.primary)}>
+            <Link to="/auth/totp/setup" className="min-h-[44px] button-primary">
               Enable 2FA
             </Link>
           ) : (

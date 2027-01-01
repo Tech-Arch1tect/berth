@@ -5,8 +5,6 @@ import { Banner } from '../../../../shared/components/Banner';
 import { Button } from '../../../../shared/components/Button';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { CheckboxField, TextAreaField } from '../../../../shared/components/TextField';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import {
   getGetApiV1AdminServersServeridComposeGrantsQueryKey,
@@ -100,7 +98,7 @@ export function ComposeGrantsModal({ serverid, stack, onClose }: ComposeGrantsMo
     if (kind === 'host_paths') {
       return (
         <fieldset key={kind} disabled={disabled}>
-          <legend className={theme.forms.label}>{label}</legend>
+          <legend className="form-label">{label}</legend>
           <div className="space-y-2">
             {draft.hostPaths.map((grant, index) => (
               <div key={index} className="flex flex-wrap items-center gap-2">
@@ -109,7 +107,7 @@ export function ComposeGrantsModal({ serverid, stack, onClose }: ComposeGrantsMo
                   value={grant.path}
                   onChange={(event) => setHostPath(index, { path: event.target.value })}
                   placeholder="/srv/media"
-                  className={cn('min-w-0 flex-1 font-mono text-sm', theme.forms.input)}
+                  className="min-w-0 flex-1 font-mono text-sm form-input"
                 />
                 <CheckboxField
                   label="Read-only"
@@ -137,7 +135,7 @@ export function ComposeGrantsModal({ serverid, stack, onClose }: ComposeGrantsMo
               Add host path
             </Button>
           </div>
-          <p className={cn('mt-1 text-xs', theme.text.subtle)}>{common.hint}</p>
+          <p className="mt-1 text-xs text-subtle">{common.hint}</p>
         </fieldset>
       );
     }
@@ -168,23 +166,18 @@ export function ComposeGrantsModal({ serverid, stack, onClose }: ComposeGrantsMo
       {stack.load_error && <Banner tone="warning">{stack.load_error}</Banner>}
       {stack.violations.length > 0 && (
         <div>
-          <h3 className={cn('text-sm font-medium', theme.text.strong)}>Refused by the policy</h3>
+          <h3 className="text-sm font-medium text-strong">Refused by the policy</h3>
           <ul className="mt-2 space-y-2">
             {stack.violations.map((violation, index) => (
               <li
                 key={index}
-                className={cn(
-                  'flex flex-wrap items-center justify-between gap-2 rounded-md border p-3',
-                  theme.intent.danger.border
-                )}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 border-danger"
               >
                 <span className="min-w-0">
-                  <span className={cn('block font-mono text-sm break-all', theme.text.standard)}>
+                  <span className="block font-mono text-sm break-all text-standard">
                     {violationText(violation)}
                   </span>
-                  <span className={cn('block text-xs', theme.text.muted)}>
-                    {violationNote(violation)}
-                  </span>
+                  <span className="block text-xs text-muted">{violationNote(violation)}</span>
                 </span>
                 {canGrantDirectly(violation, stack.ceiling) && (
                   <Button

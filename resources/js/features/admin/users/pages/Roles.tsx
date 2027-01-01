@@ -1,5 +1,4 @@
 import { useNavigate } from '@tanstack/react-router';
-import { theme } from '../../../../shared/theme';
 import { AdminPage } from '../../../../shared/components/AdminPage';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { Tag } from '../../../../shared/components/Details';
@@ -78,7 +77,7 @@ export default function AdminRoles() {
           actions={(role) =>
             role.is_admin
               ? [
-                  <span key="system" className={theme.text.subtle}>
+                  <span key="system" className="text-subtle">
                     System role
                   </span>,
                 ]

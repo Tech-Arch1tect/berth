@@ -241,8 +241,8 @@ describe('the list', () => {
     await send('stderr', 'Container web-a-1 Started');
     await send('error', 'broken');
     const colour = (text: string) => screen.getByText(text).className;
-    expect(colour('broken')).toContain('rose');
-    expect(colour('Container web-a-1 Started')).not.toContain('rose');
+    expect(colour('broken')).toBe('log-error');
+    expect(colour('Container web-a-1 Started')).toBe('');
   });
 
   it('offers to remove finished operations only', async () => {

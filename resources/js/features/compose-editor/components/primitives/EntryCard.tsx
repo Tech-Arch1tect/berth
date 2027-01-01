@@ -1,6 +1,4 @@
 import type { ReactNode } from 'react';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { hasEnvVars } from '../../utils/composeNormaliser';
 import { RemoveButton } from './FieldSection';
 
@@ -13,10 +11,8 @@ interface EntryCardProps {
 
 export function EntryCard({ written, removeLabel, onRemove, children }: EntryCardProps) {
   return (
-    <div className={cn('space-y-2 rounded-lg p-3', theme.surface.subtle)}>
-      {hasEnvVars(written) && (
-        <p className={cn('font-mono text-xs', theme.text.subtle)}>Original: {written}</p>
-      )}
+    <div className="space-y-2 rounded-lg p-3 surface-subtle">
+      {hasEnvVars(written) && <p className="font-mono text-xs text-subtle">Original: {written}</p>}
       <div className="flex items-end gap-2">
         <div className="grid flex-1 grid-cols-2 gap-2 lg:grid-cols-4">{children}</div>
         <RemoveButton label={removeLabel} onClick={onRemove} />

@@ -7,8 +7,6 @@ import {
 } from '@heroicons/react/24/outline';
 import type { Network, Volume } from '../../../../api/generated/models';
 import { LoadError } from '../../../../shared/components/LoadError';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { Loadable } from '../../hooks/stackQueries';
 import { isMount, volumeLabel, volumeUsers } from '../../utils/volumes';
 import type { SidebarSelection } from '../sidebar/types';
@@ -27,12 +25,12 @@ const Row = ({ icon: Icon, label, note, onClick }: RowProps) => (
     onClick={onClick}
     className="flex min-h-[52px] w-full items-center gap-3 rounded-xl border border-zinc-200 bg-white px-4 py-3 text-left transition-colors hover:border-teal-400 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-teal-600"
   >
-    <Icon className={cn('h-5 w-5 shrink-0', theme.text.subtle)} />
+    <Icon className="h-5 w-5 shrink-0 text-subtle" />
     <span className="min-w-0 flex-1">
-      <span className={cn('block truncate font-medium', theme.text.strong)}>{label}</span>
-      <span className={cn('block break-words text-xs', theme.text.subtle)}>{note}</span>
+      <span className="block truncate font-medium text-strong">{label}</span>
+      <span className="block break-words text-xs text-subtle">{note}</span>
     </span>
-    <ChevronRightIcon className={cn('h-5 w-5 shrink-0', theme.text.subtle)} />
+    <ChevronRightIcon className="h-5 w-5 shrink-0 text-subtle" />
   </button>
 );
 
@@ -46,7 +44,7 @@ const networkNote = ({ exists, ipam, containers }: Network) => {
 };
 
 const None = ({ children }: { children: string }) => (
-  <p className={cn('text-sm italic', theme.text.subtle)}>{children}</p>
+  <p className="text-sm italic text-subtle">{children}</p>
 );
 
 interface ResourcesListPanelProps {

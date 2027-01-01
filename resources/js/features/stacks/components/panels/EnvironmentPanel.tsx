@@ -8,8 +8,6 @@ import { EmptyState } from '../../../../shared/components/EmptyState';
 import { LoadError } from '../../../../shared/components/LoadError';
 import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { TextField } from '../../../../shared/components/TextField';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import type { Loadable } from '../../hooks/stackQueries';
 import { Card, DetailPage, Tag } from '../../../../shared/components/Details';
 
@@ -19,8 +17,8 @@ export const VariableList = ({ variables }: { variables: EnvironmentVariable[] }
   <dl className="divide-y divide-zinc-100 font-mono text-sm dark:divide-zinc-800">
     {variables.map(({ key, value, source }) => (
       <div key={key} className="flex flex-wrap items-start gap-x-4 gap-y-1 py-2">
-        <dt className={theme.text.strong}>{key}</dt>
-        <dd className={cn('min-w-0 flex-1 break-all', theme.text.muted)}>
+        <dt className="text-strong">{key}</dt>
+        <dd className="min-w-0 flex-1 break-all text-muted">
           {value || <span className="italic">(empty)</span>}
         </dd>
         <Tag tone={source === 'compose' ? 'info' : 'neutral'}>
@@ -77,7 +75,7 @@ export function EnvironmentPanel({
       )}
       {total > 0 && <TextField label="Search variables" value={search} onChange={setSearch} />}
       {total > 0 && shown.length === 0 && (
-        <p className={cn('text-sm', theme.text.subtle)}>No variable matches your search.</p>
+        <p className="text-sm text-subtle">No variable matches your search.</p>
       )}
       {shown.map(({ name, variables }) => (
         <Card key={name} title={`${name} (${variables.length})`}>

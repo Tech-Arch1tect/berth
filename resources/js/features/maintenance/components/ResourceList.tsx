@@ -16,8 +16,6 @@ import { KeyValueCard, Rows, Section, Tag } from '../../../shared/components/Det
 import { FilterChip } from '../../../shared/components/FilterChip';
 import { Table, type Column } from '../../../shared/components/Table';
 import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
-import { theme } from '../../../shared/theme';
-import { cn } from '../../../shared/utils/cn';
 import { STATE_LABELS, type Kind, type MaintenanceSearch, type State } from '../maintenanceSearch';
 import { KIND_INFO, isComposeLabel, relatedTo, stackOf, type Entry } from '../resources';
 
@@ -75,7 +73,7 @@ export function ResourceList({
         to="/servers/$serverid/stacks/$stackname"
         params={{ serverid: String(serverid), stackname: stack }}
         onClick={(event) => event.stopPropagation()}
-        className={cn('hover:underline', theme.text.info)}
+        className="hover:underline text-info"
       >
         {stack}
       </Link>
@@ -85,10 +83,7 @@ export function ResourceList({
   const nameButton = ({ name }: Entry) => (
     <button
       type="button"
-      className={cn(
-        'min-w-32 max-w-xs whitespace-normal text-left text-sm font-medium [overflow-wrap:anywhere] hover:underline',
-        theme.text.strong
-      )}
+      className="min-w-32 max-w-xs whitespace-normal text-left text-sm font-medium [overflow-wrap:anywhere] hover:underline text-strong"
     >
       {name}
     </button>
@@ -97,7 +92,7 @@ export function ResourceList({
   const status = ({ status: { label, tone, note } }: Entry) => (
     <span className="inline-flex flex-wrap items-center gap-2 whitespace-normal">
       <Tag tone={tone}>{label}</Tag>
-      {note && <span className={cn('text-xs', theme.text.muted)}>{note}</span>}
+      {note && <span className="text-xs text-muted">{note}</span>}
     </span>
   );
 
@@ -110,10 +105,7 @@ export function ResourceList({
           deletion.ask(entry);
         }}
         aria-label={`Delete ${noun} ${entry.name}`}
-        className={cn(
-          'flex h-11 w-11 items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/20',
-          theme.text.danger
-        )}
+        className="flex h-11 w-11 items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-rose-900/20 text-danger"
       >
         <TrashIcon className="h-4 w-4" />
       </button>
@@ -156,7 +148,7 @@ export function ResourceList({
         <div className="min-w-0 space-y-1">
           {nameButton(entry)}
           <div>{status(entry)}</div>
-          <p className={cn('break-words text-xs', theme.text.muted)}>
+          <p className="break-words text-xs text-muted">
             {[...(stack ? [`stack ${stack}`] : []), ...facts].join(' · ')}
           </p>
         </div>
@@ -224,9 +216,7 @@ export function ResourceList({
             >
               <div className="space-y-4">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className={cn('min-w-0 break-all font-medium', theme.text.strong)}>
-                    {selected.name}
-                  </h3>
+                  <h3 className="min-w-0 break-all font-medium text-strong">{selected.name}</h3>
                   <CopyButton text={selected.name} label="Copy name" />
                 </div>
                 {status(selected)}
@@ -248,10 +238,7 @@ export function ResourceList({
                         <li key={id}>
                           <Link
                             {...linkTo({ tab, item: id })}
-                            className={cn(
-                              'flex min-h-[44px] items-center break-all text-sm hover:underline',
-                              theme.text.info
-                            )}
+                            className="flex min-h-[44px] items-center break-all text-sm hover:underline text-info"
                           >
                             {name}
                           </Link>
@@ -262,7 +249,7 @@ export function ResourceList({
                 ))}
                 {deletable &&
                   (selected.deletionBlocked ? (
-                    <p className={cn('text-sm', theme.text.muted)}>{selected.deletionBlocked}</p>
+                    <p className="text-sm text-muted">{selected.deletionBlocked}</p>
                   ) : (
                     canWrite && (
                       <Button
@@ -281,7 +268,7 @@ export function ResourceList({
                 />
                 {composeLabels.length > 0 && (
                   <details>
-                    <summary className={cn('cursor-pointer py-3 text-sm', theme.text.muted)}>
+                    <summary className="cursor-pointer py-3 text-sm text-muted">
                       {`${composeLabels.length} ${composeLabels.length === 1 ? 'label' : 'labels'} from Compose`}
                     </summary>
                     <KeyValueCard values={Object.fromEntries(composeLabels)} />

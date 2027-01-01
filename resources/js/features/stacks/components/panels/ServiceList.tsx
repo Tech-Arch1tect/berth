@@ -7,7 +7,6 @@ import type {
 } from '../../../../api/generated/models';
 import { cn } from '../../../../shared/utils/cn';
 import { formatBytes, formatCpu, formatUptime } from '../../../../shared/utils/formatters';
-import { theme } from '../../../../shared/theme';
 import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
 import { serviceUpdateCount } from '../../../image-updates/updateMatching';
 import type { Loadable } from '../../hooks/stackQueries';
@@ -66,9 +65,9 @@ function usageOf(stats: Loadable<ContainerStats[]>, service: string, running: bo
 const Fact = ({ label, value, title }: { label: string; value: string | null; title?: string }) => (
   <span
     title={title}
-    className={cn('text-sm tabular-nums', theme.text.standard, !value && 'hidden lg:inline')}
+    className={cn('text-sm tabular-nums text-standard', !value && 'hidden lg:inline')}
   >
-    {value && <span className={cn('mr-1 text-xs lg:hidden', theme.text.subtle)}>{label}</span>}
+    {value && <span className="mr-1 text-xs lg:hidden text-subtle">{label}</span>}
     <span>{value}</span>
   </span>
 );
@@ -81,7 +80,7 @@ export function ServiceList({
   onSelect,
 }: ServiceListProps) {
   if (services.length === 0) {
-    return <p className={cn('p-4 text-sm italic', theme.text.subtle)}>No services defined.</p>;
+    return <p className="p-4 text-sm italic text-subtle">No services defined.</p>;
   }
 
   const row = (service: ComposeService) => {
@@ -109,16 +108,13 @@ export function ServiceList({
             <button
               type="button"
               onClick={() => onSelect(name)}
-              className={cn(
-                'min-w-0 truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-teal-500',
-                theme.text.strong
-              )}
+              className="min-w-0 truncate font-medium outline-none after:absolute after:inset-0 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-teal-500 text-strong"
             >
               {name}
             </button>
             <span className={cn('rounded px-1.5 py-0.5 text-xs', bg, color)}>{label}</span>
             {containers.length > 1 && (
-              <span className={cn('text-xs', theme.text.muted)}>
+              <span className="text-xs text-muted">
                 {`${running} of ${containers.length} containers`}
               </span>
             )}
@@ -128,60 +124,51 @@ export function ServiceList({
             />
           </div>
           {image && (
-            <p className={cn('truncate pl-8 font-mono text-xs', theme.text.subtle)} title={image}>
+            <p className="truncate pl-8 font-mono text-xs text-subtle" title={image}>
               {image}
             </p>
           )}
           <div className="flex flex-wrap items-center gap-x-3 pl-8 text-xs empty:hidden">
-            {restarts > 0 && (
-              <span className={theme.text.warning}>{`restarted ${times(restarts)}`}</span>
-            )}
+            {restarts > 0 && <span className="text-warning">{`restarted ${times(restarts)}`}</span>}
             {usage.killed > 0 && (
-              <span className={theme.text.danger}>
+              <span className="text-danger">
                 {`killed ${times(usage.killed)} for lack of memory`}
               </span>
             )}
             {near && (
-              <span className={theme.text.warning}>
+              <span className="text-warning">
                 {`${Math.round(near.memory_percent_of_limit ?? 0)}% of its ${formatBytes(near.memory_limit_bytes ?? 0)} memory limit`}
               </span>
             )}
-            {oneShot && <span className={theme.text.muted}>runs once</span>}
-            {optional && <span className={theme.text.muted}>optional</span>}
+            {oneShot && <span className="text-muted">runs once</span>}
+            {optional && <span className="text-muted">optional</span>}
             {labels > 0 && (
               <button
                 type="button"
                 onClick={() => onSelect(name)}
-                className={cn(
-                  'relative z-10 min-h-[44px] hover:underline pointer-fine:min-h-0',
-                  theme.text.info
-                )}
+                className="relative z-10 min-h-[44px] hover:underline pointer-fine:min-h-0 text-info"
               >
                 {`${labels} ${labels === 1 ? 'label' : 'labels'}`}
               </button>
             )}
           </div>
         </div>
-        <div
-          className={cn('text-sm tabular-nums empty:hidden lg:empty:block', theme.text.standard)}
-        >
+        <div className="text-sm tabular-nums empty:hidden lg:empty:block text-standard">
           {ports.reachable.length > 0 && (
             <p>
-              <span className={cn('mr-1 text-xs lg:hidden', theme.text.subtle)}>
+              <span className="mr-1 text-xs lg:hidden text-subtle">
                 {ports.reachable.length === 1 ? 'Port' : 'Ports'}
               </span>
               <span>{ports.reachable.join(', ')}</span>
             </p>
           )}
           {ports.local.length > 0 && (
-            <p className={cn('text-xs', theme.text.muted)}>
-              {`${ports.local.join(', ')} only on this server`}
-            </p>
+            <p className="text-xs text-muted">{`${ports.local.join(', ')} only on this server`}</p>
           )}
         </div>
         <Fact label="CPU" value={usage.cpu} title="100% is one processor core" />
         <Fact label="Memory" value={usage.memory} />
-        <span className={cn('flex items-center gap-1 text-sm', theme.text.muted)}>
+        <span className="flex items-center gap-1 text-sm text-muted">
           {uptimeOf(containers) && (
             <>
               <ClockIcon className="h-4 w-4 lg:hidden" />
@@ -202,9 +189,7 @@ export function ServiceList({
     <>
       <div
         className={cn(
-          'hidden border-b border-zinc-200 px-4 py-2 text-xs font-semibold uppercase tracking-wider dark:border-zinc-800',
-          theme.surface.muted,
-          theme.text.muted,
+          'hidden border-b border-zinc-200 px-4 py-2 text-xs font-semibold uppercase tracking-wider dark:border-zinc-800 surface-muted text-muted',
           columns(!!operations)
         )}
       >

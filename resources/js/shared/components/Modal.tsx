@@ -2,7 +2,6 @@ import React, { useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 import { useModalFocus } from '../hooks/useModalFocus';
 
 export interface ModalProps {
@@ -61,7 +60,7 @@ export const Modal: React.FC<ModalProps> = ({
 
   const modalContent = (
     <div
-      className={cn(theme.modal.overlay, fullScreenOnMobile && 'max-lg:p-0')}
+      className={cn('modal-overlay', fullScreenOnMobile && 'max-lg:p-0')}
       onClick={handleOverlayClick}
     >
       <div
@@ -72,20 +71,19 @@ export const Modal: React.FC<ModalProps> = ({
         aria-labelledby={label ? undefined : titleId}
         tabIndex={-1}
         className={cn(
-          'w-full mx-4 flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border shadow-2xl outline-none',
-          'border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900',
+          'w-full mx-4 flex max-h-[90vh] flex-col overflow-hidden rounded-2xl border shadow-2xl outline-none border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900',
           sizeClasses[size],
           fullScreenOnMobile &&
             'max-lg:mx-0 max-lg:h-full max-lg:max-h-full max-lg:max-w-full max-lg:rounded-none max-lg:border-0'
         )}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className={theme.modal.header}>
+        <div className="modal-header">
           <div>
-            <h3 id={titleId} className={theme.modal.title}>
+            <h3 id={titleId} className="modal-title">
               {title}
             </h3>
-            {subtitle && <p className={theme.modal.subtitle}>{subtitle}</p>}
+            {subtitle && <p className="modal-subtitle">{subtitle}</p>}
           </div>
           <div className="flex items-center gap-3">
             {headerExtra}
@@ -93,10 +91,7 @@ export const Modal: React.FC<ModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className={cn(
-                  theme.buttons.ghost,
-                  'text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200'
-                )}
+                className="button-ghost text-zinc-500 hover:text-zinc-700 dark:text-zinc-400 dark:hover:text-zinc-200"
                 aria-label="Close modal"
               >
                 <XMarkIcon className="w-6 h-6" />
@@ -114,7 +109,7 @@ export const Modal: React.FC<ModalProps> = ({
           {children}
         </div>
 
-        {footer && <div className={theme.modal.footer}>{footer}</div>}
+        {footer && <div className="modal-footer">{footer}</div>}
       </div>
     </div>
   );

@@ -9,7 +9,6 @@ import { ConfirmationModal } from '../../../shared/components/ConfirmationModal'
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { LoadError } from '../../../shared/components/LoadError';
 import { Modal } from '../../../shared/components/Modal';
-import { theme } from '../../../shared/theme';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { cn } from '../../../shared/utils/cn';
 import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
@@ -46,8 +45,8 @@ type OpenDialog =
 
 const Figure = ({ value, label, title }: { value: string; label: string; title?: string }) => (
   <div title={title}>
-    <p className={cn('text-xl font-semibold tabular-nums', theme.text.strong)}>{value}</p>
-    <p className={cn('text-xs', theme.text.muted)}>{label}</p>
+    <p className="text-xl font-semibold tabular-nums text-strong">{value}</p>
+    <p className="text-xs text-muted">{label}</p>
   </div>
 );
 
@@ -144,8 +143,8 @@ export function BackupsPanel({
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-200 p-4 dark:border-zinc-800">
         <div>
-          <h3 className={cn('text-base font-semibold', theme.text.strong)}>Backups</h3>
-          <p className={cn('text-xs', theme.text.muted)}>
+          <h3 className="text-base font-semibold text-strong">Backups</h3>
+          <p className="text-xs text-muted">
             Incremental backups of the stack directory, bind mounts and volumes, stored on the agent
           </p>
         </div>
@@ -283,14 +282,9 @@ export function BackupsPanel({
       />
       {rebuilt && (
         <Modal isOpen onClose={rebuild.reset} title="Backup history rebuilt" size="md">
-          <p className={cn('text-sm', theme.text.standard)}>{describeRebuildResult(rebuilt)}</p>
+          <p className="text-sm text-standard">{describeRebuildResult(rebuilt)}</p>
           {rebuilt.output.length > 0 && (
-            <pre
-              className={cn(
-                'mt-3 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg p-3 font-mono text-xs',
-                theme.surface.code
-              )}
-            >
+            <pre className="mt-3 max-h-60 overflow-auto whitespace-pre-wrap rounded-lg p-3 font-mono text-xs surface-code">
               {rebuilt.output.join('\n')}
             </pre>
           )}

@@ -1,6 +1,5 @@
 import React from 'react';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 export interface Tab {
   id: string;
@@ -29,8 +28,8 @@ export const Tabs: React.FC<TabsProps> = ({
   noPadding = false,
 }) => {
   return (
-    <div className={cn(theme.containers.cardSoft, 'rounded-2xl overflow-hidden', className)}>
-      <div className={theme.cards.sectionDivider}>
+    <div className={cn('panel-soft overflow-hidden', className)}>
+      <div className="section-divider">
         <nav className="flex space-x-1 p-2">
           {tabs
             .filter((tab) => !tab.hidden)
@@ -45,12 +44,12 @@ export const Tabs: React.FC<TabsProps> = ({
                     'flex items-center space-x-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200',
                     activeTab === tab.id
                       ? cn(
-                          theme.effects.emptyAura,
-                          theme.text.info,
+                          'empty-aura',
+                          'text-info',
                           'shadow-sm border border-blue-200/20 dark:border-blue-800/20'
                         )
                       : cn(
-                          theme.text.muted,
+                          'text-muted',
                           'hover:bg-slate-100/50 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white'
                         ),
                     tab.disabled && 'opacity-50 cursor-not-allowed'
@@ -63,7 +62,7 @@ export const Tabs: React.FC<TabsProps> = ({
                       className={cn(
                         'ml-1 px-2 py-0.5 text-xs font-semibold rounded-full',
                         activeTab === tab.id
-                          ? cn(theme.intent.info.icon)
+                          ? 'icon-info'
                           : 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-300'
                       )}
                     >

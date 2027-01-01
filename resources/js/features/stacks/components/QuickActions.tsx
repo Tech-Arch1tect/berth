@@ -15,7 +15,6 @@ import { ContextMenu } from '../../../shared/components/ContextMenu';
 import { useServerStack } from '../../../shared/contexts/ServerStackContext';
 import { cn } from '../../../shared/utils/cn';
 import { menuPosition, type MenuPosition } from '../../../shared/utils/menuPosition';
-import { theme } from '../../../shared/theme';
 import { useTerminalPanel } from '../../terminal/contexts/TerminalPanelContext';
 import { containerActivity, isRunning } from '../utils/statusHelpers';
 
@@ -107,17 +106,11 @@ function ActionButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        'inline-flex min-h-11 flex-1 items-center justify-center gap-1 px-2 text-xs font-medium transition-colors lg:min-w-[4.5rem] lg:flex-none lg:px-2.5 pointer-fine:min-h-8',
-        'focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500',
-        'disabled:cursor-not-allowed disabled:opacity-50',
+        'inline-flex min-h-11 flex-1 items-center justify-center gap-1 px-2 text-xs font-medium transition-colors lg:min-w-[4.5rem] lg:flex-none lg:px-2.5 pointer-fine:min-h-8 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-500 disabled:cursor-not-allowed disabled:opacity-50',
         colour
       )}
     >
-      {busy ? (
-        <span className={cn(theme.effects.spinnerSm, 'border-current')} />
-      ) : (
-        <Icon className="h-3.5 w-3.5" />
-      )}
+      {busy ? <span className="spinner-small" /> : <Icon className="h-3.5 w-3.5" />}
       <span className={cn(!labelled && 'hidden lg:inline')}>{busy ? `${label}...` : label}</span>
     </button>
   );
@@ -164,13 +157,7 @@ export function QuickActions({
       )}
     >
       {heading && (
-        <span
-          className={cn(
-            'flex items-center border-r border-zinc-200 px-3 text-xs font-semibold uppercase tracking-wide dark:border-zinc-700',
-            theme.surface.code,
-            theme.text.muted
-          )}
-        >
+        <span className="flex items-center border-r border-zinc-200 px-3 text-xs font-semibold uppercase tracking-wide dark:border-zinc-700 surface-code text-muted">
           {heading}
         </span>
       )}

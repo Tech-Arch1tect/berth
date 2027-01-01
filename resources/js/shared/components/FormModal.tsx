@@ -2,8 +2,6 @@ import { useId, type ReactNode } from 'react';
 import { Banner } from './Banner';
 import { Button } from './Button';
 import { Modal, type ModalProps } from './Modal';
-import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 interface FormModalProps extends Pick<
   ModalProps,
@@ -68,7 +66,7 @@ export function FormModal({
         }}
         className="space-y-4"
       >
-        {intro && <p className={cn('text-sm', theme.text.muted)}>{intro}</p>}
+        {intro && <p className="text-sm text-muted">{intro}</p>}
         {error && (
           <div className="sticky top-0 z-10 rounded-md bg-white dark:bg-zinc-900">
             <Banner tone="danger">{error}</Banner>

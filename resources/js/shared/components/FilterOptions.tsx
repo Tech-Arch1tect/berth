@@ -1,13 +1,10 @@
 import type { ReactNode } from 'react';
 import { cn } from '../utils/cn';
-import { theme } from '../theme';
 
 export function FilterGroup({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-2">
-      <h3 className={cn('px-1 text-xs font-semibold uppercase tracking-wider', theme.text.muted)}>
-        {title}
-      </h3>
+      <h3 className="px-1 text-xs font-semibold uppercase tracking-wider text-muted">{title}</h3>
       {children}
     </section>
   );
@@ -36,8 +33,7 @@ export function FilterOptions<Value extends string | number | undefined>({
             aria-pressed={selected === value}
             onClick={() => onSelect(value)}
             className={cn(
-              'flex min-h-[44px] w-full items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors',
-              theme.text.standard,
+              'flex min-h-[44px] w-full items-center gap-3 rounded-lg border px-3 py-2 text-sm transition-colors text-standard',
               selected === value
                 ? 'border-zinc-300 bg-zinc-100 dark:border-zinc-600 dark:bg-zinc-800'
                 : 'border-transparent hover:bg-zinc-50 dark:hover:bg-zinc-800/50'

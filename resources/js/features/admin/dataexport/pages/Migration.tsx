@@ -10,7 +10,6 @@ import { TextField } from '../../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { downloadBlob } from '../../../../shared/utils/download';
-import { theme } from '../../../../shared/theme';
 import { useAuth } from '../../../../shared/auth/auth-context';
 import {
   postApiV1AdminMigrationExport,
@@ -132,7 +131,7 @@ function ImportForm({ onImported }: { onImported: (result: ImportData) => void }
       </Banner>
       {replacement.error && <Banner tone="danger">{replacement.error}</Banner>}
       <div>
-        <label htmlFor={fileId} className={theme.forms.label}>
+        <label htmlFor={fileId} className="form-label">
           Backup File
         </label>
         <input
@@ -141,7 +140,7 @@ function ImportForm({ onImported }: { onImported: (result: ImportData) => void }
           accept=".json"
           required
           onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          className={theme.forms.input}
+          className="form-input"
         />
       </div>
       <TextField
