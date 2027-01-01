@@ -1,26 +1,19 @@
 import { useState } from 'react';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import type { FieldProps } from '../../utils/fields';
 import { quoteArg, splitArgs } from '../../utils/shellWords';
 import { StringList } from '../primitives/StringList';
 
-interface CommandFieldProps {
+interface CommandFieldProps extends FieldProps<string[]> {
   label: string;
-  values: string[] | null;
-  onChange: (values: string[] | null) => void;
-  disabled?: boolean;
   placeholder: string;
 }
 
-export function CommandField({
-  label,
-  values,
-  onChange,
-  disabled,
-  placeholder,
-}: CommandFieldProps) {
+export function CommandField({ label, value, onChange, placeholder }: CommandFieldProps) {
   const [line, setLine] = useState('');
   const args = splitArgs(line);
+  const isSet = Boolean(value?.length);
   const replace = () => {
     if (args.length === 0) return;
     onChange(args);
@@ -31,17 +24,16 @@ export function CommandField({
     <div className="space-y-2">
       <StringList
         title={label}
-        values={values}
-        onChange={(next) => onChange(next.length > 0 ? next : null)}
+        value={value}
+        onChange={onChange}
         empty={`No ${label.toLowerCase()} configured (using image default)`}
         addLabel="Add Argument"
         placeholder="argument"
         ordered
-        disabled={disabled}
       />
-      {values && values.length > 0 && (
+      {isSet && (
         <p className={cn('rounded p-2 font-mono text-xs', theme.surface.muted)}>
-          {values.map(quoteArg).join(' ')}
+          {value?.map(quoteArg).join(' ')}
         </p>
       )}
       <div className="flex gap-2">
@@ -51,17 +43,16 @@ export function CommandField({
           value={line}
           onChange={(event) => setLine(event.target.value)}
           onKeyDown={(event) => event.key === 'Enter' && replace()}
-          disabled={disabled}
           placeholder={placeholder}
           className={cn('min-w-0 flex-1 font-mono', theme.forms.compact.input)}
         />
         <button
           type="button"
           onClick={replace}
-          disabled={disabled || args.length === 0}
+          disabled={args.length === 0}
           className={theme.forms.compact.addButton}
         >
-          {values && values.length > 0 ? 'Replace' : 'Set'}
+          {isSet ? 'Replace' : 'Set'}
         </button>
       </div>
     </div>

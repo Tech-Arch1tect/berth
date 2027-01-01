@@ -169,7 +169,9 @@ function EditorWindow({
                   hasChanges={isDirty}
                 />
               ) : (
-                <ResourceTab key={tab} kind={tab} disabled={saving} />
+                <fieldset disabled={saving} className="min-w-0">
+                  <ResourceTab key={tab} kind={tab} />
+                </fieldset>
               )}
             </div>
           )}

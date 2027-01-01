@@ -9,6 +9,7 @@ import type {
   ServiceChanges,
 } from '../types';
 import { applyEntryChanges, changedEntries } from '../utils/entryChanges';
+import { without } from '../utils/fields';
 
 type ResourceChanges = { [K in ResourceKind]: Record<string, ResourceConfigs[K] | null> };
 
@@ -38,11 +39,6 @@ type Action =
 
 function originalServiceName(renames: Record<string, string>, name: string): string {
   return Object.keys(renames).find((original) => renames[original] === name) ?? name;
-}
-
-function without<T>(entries: Record<string, T>, name: string): Record<string, T> {
-  const { [name]: _, ...rest } = entries;
-  return rest;
 }
 
 function renameDependencies(

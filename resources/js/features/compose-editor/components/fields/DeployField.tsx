@@ -1,4 +1,5 @@
-import { DeployChange, UpdateRollbackConfig } from '../../types';
+import type { DeployConfig, UpdateRollbackConfig } from '../../types';
+import { fieldsOf, type FieldProps } from '../../utils/fields';
 import { ClearButton, Disclosure, FieldSection } from '../primitives/FieldSection';
 import { StringList } from '../primitives/StringList';
 import {
@@ -8,12 +9,6 @@ import {
   SelectInput,
   TextInput,
 } from '../primitives/inputs';
-
-interface DeployFieldProps {
-  deploy: DeployChange | null;
-  onChange: (deploy: DeployChange | null) => void;
-  disabled?: boolean;
-}
 
 const MODES = { '': 'Default (replicated)', replicated: 'Replicated', global: 'Global' };
 const RESTART_CONDITIONS = {
@@ -34,71 +29,54 @@ const UPDATE_ORDERS = {
   'start-first': 'Start First',
 };
 
-function merged<T extends object>(current: T | undefined, updates: Partial<T>): T | undefined {
-  const next = { ...current, ...updates } as T;
-  return Object.values(next).some((value) => value !== undefined) ? next : undefined;
+function groupOf<T extends object>({ value, onChange }: FieldProps<T>) {
+  return fieldsOf(value, (changes) => {
+    const next = { ...value, ...changes } as T;
+    onChange(Object.values(next).some((setting) => setting !== undefined) ? next : undefined);
+  });
 }
 
-const nonEmpty = <T,>(values: T[]) => (values.length > 0 ? values : undefined);
-
-export function DeployField({ deploy, onChange, disabled }: DeployFieldProps) {
-  const update = (updates: Partial<DeployChange>) => onChange({ ...deploy, ...updates });
-  const { resources, restart_policy: restart, placement } = deploy ?? {};
-  const updateRestart = (updates: Partial<NonNullable<typeof restart>>) =>
-    update({ restart_policy: merged(restart, updates) });
-  const updatePlacement = (updates: Partial<NonNullable<typeof placement>>) =>
-    update({ placement: merged(placement, updates) });
+export function DeployField({ value: deploy, onChange }: FieldProps<DeployConfig>) {
+  const field = fieldsOf(deploy, (changes) => onChange({ ...deploy, ...changes }));
+  const resources = groupOf(field('resources'));
+  const restart = groupOf(field('restart_policy'));
+  const placement = groupOf(field('placement'));
+  const preferences = placement('preferences');
 
   return (
     <FieldSection
       title="Deploy Configuration"
       action={
-        deploy &&
-        Object.keys(deploy).length > 0 && (
-          <ClearButton onClick={() => onChange(null)} disabled={disabled} />
-        )
+        Object.keys(deploy ?? {}).length > 0 && <ClearButton onClick={() => onChange(undefined)} />
       }
     >
       <Disclosure title="Mode & Replicas" defaultOpen>
         <div className="grid grid-cols-2 gap-3">
-          <SelectInput
-            label="Mode"
-            value={deploy?.mode}
-            onChange={(mode) => update({ mode })}
-            options={MODES}
-            disabled={disabled}
-          />
+          <SelectInput label="Mode" {...field('mode')} options={MODES} />
           <NumberInput
             label="Replicas"
-            value={deploy?.replicas}
-            onChange={(replicas) => update({ replicas })}
+            {...field('replicas')}
             placeholder="1"
-            disabled={disabled || deploy?.mode === 'global'}
+            disabled={deploy?.mode === 'global'}
           />
         </div>
       </Disclosure>
 
       <Disclosure title="Resources">
         {(['limits', 'reservations'] as const).map((kind) => {
-          const amounts = resources?.[kind];
-          const updateAmounts = (updates: Partial<NonNullable<typeof amounts>>) =>
-            update({ resources: merged(resources, { [kind]: merged(amounts, updates) }) });
+          const amount = groupOf(resources(kind));
           return (
             <FieldSection key={kind} title={kind === 'limits' ? 'Limits' : 'Reservations'} nested>
               <div className="grid grid-cols-2 gap-3">
                 <TextInput
                   label="CPUs"
-                  value={amounts?.cpus}
-                  onChange={(cpus) => updateAmounts({ cpus })}
+                  {...amount('cpus')}
                   placeholder={kind === 'limits' ? '0.5' : '0.25'}
-                  disabled={disabled}
                 />
                 <MemoryInput
                   label="Memory"
-                  value={amounts?.memory}
-                  onChange={(memory) => updateAmounts({ memory })}
+                  {...amount('memory')}
                   placeholder={kind === 'limits' ? '512' : '256'}
-                  disabled={disabled}
                 />
               </div>
             </FieldSection>
@@ -108,129 +86,58 @@ export function DeployField({ deploy, onChange, disabled }: DeployFieldProps) {
 
       <Disclosure title="Restart Policy">
         <div className="grid grid-cols-2 gap-3">
-          <SelectInput
-            label="Condition"
-            value={restart?.condition}
-            onChange={(condition) => updateRestart({ condition })}
-            options={RESTART_CONDITIONS}
-            disabled={disabled}
-          />
-          <NumberInput
-            label="Max Attempts"
-            value={restart?.max_attempts}
-            onChange={(max_attempts) => updateRestart({ max_attempts })}
-            placeholder="3"
-            disabled={disabled}
-          />
-          <DurationInput
-            label="Delay"
-            value={restart?.delay}
-            onChange={(delay) => updateRestart({ delay })}
-            disabled={disabled}
-          />
-          <DurationInput
-            label="Window"
-            value={restart?.window}
-            onChange={(window) => updateRestart({ window })}
-            disabled={disabled}
-          />
+          <SelectInput label="Condition" {...restart('condition')} options={RESTART_CONDITIONS} />
+          <NumberInput label="Max Attempts" {...restart('max_attempts')} placeholder="3" />
+          <DurationInput label="Delay" {...restart('delay')} />
+          <DurationInput label="Window" {...restart('window')} />
         </div>
       </Disclosure>
 
       <Disclosure title="Placement">
         <StringList
           title="Constraints"
-          values={placement?.constraints}
-          onChange={(constraints) => updatePlacement({ constraints: nonEmpty(constraints) })}
+          {...placement('constraints')}
           empty="No placement constraints"
           placeholder="node.role==manager"
           nested
-          disabled={disabled}
         />
         <StringList
           title="Spread Preferences"
-          values={placement?.preferences?.map(({ spread }) => spread)}
-          onChange={(spreads) =>
-            updatePlacement({ preferences: nonEmpty(spreads.map((spread) => ({ spread }))) })
-          }
+          value={preferences.value?.map(({ spread }) => spread)}
+          onChange={(spreads) => preferences.onChange(spreads?.map((spread) => ({ spread })))}
           empty="No placement preferences"
           placeholder="node.labels.zone"
           nested
-          disabled={disabled}
         />
       </Disclosure>
 
       <Disclosure title="Update Config">
-        <RolloutInputs
-          config={deploy?.update_config}
-          onChange={(update_config) => update({ update_config })}
-          disabled={disabled}
-        />
+        <RolloutInputs {...field('update_config')} />
       </Disclosure>
 
       <Disclosure title="Rollback Config">
-        <RolloutInputs
-          config={deploy?.rollback_config}
-          onChange={(rollback_config) => update({ rollback_config })}
-          disabled={disabled}
-        />
+        <RolloutInputs {...field('rollback_config')} />
       </Disclosure>
     </FieldSection>
   );
 }
 
-interface RolloutInputsProps {
-  config: UpdateRollbackConfig | undefined;
-  onChange: (config: UpdateRollbackConfig | undefined) => void;
-  disabled?: boolean;
-}
-
-function RolloutInputs({ config, onChange, disabled }: RolloutInputsProps) {
-  const update = (updates: Partial<UpdateRollbackConfig>) => onChange(merged(config, updates));
+function RolloutInputs(props: FieldProps<UpdateRollbackConfig>) {
+  const field = groupOf(props);
   return (
     <div className="grid grid-cols-2 gap-3">
-      <NumberInput
-        label="Parallelism"
-        value={config?.parallelism ?? undefined}
-        onChange={(parallelism) => update({ parallelism })}
-        placeholder="1"
-        disabled={disabled}
-      />
-      <DurationInput
-        label="Delay"
-        value={config?.delay}
-        onChange={(delay) => update({ delay })}
-        disabled={disabled}
-      />
-      <SelectInput
-        label="Failure Action"
-        value={config?.failure_action}
-        onChange={(failure_action) => update({ failure_action })}
-        options={FAILURE_ACTIONS}
-        disabled={disabled}
-      />
-      <DurationInput
-        label="Monitor"
-        value={config?.monitor}
-        onChange={(monitor) => update({ monitor })}
-        disabled={disabled}
-      />
+      <NumberInput label="Parallelism" {...field('parallelism')} placeholder="1" />
+      <DurationInput label="Delay" {...field('delay')} />
+      <SelectInput label="Failure Action" {...field('failure_action')} options={FAILURE_ACTIONS} />
+      <DurationInput label="Monitor" {...field('monitor')} />
       <NumberInput
         label="Max Failure Ratio"
-        value={config?.max_failure_ratio}
-        onChange={(max_failure_ratio) => update({ max_failure_ratio })}
+        {...field('max_failure_ratio')}
         placeholder="0"
         max={1}
         step={0.1}
-        disabled={disabled}
       />
-      <SelectInput
-        label="Order"
-        value={config?.order}
-        onChange={(order) => update({ order })}
-        options={UPDATE_ORDERS}
-        disabled={disabled}
-      />
+      <SelectInput label="Order" {...field('order')} options={UPDATE_ORDERS} />
     </div>
   );
 }

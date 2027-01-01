@@ -2,14 +2,13 @@ import { useState } from 'react';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { TextField } from '../../../../shared/components/TextField';
 import { theme } from '../../../../shared/theme';
-import type { ComposePort, ComposeVolumeMount, NewServiceConfig } from '../../types';
+import type { NewServiceConfig } from '../../types';
+import { fieldsOf } from '../../utils/fields';
 import { serviceNameError } from '../../utils/serviceNames';
 import { useComposeEditor } from '../ComposeEditorProvider';
-import { EnvironmentField } from '../fields/EnvironmentField';
-import { ImageField } from '../fields/ImageField';
 import { PortsField } from '../fields/PortsField';
-import { RestartField } from '../fields/RestartField';
 import { VolumeMountsField } from '../fields/VolumeMountsField';
+import { EnvironmentField, ImageField, RestartField } from '../fields/basicFields';
 
 interface AddServiceDialogProps {
   takenNames: string[];
@@ -20,25 +19,17 @@ interface AddServiceDialogProps {
 export function AddServiceDialog({ takenNames, onAdd, onClose }: AddServiceDialogProps) {
   const { getResources } = useComposeEditor();
   const [name, setName] = useState('');
-  const [image, setImage] = useState('');
-  const [restart, setRestart] = useState('');
-  const [ports, setPorts] = useState<ComposePort[]>([]);
-  const [volumes, setVolumes] = useState<ComposeVolumeMount[]>([]);
-  const [environment, setEnvironment] = useState<Record<string, string>>({});
+  const [config, setConfig] = useState<NewServiceConfig>({ image: '' });
+  const field = fieldsOf(config, (changes) => setConfig({ ...config, ...changes }));
   const [submitted, setSubmitted] = useState(false);
   const nameError = serviceNameError(name.trim(), takenNames);
-  const imageError = image.trim() ? null : 'Enter an image';
+  const image = config.image.trim();
+  const imageError = image ? null : 'Enter an image';
 
   const submit = () => {
     setSubmitted(true);
     if (nameError || imageError) return;
-    onAdd(name.trim(), {
-      image: image.trim(),
-      restart: restart || undefined,
-      ports,
-      volumes,
-      environment,
-    });
+    onAdd(name.trim(), { ...config, image });
   };
 
   return (
@@ -64,15 +55,11 @@ export function AddServiceDialog({ takenNames, onAdd, onClose }: AddServiceDialo
         error={submitted ? nameError : undefined}
         placeholder="my-service"
       />
-      <ImageField image={image} onChange={setImage} />
-      <RestartField restart={restart} onChange={setRestart} />
-      <PortsField ports={ports} onChange={setPorts} />
-      <VolumeMountsField
-        volumes={volumes}
-        availableVolumes={Object.keys(getResources('volumes'))}
-        onChange={setVolumes}
-      />
-      <EnvironmentField environment={environment} onChange={setEnvironment} />
+      <ImageField {...field('image', '')} />
+      <RestartField {...field('restart')} />
+      <PortsField {...field('ports')} />
+      <VolumeMountsField {...field('volumes')} available={Object.keys(getResources('volumes'))} />
+      <EnvironmentField {...field('environment')} />
     </FormModal>
   );
 }

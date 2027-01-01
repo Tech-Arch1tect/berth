@@ -2,24 +2,22 @@ import { useState } from 'react';
 import { ArrowDownIcon, ArrowUpIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
+import type { FieldProps } from '../../utils/fields';
 import { AddButton, FieldSection, RemoveButton } from './FieldSection';
 
-interface StringListProps {
+interface StringListProps extends FieldProps<string[]> {
   title: string;
-  values: string[] | null | undefined;
-  onChange: (values: string[]) => void;
   empty: string;
   placeholder?: string;
   addLabel?: string;
   hint?: string;
   ordered?: boolean;
   nested?: boolean;
-  disabled?: boolean;
 }
 
 export function StringList({
   title,
-  values,
+  value,
   onChange,
   empty,
   placeholder,
@@ -27,18 +25,17 @@ export function StringList({
   hint,
   ordered,
   nested,
-  disabled,
 }: StringListProps) {
-  const saved = JSON.stringify(values ?? []);
-  const [draft, setDraft] = useState({ items: values ?? [], saved });
-  if (draft.saved !== saved) setDraft({ items: values ?? [], saved });
+  const saved = JSON.stringify(value ?? []);
+  const [draft, setDraft] = useState({ items: value ?? [], saved });
+  if (draft.saved !== saved) setDraft({ items: value ?? [], saved });
   const { items } = draft;
 
   const update = (next: string[]) => {
     const kept = ordered ? next : next.filter((item) => item.trim());
     const nextSaved = JSON.stringify(kept);
     setDraft({ items: next, saved: nextSaved });
-    if (nextSaved !== saved) onChange(kept);
+    if (nextSaved !== saved) onChange(kept.length > 0 ? kept : undefined);
   };
   const move = (index: number, to: number) => {
     const next = [...items];
@@ -52,9 +49,7 @@ export function StringList({
       nested={nested}
       hint={hint}
       empty={items.length === 0 && empty}
-      action={
-        <AddButton label={addLabel} onClick={() => update([...items, ''])} disabled={disabled} />
-      }
+      action={<AddButton label={addLabel} onClick={() => update([...items, ''])} />}
     >
       {items.map((item, index) => {
         const label = item || `entry ${index + 1}`;
@@ -67,7 +62,6 @@ export function StringList({
               onChange={(event) =>
                 update(items.map((other, i) => (i === index ? event.target.value : other)))
               }
-              disabled={disabled}
               placeholder={placeholder}
               className={cn(theme.forms.compact.input, 'min-w-0 flex-1 font-mono')}
             />
@@ -77,7 +71,7 @@ export function StringList({
                   type="button"
                   aria-label={`Move ${label} up`}
                   onClick={() => move(index, index - 1)}
-                  disabled={disabled || index === 0}
+                  disabled={index === 0}
                   className={theme.forms.compact.iconButton}
                 >
                   <ArrowUpIcon className="h-4 w-4" />
@@ -86,7 +80,7 @@ export function StringList({
                   type="button"
                   aria-label={`Move ${label} down`}
                   onClick={() => move(index, index + 1)}
-                  disabled={disabled || index === items.length - 1}
+                  disabled={index === items.length - 1}
                   className={theme.forms.compact.iconButton}
                 >
                   <ArrowDownIcon className="h-4 w-4" />
@@ -96,7 +90,6 @@ export function StringList({
             <RemoveButton
               label={`Remove ${label}`}
               onClick={() => update(items.filter((_, i) => i !== index))}
-              disabled={disabled}
             />
           </div>
         );

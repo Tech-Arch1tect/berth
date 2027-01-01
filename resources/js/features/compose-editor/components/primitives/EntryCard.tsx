@@ -8,11 +8,10 @@ interface EntryCardProps {
   written?: string;
   removeLabel: string;
   onRemove: () => void;
-  disabled?: boolean;
   children: ReactNode;
 }
 
-export function EntryCard({ written, removeLabel, onRemove, disabled, children }: EntryCardProps) {
+export function EntryCard({ written, removeLabel, onRemove, children }: EntryCardProps) {
   return (
     <div className={cn('space-y-2 rounded-lg p-3', theme.surface.subtle)}>
       {hasEnvVars(written) && (
@@ -20,7 +19,7 @@ export function EntryCard({ written, removeLabel, onRemove, disabled, children }
       )}
       <div className="flex items-end gap-2">
         <div className="grid flex-1 grid-cols-2 gap-2 lg:grid-cols-4">{children}</div>
-        <RemoveButton label={removeLabel} onClick={onRemove} disabled={disabled} />
+        <RemoveButton label={removeLabel} onClick={onRemove} />
       </div>
     </div>
   );

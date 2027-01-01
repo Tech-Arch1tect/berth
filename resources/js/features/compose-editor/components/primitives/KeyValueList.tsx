@@ -3,6 +3,7 @@ import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import { changedEntries } from '../../utils/entryChanges';
+import { without, type FieldProps } from '../../utils/fields';
 import { AddButton, FieldSection, RemoveButton } from './FieldSection';
 
 const SECRET_NAME = /password|secret|token|api[_-]?key|private[_-]?key|auth|credential/i;
@@ -14,16 +15,13 @@ interface Row {
   masked?: boolean;
 }
 
-interface KeyValueListProps {
+interface KeyValueListProps extends FieldProps<Record<string, string>> {
   title: string;
-  values: Record<string, string> | undefined;
-  onChange: (values: Record<string, string>) => void;
   empty: string;
   namePlaceholder?: string;
   maskSecrets?: boolean;
   hint?: string;
   nested?: boolean;
-  disabled?: boolean;
 }
 
 let nextRowId = 0;
@@ -42,17 +40,16 @@ const isSame = (a: Record<string, string>, b: Record<string, string>) =>
 
 export function KeyValueList({
   title,
-  values = {},
+  value,
   onChange,
   empty,
   namePlaceholder = 'key',
   maskSecrets = false,
   hint,
   nested,
-  disabled,
 }: KeyValueListProps) {
-  const [rows, setRows] = useState(() => toRows(values));
-  const { '': _unnamed, ...named } = values;
+  const [rows, setRows] = useState(() => toRows(value ?? {}));
+  const named = without(value ?? {}, '');
   if (!isSame(named, toValues(rows))) setRows(toRows(named));
 
   const update = (next: Row[]) => {
@@ -70,7 +67,7 @@ export function KeyValueList({
       nested={nested}
       hint={hint}
       empty={rows.length === 0 && empty}
-      action={<AddButton onClick={() => setRows([...rows, newRow()])} disabled={disabled} />}
+      action={<AddButton onClick={() => setRows([...rows, newRow()])} />}
     >
       {rows.map((row, index) => {
         const masked = isMasked(row);
@@ -87,7 +84,6 @@ export function KeyValueList({
                 onChange={(event) =>
                   change(row.id, { name: event.target.value, masked: masked || undefined })
                 }
-                disabled={disabled}
                 placeholder={namePlaceholder}
                 className={cn(theme.forms.compact.input, 'w-1/3 min-w-0 font-mono')}
               />
@@ -99,7 +95,6 @@ export function KeyValueList({
                   aria-label={`Value of ${label}`}
                   value={row.value}
                   onChange={(event) => change(row.id, { value: event.target.value })}
-                  disabled={disabled}
                   placeholder="value"
                   className={cn(
                     theme.forms.compact.input,
@@ -125,7 +120,6 @@ export function KeyValueList({
               <RemoveButton
                 label={`Remove ${label}`}
                 onClick={() => update(rows.filter((other) => other.id !== row.id))}
-                disabled={disabled}
               />
             </div>
             {taken && (

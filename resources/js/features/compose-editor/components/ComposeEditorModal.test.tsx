@@ -599,6 +599,79 @@ describe('health checks', () => {
   });
 });
 
+describe('health check timing', () => {
+  const openCheck = (healthcheck: Record<string, unknown>) =>
+    openEditor({ services: { api: { image: 'a', healthcheck } } });
+
+  it('changes a number and keeps the unit in the file', async () => {
+    const changes = await openCheck({ test: 'check', interval: '2m', timeout: '500ms' });
+    type(screen.getByLabelText('Interval'), '3');
+    expect((screen.getByLabelText('Timeout unit') as HTMLSelectElement).value).toBe('ms');
+    expect((await changes()).service_changes?.api.healthcheck).toEqual({
+      test: ['CMD-SHELL', 'check'],
+      interval: '3m',
+      timeout: '500ms',
+    });
+  });
+
+  it('sets the interval used while the container starts', async () => {
+    const changes = await openCheck({ test: 'check', start_period: '1m30s' });
+    expect(valueInput('1m30s')).toBeTruthy();
+    type(screen.getByLabelText('Start Interval'), '2');
+    expect((await changes()).service_changes?.api.healthcheck).toEqual({
+      test: ['CMD-SHELL', 'check'],
+      start_period: '1m30s',
+      start_interval: '2s',
+    });
+  });
+});
+
+describe('settings the editor does not offer', () => {
+  it('are named, and never sent', async () => {
+    const changes = await openEditor({
+      services: {
+        api: { image: 'a', container_name: 'x', env_file: '.env', user: '1000', secrets: ['s'] },
+        db: { image: 'b' },
+      },
+    });
+    expect(screen.getByText(/Also set in the file/).textContent).toContain(
+      'container_name, env_file, secrets, user'
+    );
+    type(valueInput('a'), 'a:2');
+    press('db');
+    expect(screen.queryByText(/Also set in the file/)).toBeNull();
+    expect((await changes()).service_changes).toEqual({ api: { image: 'a:2' } });
+  });
+});
+
+describe('while a save is running', () => {
+  it('nothing can be changed, but other services can be looked at', async () => {
+    renderEditor({
+      [`GET ${url}`]: composeReply({
+        services: { api: { image: 'a' }, db: { image: 'b' } },
+        networks: { back: null },
+      }),
+      [`PATCH ${url}`]: () => new Promise<never>(() => {}) as unknown as ApiReply,
+    });
+    await screen.findByRole('button', { name: 'Add service' });
+    type(valueInput('a'), 'a:2');
+    press('Preview Changes');
+    press('Save All Changes');
+    openTab('Services');
+    press('db');
+    await waitFor(() => expect(valueInput('b').matches(':disabled')).toBe(true));
+    const isBlocked = (name: string) => screen.getByRole('button', { name }).matches(':disabled');
+    expect(['Add service', 'Rename service db', 'Remove service db'].map(isBlocked)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    openTab('Networks');
+    expect(isBlocked('Remove back')).toBe(true);
+    expect(screen.getByPlaceholderText('New network name').matches(':disabled')).toBe(true);
+  });
+});
+
 describe('service networks', () => {
   it('accepts an IPv6 address and keeps the priority', async () => {
     const changes = await openEditor({

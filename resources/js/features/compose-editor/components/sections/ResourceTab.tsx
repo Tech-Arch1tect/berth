@@ -5,6 +5,7 @@ import { TextField } from '../../../../shared/components/TextField';
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import type { ResourceConfigs, ResourceKind } from '../../types';
+import { without } from '../../utils/fields';
 import { useComposeEditor } from '../ComposeEditorProvider';
 import { Disclosure, RemoveButton } from '../primitives/FieldSection';
 import { NetworkFields, SourceFields, VolumeFields } from './resourceFields';
@@ -16,12 +17,7 @@ const NAMES: Record<ResourceKind, string> = {
   configs: 'config',
 };
 
-interface ResourceTabProps {
-  kind: ResourceKind;
-  disabled: boolean;
-}
-
-export function ResourceTab({ kind, disabled }: ResourceTabProps) {
+export function ResourceTab({ kind }: { kind: ResourceKind }) {
   const { getResources, setResources } = useComposeEditor();
   const [newName, setNewName] = useState('');
   const [error, setError] = useState<string>();
@@ -60,7 +56,6 @@ export function ResourceTab({ kind, disabled }: ResourceTabProps) {
             }}
             error={error}
             placeholder={`New ${noun} name`}
-            disabled={disabled}
           />
         </div>
         <Button
@@ -68,7 +63,7 @@ export function ResourceTab({ kind, disabled }: ResourceTabProps) {
           tone="primary"
           icon={PlusIcon}
           className="mt-1 shrink-0"
-          disabled={disabled || !newName.trim()}
+          disabled={!newName.trim()}
         >
           Add {title}
         </Button>
@@ -92,11 +87,7 @@ export function ResourceTab({ kind, disabled }: ResourceTabProps) {
           action={
             <RemoveButton
               label={`Remove ${name}`}
-              onClick={() => {
-                const { [name]: _, ...rest } = resources;
-                setResources(kind, rest);
-              }}
-              disabled={disabled}
+              onClick={() => setResources(kind, without(resources, name))}
             />
           }
         >
@@ -105,7 +96,6 @@ export function ResourceTab({ kind, disabled }: ResourceTabProps) {
             name={name}
             config={resources[name]}
             onChange={(config) => setResources(kind, { ...resources, [name]: config })}
-            disabled={disabled}
           />
         </Disclosure>
       ))}
@@ -128,7 +118,6 @@ interface ResourceFieldsProps {
   name: string;
   config: ResourceConfig;
   onChange: (config: ResourceConfig) => void;
-  disabled: boolean;
 }
 
 function ResourceFields({ kind, ...fields }: ResourceFieldsProps) {

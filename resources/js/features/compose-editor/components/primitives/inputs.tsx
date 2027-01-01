@@ -3,11 +3,10 @@ import { SelectField, TextField } from '../../../../shared/components/TextField'
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import { hasEnvVars } from '../../utils/composeNormaliser';
+import type { FieldProps } from '../../utils/fields';
 
-interface InputProps<T> {
+interface InputProps<T> extends FieldProps<T> {
   label: string;
-  value: T | undefined;
-  onChange: (value: T | undefined) => void;
   hint?: string;
   labelClassName?: string;
   placeholder?: string;
@@ -24,7 +23,7 @@ export function TextInput({
     <TextField
       {...input}
       compact
-      mono={mono || hasEnvVars(value)}
+      mono={mono || hasEnvVars(value ?? '')}
       value={value ?? ''}
       onChange={(next) => onChange(next || undefined)}
     />
@@ -42,7 +41,7 @@ export function NumberInput({
       {...input}
       compact
       type="number"
-      value={value === undefined ? '' : String(value)}
+      value={String(value ?? '')}
       onChange={(next) => onChange(next === '' ? undefined : Number(next))}
     />
   );
@@ -71,14 +70,16 @@ export function SelectInput({
   );
 }
 
-interface UnitInputProps extends Omit<InputProps<string>, 'hint' | 'labelClassName'> {
+interface UnitInputProps extends FieldProps<string> {
+  label: string;
+  placeholder?: string;
   units: Record<string, string>;
   defaultUnit: string;
   toUnit: (written: string) => string;
 }
 
 function UnitInput({ units, defaultUnit, toUnit, ...input }: UnitInputProps) {
-  const { label, value, onChange, disabled } = input;
+  const { label, value, onChange } = input;
   const [emptyUnit, setEmptyUnit] = useState(defaultUnit);
   const [, amount, written] = value?.match(/^(\d*\.?\d+)([a-zµ]*)$/i) ?? [];
   const unit = amount === undefined ? emptyUnit : toUnit(written);
@@ -95,7 +96,6 @@ function UnitInput({ units, defaultUnit, toUnit, ...input }: UnitInputProps) {
           min={0}
           step="any"
           placeholder={input.placeholder}
-          disabled={disabled}
           value={amount ?? ''}
           onChange={(next) => {
             setEmptyUnit(unit);
@@ -106,7 +106,6 @@ function UnitInput({ units, defaultUnit, toUnit, ...input }: UnitInputProps) {
       <select
         aria-label={`${label} unit`}
         value={unit}
-        disabled={disabled}
         onChange={(event) => {
           setEmptyUnit(event.target.value);
           if (amount !== undefined) onChange(`${amount}${event.target.value}`);

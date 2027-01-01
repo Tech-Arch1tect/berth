@@ -95,7 +95,9 @@ export function ServicesTab({ selected, onSelect, disabled, ...stack }: Services
 
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-zinc-200 pt-4 dark:border-zinc-700 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
         {shown ? (
-          <ServiceEditor key={shown} name={shown} disabled={disabled} {...stack} />
+          <fieldset disabled={disabled} className="min-w-0">
+            <ServiceEditor key={shown} name={shown} {...stack} />
+          </fieldset>
         ) : (
           <p className={theme.text.muted}>No services yet. Add one to start.</p>
         )}

@@ -39,7 +39,6 @@ export function FieldSection({ title, action, empty, hint, nested, children }: F
 
 interface ActionProps {
   onClick: () => void;
-  disabled?: boolean;
 }
 
 export function AddButton({ label = 'Add', ...button }: ActionProps & { label?: string }) {
@@ -77,17 +76,15 @@ interface AddSelectProps {
   label: string;
   options: string[];
   onAdd: (option: string) => void;
-  disabled?: boolean;
 }
 
-export function AddSelect({ label, options, onAdd, disabled }: AddSelectProps) {
+export function AddSelect({ label, options, onAdd }: AddSelectProps) {
   if (options.length === 0) return null;
   return (
     <select
       aria-label={label}
       value=""
       onChange={(event) => onAdd(event.target.value)}
-      disabled={disabled}
       className={theme.forms.compact.selectSmall}
     >
       <option value="" disabled>

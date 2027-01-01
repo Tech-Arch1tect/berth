@@ -1,15 +1,12 @@
 import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
-import { DependsOnChange } from '../../types';
+import type { DependsOnConfig } from '../../types';
+import { without, type FieldProps } from '../../utils/fields';
 import { AddSelect, FieldSection, RemoveButton } from '../primitives/FieldSection';
 import { SelectInput } from '../primitives/inputs';
 
-interface DependsOnFieldProps {
-  dependsOn: Record<string, DependsOnChange>;
-  availableServices: string[];
-  currentService: string;
-  onChange: (dependsOn: Record<string, DependsOnChange>) => void;
-  disabled?: boolean;
+interface DependsOnFieldProps extends FieldProps<Record<string, DependsOnConfig>> {
+  services: string[];
 }
 
 const CONDITIONS = {
@@ -18,14 +15,11 @@ const CONDITIONS = {
   service_completed_successfully: 'Service Completed Successfully',
 };
 
-export function DependsOnField({
-  dependsOn,
-  availableServices,
-  currentService,
-  onChange,
-  disabled,
-}: DependsOnFieldProps) {
+export function DependsOnField({ value, onChange, services }: DependsOnFieldProps) {
+  const dependsOn = value ?? {};
   const names = Object.keys(dependsOn).sort();
+  const set = (name: string, condition = 'service_started') =>
+    onChange({ ...dependsOn, [name]: { ...dependsOn[name], condition } });
 
   return (
     <FieldSection
@@ -34,9 +28,8 @@ export function DependsOnField({
       action={
         <AddSelect
           label="Add dependency"
-          options={availableServices.filter((name) => name !== currentService && !dependsOn[name])}
-          onAdd={(name) => onChange({ ...dependsOn, [name]: { condition: 'service_started' } })}
-          disabled={disabled}
+          options={services.filter((name) => !dependsOn[name])}
+          onAdd={set}
         />
       }
     >
@@ -47,20 +40,13 @@ export function DependsOnField({
               label={name}
               labelClassName={cn('mb-1 block font-mono text-sm', theme.text.standard)}
               value={dependsOn[name].condition ?? 'service_started'}
-              onChange={(condition) =>
-                onChange({ ...dependsOn, [name]: { ...dependsOn[name], condition } })
-              }
+              onChange={(condition) => set(name, condition)}
               options={CONDITIONS}
-              disabled={disabled}
             />
           </div>
           <RemoveButton
             label={`Remove dependency on ${name}`}
-            onClick={() => {
-              const { [name]: _, ...rest } = dependsOn;
-              onChange(rest);
-            }}
-            disabled={disabled}
+            onClick={() => onChange(without(dependsOn, name))}
           />
         </div>
       ))}

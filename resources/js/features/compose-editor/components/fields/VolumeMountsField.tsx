@@ -1,26 +1,20 @@
 import { useId } from 'react';
-import { ComposeVolumeMount } from '../../types';
+import type { ComposeVolumeMount } from '../../types';
+import { fieldsOf, removeAt, replaceAt, type FieldProps } from '../../utils/fields';
 import { EntryCard } from '../primitives/EntryCard';
 import { AddButton, FieldSection } from '../primitives/FieldSection';
 import { SelectInput, TextInput } from '../primitives/inputs';
 
-interface VolumeMountsFieldProps {
-  volumes: ComposeVolumeMount[];
-  availableVolumes: string[];
-  onChange: (volumes: ComposeVolumeMount[]) => void;
-  disabled?: boolean;
+interface VolumeMountsFieldProps extends FieldProps<ComposeVolumeMount[]> {
+  available: string[];
 }
 
 const VOLUME_TYPES = { bind: 'Bind Mount', volume: 'Named Volume', tmpfs: 'Tmpfs' };
 const ACCESS = { rw: 'Read/Write', ro: 'Read Only' };
 
-export function VolumeMountsField({
-  volumes,
-  availableVolumes,
-  onChange,
-  disabled,
-}: VolumeMountsFieldProps) {
+export function VolumeMountsField({ value, onChange, available }: VolumeMountsFieldProps) {
   const suggestionsId = useId();
+  const volumes = value ?? [];
 
   return (
     <FieldSection
@@ -30,29 +24,24 @@ export function VolumeMountsField({
         <AddButton
           label="Add Volume"
           onClick={() => onChange([...volumes, { type: 'bind', source: '', target: '' }])}
-          disabled={disabled}
         />
       }
     >
       <datalist id={suggestionsId}>
-        {availableVolumes.map((name) => (
+        {available.map((name) => (
           <option key={name} value={name} />
         ))}
       </datalist>
       {volumes.map((volume, index) => {
-        const update = (updates: Partial<ComposeVolumeMount>) =>
-          onChange(
-            volumes.map((other, i) =>
-              i === index ? { ...volume, ...updates, rawValue: undefined } : other
-            )
-          );
+        const update = (changes: Partial<ComposeVolumeMount>) =>
+          onChange(replaceAt(volumes, index, { ...volume, ...changes, rawValue: undefined }));
+        const field = fieldsOf(volume, update);
         return (
           <EntryCard
             key={index}
             written={volume.rawValue}
             removeLabel={`Remove volume ${volume.target}`}
-            onRemove={() => onChange(volumes.filter((_, i) => i !== index))}
-            disabled={disabled}
+            onRemove={() => onChange(removeAt(volumes, index))}
           >
             <SelectInput
               label="Type"
@@ -61,31 +50,21 @@ export function VolumeMountsField({
                 update({ type, ...(type === 'tmpfs' && { source: '' }) })
               }
               options={VOLUME_TYPES}
-              disabled={disabled}
             />
             {volume.type !== 'tmpfs' && (
               <TextInput
                 label="Source"
-                value={volume.source}
-                onChange={(source = '') => update({ source })}
+                {...field('source', '')}
                 list={volume.type === 'volume' ? suggestionsId : undefined}
                 placeholder={volume.type === 'bind' ? './data or ${VAR}' : 'volume-name or ${VAR}'}
-                disabled={disabled}
               />
             )}
-            <TextInput
-              label="Target"
-              value={volume.target}
-              onChange={(target = '') => update({ target })}
-              placeholder="/app/data"
-              disabled={disabled}
-            />
+            <TextInput label="Target" {...field('target', '')} placeholder="/app/data" />
             <SelectInput
               label="Access"
               value={volume.read_only ? 'ro' : 'rw'}
               onChange={(access) => update({ read_only: access === 'ro' })}
               options={ACCESS}
-              disabled={disabled}
             />
           </EntryCard>
         );
