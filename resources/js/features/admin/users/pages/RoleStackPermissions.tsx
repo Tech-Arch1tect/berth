@@ -1,11 +1,8 @@
 import { useParams } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
-import { Breadcrumb } from '../../../../shared/components/Breadcrumb';
-import { EmptyState } from '../../../../shared/components/EmptyState';
-import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
+import { AdminPage } from '../../../../shared/components/AdminPage';
+import { Banner } from '../../../../shared/components/Banner';
 import { PermissionScopeEditor } from '../../../../shared/components/PermissionScopeEditor';
-import { useDocumentTitle } from '../../../../shared/hooks/useDocumentTitle';
-import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { OPERATOR_PRESET, READ_ONLY_PRESET } from '../../../../shared/utils/permissionScopes';
 import type { ScopeEntry } from '../../../../shared/utils/permissionScopes';
 import {
@@ -24,107 +21,80 @@ const PATTERN_EXAMPLES = [
 ];
 
 export default function RoleStackPermissions() {
-  useDocumentTitle('Stack Permissions');
   const queryClient = useQueryClient();
   const params = useParams({ strict: false }) as { roleid?: string };
-  const roleid = Number(params.roleid);
+  const roleId = Number(params.roleid);
 
-  const query = useGetApiV1AdminRolesRoleIdStackPermissions(roleid, {
-    query: { enabled: Number.isFinite(roleid) && roleid > 0 },
+  const query = useGetApiV1AdminRolesRoleIdStackPermissions(roleId, {
+    query: { enabled: Number.isFinite(roleId) && roleId > 0 },
   });
   const replaceRules = usePutApiV1AdminRolesRoleIdStackPermissions();
 
-  if (query.isLoading) {
-    return <LoadingSpinner size="lg" text="Loading role..." fullScreen />;
-  }
-
   const data = query.data?.data;
-  const role = data?.role;
+  const permissions = data?.permissions ?? [];
+  const offered = permissions.filter((permission) => !permission.is_api_key_only);
 
-  const renderEditor = () => {
-    if (!data || !role) {
-      return (
-        <EmptyState
-          title="Stack permissions could not be loaded"
-          description={messageFromApiError(query.error, 'The role could not be loaded.')}
-          variant="error"
-        />
-      );
-    }
-
-    const permissions = data.permissions.filter((permission) => !permission.is_api_key_only);
-    const nameById = new Map(
-      data.permissions.map((permission) => [permission.id, permission.name])
-    );
-    const idByName = new Map(permissions.map((permission) => [permission.name, permission.id]));
-    const savedEntries: ScopeEntry[] = data.permissionRules.map((rule) => ({
-      serverId: rule.server_id,
-      stackPattern: rule.stack_pattern,
-      permission: nameById.get(rule.permission_id) ?? `permission #${rule.permission_id}`,
-    }));
-
-    const save = async (entries: ScopeEntry[]) => {
-      await replaceRules.mutateAsync({
-        roleId: role.id,
-        data: {
-          rules: entries.map((entry) => ({
-            server_id: entry.serverId ?? 0,
-            permission_id: idByName.get(entry.permission) ?? 0,
-            stack_pattern: entry.stackPattern,
-          })),
-        },
-      });
-      await queryClient.invalidateQueries({
-        queryKey: getGetApiV1AdminRolesRoleIdStackPermissionsQueryKey(roleid),
-      });
-    };
-
-    return (
-      <PermissionScopeEditor
-        savedEntries={savedEntries}
-        permissions={permissions.map(({ name, description }) => ({ name, description }))}
-        servers={data.servers.map(({ id, name }) => ({ id, name }))}
-        allowAllServers={false}
-        presets={ROLE_PRESETS}
-        denialReason={() => null}
-        onSave={save}
-        emptyDescription="Members of this role cannot see any stacks yet. Add a scope to grant permissions on a server."
-      />
-    );
+  const save = async (entries: ScopeEntry[]) => {
+    await replaceRules.mutateAsync({
+      roleId,
+      data: {
+        rules: entries.map((entry) => ({
+          server_id: entry.serverId ?? 0,
+          permission_id: offered.find(({ name }) => name === entry.permission)?.id ?? 0,
+          stack_pattern: entry.stackPattern,
+        })),
+      },
+    });
+    await queryClient.invalidateQueries({
+      queryKey: getGetApiV1AdminRolesRoleIdStackPermissionsQueryKey(roleId),
+    });
   };
 
   return (
-    <div className="h-full overflow-auto">
-      <div className="max-w-5xl mx-auto px-4 py-6 sm:px-6 lg:px-8">
-        <Breadcrumb
-          homeHref="/admin/roles"
-          items={[{ label: 'Roles', href: '/admin/roles' }, { label: role?.name ?? 'Role' }]}
-        />
-
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold sm:text-3xl text-strong">Stack Permissions</h1>
-          {role && (
-            <p className="mt-1 text-sm text-subtle">
-              Each card grants the <strong>{role.name}</strong> role permissions on one server, for
-              stacks matching its pattern.
-            </p>
-          )}
-        </div>
-
-        {renderEditor()}
-
-        <div className="mt-6 rounded-lg p-4 border surface-info border-info">
-          <h3 className="text-sm font-medium mb-2 text-info-strong">Pattern Examples</h3>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-info">
+    <AdminPage
+      title="Stack Permissions"
+      breadcrumb={[{ label: 'Roles', href: '/admin/roles' }, { label: data?.role.name ?? 'Role' }]}
+      description={
+        data && (
+          <>
+            Each card grants the <strong>{data.role.name}</strong> role permissions on one server,
+            for stacks matching its pattern.
+          </>
+        )
+      }
+      query={query}
+    >
+      <div className="max-w-5xl space-y-6">
+        {data && (
+          <PermissionScopeEditor
+            savedEntries={data.permissionRules.map((rule) => ({
+              serverId: rule.server_id,
+              stackPattern: rule.stack_pattern,
+              permission:
+                permissions.find(({ id }) => id === rule.permission_id)?.name ??
+                `permission #${rule.permission_id}`,
+            }))}
+            permissions={offered}
+            servers={data.servers}
+            allowAllServers={false}
+            presets={ROLE_PRESETS}
+            denialReason={() => null}
+            onSave={save}
+            emptyDescription="Members of this role cannot see any stacks yet. Add a scope to grant permissions on a server."
+          />
+        )}
+        <Banner tone="info">
+          <h3 className="mb-2 font-medium">Pattern Examples</h3>
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
             {PATTERN_EXAMPLES.map(([pattern, meaning]) => (
               <span key={pattern}>
-                <code className="px-1 rounded surface-code">{pattern}</code> {meaning}
+                <code className="rounded px-1 surface-code">{pattern}</code> {meaning}
               </span>
             ))}
           </div>
-          <p className="mt-2 text-xs text-info">Pattern matching is case-insensitive.</p>
-        </div>
+          <p className="mt-2 text-xs">Pattern matching is case-insensitive.</p>
+        </Banner>
       </div>
-    </div>
+    </AdminPage>
   );
 }

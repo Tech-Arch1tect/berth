@@ -1,9 +1,13 @@
 import { useState } from 'react';
 import { useBlocker } from '@tanstack/react-router';
 import { PlusIcon, ShieldCheckIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { cn } from '../utils/cn';
+import { Banner } from './Banner';
+import { Button } from './Button';
 import { ConfirmationModal } from './ConfirmationModal';
+import { Section } from './Details';
 import { EmptyState } from './EmptyState';
+import { SelectField, TextField } from './TextField';
+import { ToggleTile } from './ToggleTile';
 import { fieldErrorsFromApiError, messageFromApiError } from '../utils/api-errors';
 import {
   PERMISSION_GROUPS,
@@ -12,20 +16,19 @@ import {
   diffEntries,
   draftFromEntries,
   entriesFromDraft,
+  entryKey,
   failedEntryMessages,
   newScopeCard,
   permissionGroup,
-  stackPatternError,
 } from '../utils/permissionScopes';
 import type {
   DenialReason,
   PermissionPreset,
   ScopeCard,
-  ScopeDraft,
   ScopeEntry,
 } from '../utils/permissionScopes';
 
-export interface PermissionOption {
+interface PermissionOption {
   name: string;
   description: string;
 }
@@ -33,6 +36,73 @@ export interface PermissionOption {
 export interface ServerOption {
   id: number;
   name: string;
+}
+
+interface PermissionTilesProps {
+  serverId: number | null;
+  options: PermissionOption[];
+  ticked: string[];
+  denialReason: DenialReason;
+  onChange: (ticked: string[]) => void;
+}
+
+function PermissionTiles({
+  serverId,
+  options,
+  ticked,
+  denialReason,
+  onChange,
+}: PermissionTilesProps) {
+  const unlisted = ticked.filter((name) => !options.some((option) => option.name === name));
+  const all = [...options, ...unlisted.map((name) => ({ name, description: '' }))];
+  const groups = PERMISSION_GROUPS.map((group) => ({
+    group,
+    inGroup: all.filter((option) => permissionGroup(option.name) === group),
+  })).filter(({ inGroup }) => inGroup.length > 0);
+  const grouped = groups.length > 1;
+
+  return (
+    <div className="space-y-4 px-4 py-3">
+      {groups.map(({ group, inGroup }) => {
+        const tiles = (
+          <div
+            key={group}
+            role="group"
+            aria-label={grouped ? group : undefined}
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
+          >
+            {inGroup.map(({ name, description }) => {
+              const selected = ticked.includes(name);
+              const reason = denialReason(serverId, name);
+              return (
+                <ToggleTile
+                  key={name}
+                  mono
+                  label={name}
+                  description={description}
+                  warning={reason}
+                  selected={selected}
+                  disabled={!selected && reason !== null}
+                  onToggle={() =>
+                    onChange(
+                      selected ? ticked.filter((other) => other !== name) : [...ticked, name]
+                    )
+                  }
+                />
+              );
+            })}
+          </div>
+        );
+        return grouped ? (
+          <Section key={group} title={group}>
+            {tiles}
+          </Section>
+        ) : (
+          tiles
+        );
+      })}
+    </div>
+  );
 }
 
 interface PermissionScopeEditorProps {
@@ -63,10 +133,12 @@ export function PermissionScopeEditor({
   onSave,
   emptyDescription,
 }: PermissionScopeEditorProps) {
-  const accountWideNames = accountWidePermissions.map((permission) => permission.name);
-  const [draft, setDraft] = useState<ScopeDraft>(() =>
-    draftFromEntries(savedEntries, accountWideNames)
-  );
+  const savedDraft = () =>
+    draftFromEntries(
+      savedEntries,
+      accountWidePermissions.map((permission) => permission.name)
+    );
+  const [draft, setDraft] = useState(savedDraft);
   const [presetNotes, setPresetNotes] = useState<Record<string, string>>({});
   const [saveError, setSaveError] = useState<SaveError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -89,45 +161,28 @@ export function PermissionScopeEditor({
       ? 'All servers'
       : (servers.find((server) => server.id === serverId)?.name ?? `Server #${serverId}`);
 
-  const updateCard = (id: string, update: (card: ScopeCard) => ScopeCard) =>
-    setDraft((prev) => ({
-      ...prev,
-      cards: prev.cards.map((card) => (card.id === id ? update(card) : card)),
-    }));
-
-  const toggle = (list: string[], permission: string) =>
-    list.includes(permission) ? list.filter((name) => name !== permission) : [...list, permission];
-
+  const setCards = (update: (cards: ScopeCard[]) => ScopeCard[]) =>
+    setDraft((prev) => ({ ...prev, cards: update(prev.cards) }));
+  const patchCard = (id: string, patch: Partial<ScopeCard>) =>
+    setCards((cards) => cards.map((card) => (card.id === id ? { ...card, ...patch } : card)));
   const addCard = () =>
-    setDraft((prev) => ({
-      ...prev,
-      cards: [...prev.cards, newScopeCard(allowAllServers ? null : (servers[0]?.id ?? null))],
-    }));
-
-  const removeCard = (id: string) =>
-    setDraft((prev) => ({ ...prev, cards: prev.cards.filter((card) => card.id !== id) }));
+    setCards((cards) => [
+      ...cards,
+      newScopeCard(allowAllServers ? null : (servers[0]?.id ?? null)),
+    ]);
 
   const choosePreset = (card: ScopeCard, presetId: string) => {
     const preset = presets.find((candidate) => candidate.id === presetId);
     if (!preset) return;
-    const result = applyPreset(
-      card,
-      preset,
-      permissions.map((permission) => permission.name),
-      denialReason
-    );
-    updateCard(card.id, () => result.card);
-    setPresetNotes((prev) => ({
-      ...prev,
-      [card.id]:
-        result.skipped.length === 0
-          ? ''
-          : `Skipped: ${result.skipped.map((skip) => `${skip.permission} (${skip.reason})`).join(', ')}`,
-    }));
+    const offered = permissions.map((permission) => permission.name);
+    const { card: filled, skipped } = applyPreset(card, preset, offered, denialReason);
+    patchCard(card.id, { permissions: filled.permissions });
+    const names = skipped.map((skip) => `${skip.permission} (${skip.reason})`).join(', ');
+    setPresetNotes((prev) => ({ ...prev, [card.id]: names && `Skipped: ${names}` }));
   };
 
   const discard = () => {
-    setDraft(draftFromEntries(savedEntries, accountWideNames));
+    setDraft(savedDraft);
     setPresetNotes({});
     setSaveError(null);
   };
@@ -148,75 +203,6 @@ export function PermissionScopeEditor({
     }
   };
 
-  const renderTiles = (
-    idPrefix: string,
-    serverId: number | null,
-    options: PermissionOption[],
-    ticked: string[],
-    onToggle: (permission: string) => void
-  ) => {
-    const offered = options.map((option) => option.name);
-    const all = [
-      ...options,
-      ...ticked
-        .filter((name) => !offered.includes(name))
-        .map((name) => ({ name, description: '' })),
-    ];
-    const groups = PERMISSION_GROUPS.map((group) => ({
-      group,
-      inGroup: all.filter((option) => permissionGroup(option.name) === group),
-    })).filter(({ inGroup }) => inGroup.length > 0);
-    return groups.map(({ group, inGroup }) => {
-      const headingId = groups.length > 1 ? `${idPrefix}-${group}` : undefined;
-      return (
-        <div key={group}>
-          {headingId && (
-            <h4
-              id={headingId}
-              className="mb-2 text-xs font-semibold uppercase tracking-wide text-subtle"
-            >
-              {group}
-            </h4>
-          )}
-          <div
-            role="group"
-            aria-labelledby={headingId}
-            className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
-          >
-            {inGroup.map((option) => {
-              const isTicked = ticked.includes(option.name);
-              const reason = denialReason(serverId, option.name);
-              const locked = !isTicked && reason !== null;
-              return (
-                <button
-                  key={option.name}
-                  type="button"
-                  aria-pressed={isTicked}
-                  disabled={locked}
-                  title={reason ?? option.description}
-                  onClick={() => onToggle(option.name)}
-                  className={cn(
-                    'min-h-[44px] tile',
-                    isTicked ? 'tile-active' : 'tile-inactive',
-                    locked ? 'tile-disabled' : 'cursor-pointer'
-                  )}
-                >
-                  <span className="block font-mono text-xs font-medium break-words">
-                    {option.name}
-                  </span>
-                  {option.description && (
-                    <span className="mt-1 block text-xs opacity-70">{option.description}</span>
-                  )}
-                  {reason && <span className="mt-1 block text-xs text-warning">{reason}</span>}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      );
-    });
-  };
-
   const showAccountWide = accountWidePermissions.length > 0;
   const nothingToShow = draft.cards.length === 0 && !showAccountWide;
 
@@ -233,13 +219,96 @@ export function PermissionScopeEditor({
               Admin permissions apply to the whole installation, not to a server or stack.
             </p>
           </div>
-          <div className="space-y-4 px-4 py-3">
-            {renderTiles('account-wide', null, accountWidePermissions, draft.accountWide, (name) =>
-              setDraft((prev) => ({ ...prev, accountWide: toggle(prev.accountWide, name) }))
-            )}
-          </div>
+          <PermissionTiles
+            serverId={null}
+            options={accountWidePermissions}
+            ticked={draft.accountWide}
+            denialReason={denialReason}
+            onChange={(accountWide) => setDraft((prev) => ({ ...prev, accountWide }))}
+          />
         </section>
       )}
+
+      {draft.cards.map((card) => {
+        const place = `${serverLabel(card.serverId)}, stacks ${card.stackPattern}`;
+        const serverMissing = card.serverId === null && !allowAllServers;
+        const unlistedServer =
+          card.serverId !== null && !servers.some((server) => server.id === card.serverId);
+        return (
+          <section
+            key={card.id}
+            aria-label={place}
+            className="surface-panel overflow-hidden rounded-lg"
+          >
+            <div className="flex flex-wrap items-start gap-3 border-b px-4 py-3 section-divider">
+              <div className="min-w-[10rem] flex-1">
+                <SelectField
+                  label="Server"
+                  value={card.serverId ?? ''}
+                  error={serverMissing ? errors[card.id] : undefined}
+                  onChange={(id) => patchCard(card.id, { serverId: id === '' ? null : Number(id) })}
+                >
+                  {allowAllServers && <option value="">All servers</option>}
+                  {serverMissing && <option value="">Choose a server</option>}
+                  {unlistedServer && (
+                    <option value={card.serverId ?? ''}>{serverLabel(card.serverId)}</option>
+                  )}
+                  {servers.map((server) => (
+                    <option key={server.id} value={server.id}>
+                      {server.name}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+              <div className="min-w-[10rem] flex-1">
+                <TextField
+                  label="Stack pattern"
+                  mono
+                  placeholder="prod-*"
+                  value={card.stackPattern}
+                  error={serverMissing ? undefined : errors[card.id]}
+                  onChange={(stackPattern) => patchCard(card.id, { stackPattern })}
+                />
+              </div>
+              {presets.length > 0 && (
+                <div className="min-w-[10rem]">
+                  <SelectField
+                    label="Preset"
+                    value=""
+                    onChange={(presetId) => choosePreset(card, presetId)}
+                  >
+                    <option value="">Choose a preset</option>
+                    {presets.map((preset) => (
+                      <option key={preset.id} value={preset.id}>
+                        {preset.label}
+                      </option>
+                    ))}
+                  </SelectField>
+                </div>
+              )}
+              <Button
+                tone="danger"
+                icon={TrashIcon}
+                aria-label={`Remove ${place}`}
+                className="sm:mt-8"
+                onClick={() => setCards((cards) => cards.filter((other) => other.id !== card.id))}
+              >
+                Remove
+              </Button>
+            </div>
+            {presetNotes[card.id] && (
+              <p className="px-4 pt-3 text-sm text-muted">{presetNotes[card.id]}</p>
+            )}
+            <PermissionTiles
+              serverId={card.serverId}
+              options={permissions}
+              ticked={card.permissions}
+              denialReason={denialReason}
+              onChange={(ticked) => patchCard(card.id, { permissions: ticked })}
+            />
+          </section>
+        );
+      })}
 
       {nothingToShow ? (
         <EmptyState
@@ -250,163 +319,43 @@ export function PermissionScopeEditor({
           action={{ label: 'Add scope', onClick: addCard }}
         />
       ) : (
-        draft.cards.map((card) => {
-          const knownServer =
-            card.serverId === null || servers.some((server) => server.id === card.serverId);
-          const patternInvalid = stackPatternError(card.stackPattern) !== null;
-          return (
-            <section
-              key={card.id}
-              aria-label={`${serverLabel(card.serverId)}, stacks ${card.stackPattern}`}
-              className="surface-panel overflow-hidden rounded-lg"
-            >
-              <div className="flex flex-wrap items-end gap-3 border-b px-4 py-3 section-divider">
-                <div className="min-w-[10rem] flex-1">
-                  <label htmlFor={`${card.id}-server`} className="form-label">
-                    Server
-                  </label>
-                  <select
-                    id={`${card.id}-server`}
-                    value={card.serverId ?? ''}
-                    onChange={(e) =>
-                      updateCard(card.id, (prev) => ({
-                        ...prev,
-                        serverId: e.target.value === '' ? null : Number(e.target.value),
-                      }))
-                    }
-                    className="mt-1 w-full form-select"
-                  >
-                    {allowAllServers ? (
-                      <option value="">All servers</option>
-                    ) : (
-                      card.serverId === null && <option value="">Choose a server</option>
-                    )}
-                    {!knownServer && card.serverId !== null && (
-                      <option value={card.serverId}>{serverLabel(card.serverId)}</option>
-                    )}
-                    {servers.map((server) => (
-                      <option key={server.id} value={server.id}>
-                        {server.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="min-w-[10rem] flex-1">
-                  <label htmlFor={`${card.id}-pattern`} className="form-label">
-                    Stack pattern
-                  </label>
-                  <input
-                    id={`${card.id}-pattern`}
-                    type="text"
-                    value={card.stackPattern}
-                    onChange={(e) =>
-                      updateCard(card.id, (prev) => ({ ...prev, stackPattern: e.target.value }))
-                    }
-                    aria-invalid={patternInvalid}
-                    className={cn(
-                      'mt-1 w-full font-mono text-sm form-input',
-                      patternInvalid && 'border-red-500!'
-                    )}
-                    placeholder="prod-*"
-                  />
-                </div>
-                {presets.length > 0 && (
-                  <div className="min-w-[10rem]">
-                    <label htmlFor={`${card.id}-preset`} className="form-label">
-                      Preset
-                    </label>
-                    <select
-                      id={`${card.id}-preset`}
-                      value=""
-                      onChange={(e) => choosePreset(card, e.target.value)}
-                      className="mt-1 w-full form-select"
-                    >
-                      <option value="">Choose a preset</option>
-                      {presets.map((preset) => (
-                        <option key={preset.id} value={preset.id}>
-                          {preset.label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => removeCard(card.id)}
-                  aria-label={`Remove ${serverLabel(card.serverId)}, stacks ${card.stackPattern}`}
-                  className="inline-flex min-h-[44px] items-center text-sm button-danger"
-                >
-                  <TrashIcon className="mr-1.5 h-4 w-4" />
-                  Remove
-                </button>
-              </div>
-              {errors[card.id] && (
-                <p className="px-4 pt-3 text-sm text-danger">{errors[card.id]}</p>
-              )}
-              {presetNotes[card.id] && (
-                <p className="px-4 pt-3 text-sm text-muted">{presetNotes[card.id]}</p>
-              )}
-              <div className="space-y-4 px-4 py-3">
-                {renderTiles(card.id, card.serverId, permissions, card.permissions, (name) =>
-                  updateCard(card.id, (prev) => ({
-                    ...prev,
-                    permissions: toggle(prev.permissions, name),
-                  }))
-                )}
-              </div>
-            </section>
-          );
-        })
-      )}
-
-      {!nothingToShow && (
-        <button
-          type="button"
-          onClick={addCard}
-          className="inline-flex min-h-[44px] items-center text-sm button-secondary"
-        >
-          <PlusIcon className="mr-1.5 h-4 w-4" />
+        <Button icon={PlusIcon} onClick={addCard}>
           Add scope
-        </button>
+        </Button>
       )}
 
       {saveError && (
-        <div role="alert" className="rounded-lg border p-4 surface-danger border-danger">
-          <p className="text-sm font-medium text-danger-strong">{saveError.message}</p>
-          {saveError.failures.length > 0 && (
-            <ul className="mt-2 list-disc pl-5 text-sm text-danger-strong">
-              {saveError.failures.map(({ entry, message }) => (
-                <li key={`${entry.serverId ?? '*'}|${entry.stackPattern}|${entry.permission}`}>
-                  {`${entry.permission} on ${serverLabel(entry.serverId)} (stacks ${entry.stackPattern}): ${message}`}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <Banner tone="danger">
+          <p className="font-medium">{saveError.message}</p>
+          <ul className="mt-2 list-disc pl-5 empty:hidden">
+            {saveError.failures.map(({ entry, message }) => (
+              <li key={entryKey(entry)}>
+                {`${entry.permission} on ${serverLabel(entry.serverId)} (stacks ${entry.stackPattern}): ${message}`}
+              </li>
+            ))}
+          </ul>
+        </Banner>
       )}
 
       {dirty && (
         <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 surface-panel">
           <p className="text-sm text-standard">
-            Unsaved changes: <span className="font-medium text-success">+{added.length}</span>{' '}
-            <span className="font-medium text-danger">
-              {'\u2212'}
-              {removed.length}
-            </span>
+            Unsaved changes: <span className="font-medium text-success">{`+${added.length}`}</span>{' '}
+            <span className="font-medium text-danger">{`\u2212${removed.length}`}</span>
             {hasErrors && <span className="ml-2 text-danger">Fix the marked cards to save.</span>}
           </p>
           <div className="flex gap-3">
-            <button type="button" onClick={discard} disabled={saving} className="button-secondary">
+            <Button onClick={discard} disabled={saving}>
               Discard
-            </button>
-            <button
-              type="button"
+            </Button>
+            <Button
+              tone="primary"
               onClick={() => void save()}
-              disabled={saving || hasErrors}
-              className="button-primary"
+              disabled={hasErrors}
+              pending={saving}
             >
-              {saving ? 'Saving...' : 'Save'}
-            </button>
+              Save
+            </Button>
           </div>
         </div>
       )}

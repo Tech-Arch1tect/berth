@@ -92,14 +92,9 @@ export function CreateApiKeyModal({ isOpen, onClose }: CreateApiKeyModalProps) {
   const validatePreset = (): string | null => {
     if (presetState.presetId === '') return null;
     if (!grantable) return 'Your grantable permissions are still loading';
-    if (
-      presetState.stackPatterns.some((pattern) => pattern.length > 0 && stackPatternError(pattern))
-    ) {
-      return 'Fix the highlighted stack patterns';
-    }
-    if (!presetState.stackPatterns.some((pattern) => pattern.length > 0)) {
-      return 'Add at least one stack pattern';
-    }
+    const patterns = presetState.stackPatterns.filter(Boolean);
+    if (patterns.some(stackPatternError)) return 'Fix the highlighted stack patterns';
+    if (patterns.length === 0) return 'Add at least one stack pattern';
     if (!presetState.allServers && presetState.serverIds.length === 0) {
       return 'Select at least one server';
     }
@@ -133,9 +128,8 @@ export function CreateApiKeyModal({ isOpen, onClose }: CreateApiKeyModalProps) {
         onSubmit={submit}
         pending={creation.isPending}
         error={
-          creation.error
-            ? messageFromApiError(creation.error, 'Failed to create the API key')
-            : null
+          presetError ??
+          (creation.error && messageFromApiError(creation.error, 'Failed to create the API key'))
         }
         title="Create API Key"
         submitLabel="Create"
@@ -155,7 +149,6 @@ export function CreateApiKeyModal({ isOpen, onClose }: CreateApiKeyModalProps) {
           skipped={skipped}
           onChange={setPresetState}
         />
-        {presetError && <p className="text-sm text-danger">{presetError}</p>}
       </FormModal>
     </>
   );

@@ -138,6 +138,60 @@ describe('API keys', () => {
     expect(screen.getByDisplayValue('brth_plainsecret')).toBeTruthy();
   });
 
+  const GRANTABLE = { 'GET /api/v1/api-keys/grantable-permissions': grantable };
+  const type = (label: string, value: string) =>
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+
+  it('grants a preset on the chosen servers and patterns only, and names what it left out', async () => {
+    const page = await open({
+      ...GRANTABLE,
+      [CREATE]: created,
+      'PUT /api/v1/api-keys/8/scopes': { body: { success: true, data: [] } },
+    });
+    startCreate();
+    type('Permissions', 'berth-code');
+    fireEvent.click(screen.getByLabelText('Individual servers'));
+    fireEvent.click(await screen.findByLabelText('edge'));
+    type('Stack pattern 1', 'web-*');
+    click('Add pattern');
+    type('Stack pattern 2', 'gone');
+    click('Add pattern');
+    type('Stack pattern 3', 'db');
+    click('Remove pattern 2');
+    fireEvent.click(screen.getByLabelText('Allow file editing'));
+    expect(screen.getByText('files.write: Not held on edge')).toBeTruthy();
+    submitForm();
+
+    await waitFor(() => expect(page.sent('PUT')).toHaveLength(1));
+    expect(page.sent('PUT')[0].body).toEqual({
+      scopes: ['stacks.read', 'files.read'].flatMap((permission) =>
+        ['web-*', 'db'].map((stack_pattern) => ({ server_id: 4, stack_pattern, permission }))
+      ),
+    });
+  });
+
+  it('creates no key while the chosen permissions are incomplete', async () => {
+    const page = await open(GRANTABLE);
+    startCreate();
+    type('Permissions', 'read-only');
+    fireEvent.click(screen.getByLabelText('Individual servers'));
+    await screen.findByLabelText('edge');
+
+    type('Stack pattern 1', 'bad pattern');
+    expect(screen.getByText(/^Only letters, numbers, dash/)).toBeTruthy();
+    submitForm();
+    expect(screen.getByText('Fix the highlighted stack patterns')).toBeTruthy();
+
+    type('Stack pattern 1', '');
+    submitForm();
+    expect(screen.getByText('Add at least one stack pattern')).toBeTruthy();
+
+    type('Stack pattern 1', '*');
+    submitForm();
+    expect(screen.getByText('Select at least one server')).toBeTruthy();
+    expect(page.sent('POST')).toHaveLength(0);
+  });
+
   it('shows why a key was refused, beside the field it names', async () => {
     await open({
       [CREATE]: serverError(400, 'validation failed', { name: 'name is already used' }),

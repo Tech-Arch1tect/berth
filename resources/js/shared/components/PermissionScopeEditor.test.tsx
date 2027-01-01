@@ -1,13 +1,16 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ComponentProps } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { ApiError } from '../../api/client';
 import { PermissionScopeEditor } from './PermissionScopeEditor';
 import type { ScopeEntry } from '../utils/permissionScopes';
 
-vi.mock('@tanstack/react-router', () => ({
-  useBlocker: () => ({ status: 'idle' }),
-}));
+const blocker = vi.hoisted(() => ({ status: 'idle', reset: vi.fn(), proceed: vi.fn() }));
+vi.mock('@tanstack/react-router', () => ({ useBlocker: () => blocker }));
 
+beforeEach(() => {
+  blocker.status = 'idle';
+});
 afterEach(cleanup);
 
 const permissions = [
@@ -21,7 +24,11 @@ const saved: ScopeEntry[] = [
   { serverId: 1, stackPattern: 'web-*', permission: 'files.write' },
 ];
 
-const renderEditor = (onSave: (entries: ScopeEntry[]) => Promise<unknown>, denied: string[] = []) =>
+const renderEditor = (
+  onSave: (entries: ScopeEntry[]) => Promise<unknown>,
+  denied: string[] = [],
+  props: Partial<ComponentProps<typeof PermissionScopeEditor>> = {}
+) =>
   render(
     <PermissionScopeEditor
       savedEntries={saved}
@@ -35,10 +42,15 @@ const renderEditor = (onSave: (entries: ScopeEntry[]) => Promise<unknown>, denie
       denialReason={(_, name) => (denied.includes(name) ? 'Not held' : null)}
       onSave={onSave}
       emptyDescription="Nothing yet"
+      {...props}
     />
   );
 
-const tile = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+const tile = (name: string) =>
+  screen.getByRole<HTMLButtonElement>('button', { name: new RegExp(`^${name}`) });
+const change = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const saveButton = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
 
 describe('PermissionScopeEditor', () => {
   it('saves the whole desired set after a change and shows the pending difference', async () => {
@@ -101,5 +113,99 @@ describe('PermissionScopeEditor', () => {
       screen.getByText('Another card already covers this server and stack pattern')
     ).toBeTruthy();
     expect((screen.getByText('Save') as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('moves a whole card to another server and pattern', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderEditor(onSave);
+    change('Server', '');
+    change('Stack pattern', 'prod-*');
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toEqual(
+      saved.map((entry) => ({ ...entry, serverId: null, stackPattern: 'prod-*' }))
+    );
+  });
+
+  it('ticks what a preset may grant, names what it skipped and saves nothing by itself', () => {
+    const onSave = vi.fn();
+    renderEditor(onSave, ['stacks.manage'], {
+      savedEntries: [],
+      presets: [{ id: 'ops', label: 'Operator', permissions: ['stacks.read', 'stacks.manage'] }],
+    });
+    expect(screen.getByText('Nothing yet')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Add scope' }));
+    change('Preset', 'ops');
+    expect(tile('stacks.read').getAttribute('aria-pressed')).toBe('true');
+    expect(tile('stacks.manage').getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByText('Skipped: stacks.manage (Not held)')).toBeTruthy();
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('puts everything back on discard, also a removed card', () => {
+    renderEditor(vi.fn());
+    fireEvent.click(screen.getByRole('button', { name: 'Remove alpha, stacks web-*' }));
+    expect(screen.getByText('\u22122')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(tile('files.write').getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+  });
+
+  it('refuses to save a pattern with characters that are not allowed', () => {
+    renderEditor(vi.fn());
+    change('Stack pattern', 'bad pattern');
+    expect(screen.getByText(/^Only letters, numbers, dash/)).toBeTruthy();
+    expect(screen.getByLabelText('Stack pattern').getAttribute('aria-invalid')).toBe('true');
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('asks for a server when all servers is not offered', () => {
+    renderEditor(vi.fn(), [], { savedEntries: [], servers: [], allowAllServers: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Add scope' }));
+    fireEvent.click(tile('stacks.read'));
+    expect(screen.getAllByText('Choose a server').length).toBe(2);
+    expect(saveButton().disabled).toBe(true);
+  });
+
+  it('keeps a saved server that is not offered any more', () => {
+    renderEditor(vi.fn(), [], { savedEntries: [{ ...saved[0], serverId: 9 }] });
+    const server = screen.getByLabelText<HTMLSelectElement>('Server');
+    expect(server.value).toBe('9');
+    expect(server.selectedOptions[0].text).toBe('Server #9');
+  });
+
+  it('saves admin permissions for the whole account, apart from the cards', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined);
+    renderEditor(onSave, [], {
+      accountWidePermissions: [{ name: 'admin.users.read', description: 'View users' }],
+    });
+    const accountWide = screen.getByRole('region', { name: 'Account-wide (admin)' });
+    fireEvent.click(within(accountWide).getByRole('button', { name: /^admin\.users\.read/ }));
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toEqual([
+      ...saved,
+      { serverId: null, stackPattern: '*', permission: 'admin.users.read' },
+    ]);
+  });
+
+  it('groups permissions by area and names each group', () => {
+    renderEditor(vi.fn(), [], {
+      permissions: [...permissions, { name: 'registries.manage', description: '' }],
+    });
+    const group = screen.getByRole('group', { name: 'Images and registries' });
+    expect(within(group).getAllByRole('button')).toHaveLength(1);
+    expect(
+      within(screen.getByRole('group', { name: 'Stacks' })).getAllByRole('button')
+    ).toHaveLength(2);
+  });
+
+  it('asks before leaving with unsaved changes', () => {
+    blocker.status = 'blocked';
+    renderEditor(vi.fn());
+    fireEvent.click(tile('stacks.manage'));
+    expect(screen.getByText('Leave the page and discard 1 unsaved change?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Discard and leave' }));
+    expect(blocker.proceed).toHaveBeenCalledTimes(1);
   });
 });
