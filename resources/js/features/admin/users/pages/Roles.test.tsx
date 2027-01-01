@@ -54,7 +54,7 @@ describe('Roles', () => {
   it('prefills an edit and saves to the same role', async () => {
     const page = await open({ 'PUT /api/v1/admin/roles/5': {} });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit role deployer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit deployer' }));
     expect(screen.getByLabelText<HTMLTextAreaElement>('Description').value).toBe(
       'deployer description'
     );
@@ -76,9 +76,7 @@ describe('Roles', () => {
 
   it('opens the stack permissions of the chosen role', async () => {
     await open();
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Manage stack permissions for role deployer' })
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Permissions deployer' }));
     expect(navigate).toHaveBeenCalledWith({
       to: '/admin/roles/$roleid/stack-permissions',
       params: { roleid: '5' },
@@ -88,7 +86,7 @@ describe('Roles', () => {
   it('deletes only after confirmation', async () => {
     const page = await open({ 'DELETE /api/v1/admin/roles/5': {} });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete role deployer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deployer' }));
     expect(page.sent('DELETE')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
 
@@ -106,7 +104,7 @@ describe('Roles', () => {
 
   it('shows why the server refused a delete', async () => {
     await open({ 'DELETE /api/v1/admin/roles/5': serverError(409, 'role is still assigned') });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete role deployer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete deployer' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('role is still assigned')).toBeTruthy();
   });

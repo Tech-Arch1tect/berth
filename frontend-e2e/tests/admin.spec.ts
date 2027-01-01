@@ -103,12 +103,12 @@ test.describe('admin servers page', () => {
     await auth.loginDirectly(admin);
     await page.goto('/admin/servers');
 
-    await page.getByRole('button', { name: 'Deactivate server toggle-target' }).click();
+    await page.getByRole('button', { name: 'Deactivate toggle-target' }).click();
     await expect(page.getByText(/deactivate toggle-target\?/i)).toBeVisible();
     await page.getByRole('button', { name: 'Deactivate', exact: true }).click();
     await expect(page.getByText('Inactive', { exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Activate server toggle-target' }).click();
+    await page.getByRole('button', { name: 'Activate toggle-target' }).click();
     await expect(page.getByText('Active', { exact: true })).toBeVisible();
   });
 });
@@ -182,7 +182,7 @@ test.describe('admin pages render', () => {
     await dialog.getByRole('button', { name: 'Add Role' }).click();
     await expect(page.getByText('Read-only reviewer')).toBeVisible();
 
-    await page.getByRole('button', { name: 'Delete role auditor' }).click();
+    await page.getByRole('button', { name: 'Delete auditor' }).click();
     await expect(page.getByText(/delete the role "auditor"/i)).toBeVisible();
     await page.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.getByText('Read-only reviewer')).not.toBeVisible();

@@ -120,31 +120,24 @@ export function ResourceList({
     );
 
   const columns: Column<Entry>[] = [
-    { key: 'Name', header: 'Name', sortValue: ({ name }) => name, render: nameButton },
+    { header: 'Name', value: ({ name }) => name, render: nameButton },
     ...(hasStack
       ? [
           {
-            key: 'Stack',
             header: 'Stack',
             hidden: !!selected,
-            sortValue: stackOf,
-            render: stackLink,
+            value: stackOf,
+            render: (entry: Entry) => stackLink(entry) ?? '',
           },
         ]
       : []),
     ...(all[0]?.cells ?? []).map(([header], index) => ({
-      key: header,
       header,
       hidden: !!selected && header !== 'Size',
-      sortValue: ({ cells }: Entry) => cells[index][2],
+      value: ({ cells }: Entry) => cells[index][2],
       render: ({ cells }: Entry) => cells[index][1],
     })),
-    {
-      key: 'Status',
-      header: 'Status',
-      sortValue: (entry) => entry.status.label,
-      render: status,
-    },
+    { header: 'Status', value: (entry) => entry.status.label, render: status },
     {
       key: 'delete',
       header: '',
@@ -199,7 +192,7 @@ export function ResourceList({
         </div>
       )}
       <div className="flex items-start gap-4">
-        <div className={cn('min-w-0 flex-1', theme.table.panel)}>
+        <div className="min-w-0 flex-1">
           <Table<Entry>
             data={show ? all.filter((entry) => entry.states.includes(show)) : all}
             keyExtractor={({ id }) => id}

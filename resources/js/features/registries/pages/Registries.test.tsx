@@ -75,7 +75,7 @@ describe('Registries', () => {
   it('prefills an edit without the password, which may stay blank', async () => {
     const page = await open({ [`PUT ${BASE}/9`]: {} });
 
-    click('Edit credential for ghcr.io');
+    click('Edit ghcr.io');
     expect(field(/Image Pattern/).value).toBe('ghcr.io/acme/*');
     expect(field(/Password/).value).toBe('');
     expect(field(/Password/).required).toBe(false);
@@ -95,7 +95,7 @@ describe('Registries', () => {
 
   it('deletes only after confirmation', async () => {
     const page = await open({ [`DELETE ${BASE}/9`]: {} });
-    click('Delete credential for ghcr.io');
+    click('Delete ghcr.io');
     expect(page.sent('DELETE')).toHaveLength(0);
     click('Delete');
     await waitFor(() => expect(page.sent('DELETE')).toHaveLength(1));
@@ -120,7 +120,7 @@ describe('Registries', () => {
 
   it('still manages credentials when the server details fail to load', async () => {
     await open({ [SERVER]: serverError(500, 'server lookup failed') });
-    expect(screen.getByRole('button', { name: 'Edit credential for ghcr.io' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Edit ghcr.io' })).toBeTruthy();
   });
 
   it('says the list failed to load', async () => {

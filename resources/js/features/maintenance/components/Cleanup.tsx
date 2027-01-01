@@ -98,11 +98,7 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
   };
 
   const columns: Column<RemovalRow>[] = [
-    ...(type === 'system'
-      ? [{ key: 'kind', header: 'Kind', render: (row: RemovalRow) => row.category }]
-      : []),
     {
-      key: 'name',
       header: 'Name',
       render: ({ name, detail }) => (
         <div className="max-w-md whitespace-normal">
@@ -112,14 +108,12 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
       ),
     },
     {
-      key: 'size',
       header: 'Size',
       render: ({ size }) => (size === undefined ? 'n/a' : formatBytes(size)),
     },
     ...(rows.some(({ uniqueSize }) => uniqueSize !== undefined)
       ? [
           {
-            key: 'unique',
             header: 'Not shared',
             render: ({ uniqueSize }: RemovalRow) =>
               uniqueSize === undefined ? '' : formatBytes(uniqueSize),
@@ -127,8 +121,9 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
         ]
       : []),
     ...(rows.some((row) => row.lastUsed !== undefined)
-      ? [{ key: 'used', header: 'Last used', render: lastUsed }]
+      ? [{ header: 'Last used', render: lastUsed }]
       : []),
+    ...(type === 'system' ? [{ header: 'Kind', render: (row: RemovalRow) => row.category }] : []),
   ];
 
   return (
@@ -199,6 +194,7 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
         )}
         <div className="max-h-96 overflow-y-auto">
           <Table<RemovalRow>
+            framed={false}
             data={rows}
             keyExtractor={({ key }) => key}
             emptyMessage="Nothing would be removed"

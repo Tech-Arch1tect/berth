@@ -22,7 +22,7 @@ const listing = (...buckets: (typeof bucket)[]) => ({ body: { success: true, dat
 
 const open = async (routes: ApiRoutes = {}) => {
   const page = renderWithApi(<S3Buckets />, { [LIST]: listing(bucket), ...routes });
-  await screen.findByText('garage', { selector: 'span.font-medium' });
+  await screen.findByText('garage', { selector: '.font-medium' });
   return page;
 };
 

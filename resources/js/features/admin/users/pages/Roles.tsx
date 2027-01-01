@@ -1,15 +1,15 @@
 import { useNavigate } from '@tanstack/react-router';
-import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import { AdminPage } from '../../../../shared/components/AdminPage';
-import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
+import { Tag } from '../../../../shared/components/Details';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { Table } from '../../../../shared/components/Table';
 import { TextAreaField, TextField } from '../../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../../shared/hooks/useFormModal';
-import { PencilSquareIcon, ShieldCheckIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { deleteAction, editAction } from '../../../../shared/utils/rowActions';
+import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 import {
   useGetApiV1AdminRoles,
   postApiV1AdminRoles,
@@ -21,6 +21,9 @@ import {
 import type { RoleInfo } from '../../../../api/generated/models';
 
 const EMPTY_FORM = { name: '', description: '' };
+
+const access = (role: RoleInfo) =>
+  role.is_admin ? 'Full access to all servers' : 'Pattern-based stack access';
 
 export default function AdminRoles() {
   const navigate = useNavigate();
@@ -44,52 +47,6 @@ export default function AdminRoles() {
     failure: 'Failed to delete the role',
   });
 
-  const accessBadge = (role: RoleInfo) =>
-    role.is_admin ? (
-      <span className={cn(theme.badges.tag.base, theme.badges.tag.danger)}>
-        Full access to all servers
-      </span>
-    ) : (
-      <span className={cn(theme.badges.tag.base, theme.badges.tag.info)}>
-        Pattern-based stack access
-      </span>
-    );
-
-  const actionButtons = (role: RoleInfo) =>
-    role.is_admin ? (
-      <span className={cn('text-sm', theme.text.subtle)}>System role</span>
-    ) : (
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button
-          icon={PencilSquareIcon}
-          onClick={() => editor.openEdit(role)}
-          aria-label={`Edit role ${role.name}`}
-        >
-          Edit
-        </Button>
-        <Button
-          icon={ShieldCheckIcon}
-          onClick={() =>
-            navigate({
-              to: '/admin/roles/$roleid/stack-permissions',
-              params: { roleid: String(role.id) },
-            })
-          }
-          aria-label={`Manage stack permissions for role ${role.name}`}
-        >
-          Permissions
-        </Button>
-        <Button
-          tone="danger"
-          icon={TrashIcon}
-          onClick={() => deletion.ask(role)}
-          aria-label={`Delete role ${role.name}`}
-        >
-          Delete
-        </Button>
-      </div>
-    );
-
   return (
     <>
       <AdminPage
@@ -98,61 +55,48 @@ export default function AdminRoles() {
         query={rolesQuery}
         error={deletion.error}
       >
-        <div className={theme.table.panel}>
-          <Table<RoleInfo>
-            data={rolesQuery.data?.data?.roles ?? []}
-            keyExtractor={(role) => role.id.toString()}
-            emptyMessage="No roles defined yet"
-            emptyIcon={<ShieldCheckIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-            defaultSortKey="role"
-            searchValue={(role) => `${role.name} ${role.description ?? ''}`}
-            searchPlaceholder="Search roles by name or description"
-            columns={[
-              {
-                key: 'role',
-                header: 'Role',
-                sortValue: (role) => role.name,
-                render: (role) => (
-                  <div className="min-w-0">
-                    <div className={cn('text-sm font-medium capitalize', theme.text.strong)}>
-                      {role.name}
-                    </div>
-                    {role.description && (
-                      <div className={cn('text-sm', theme.text.muted)}>{role.description}</div>
-                    )}
-                  </div>
-                ),
-              },
-              {
-                key: 'access',
-                header: 'Access',
-                sortValue: (role) =>
-                  role.is_admin ? 'Full access to all servers' : 'Pattern-based stack access',
-                render: accessBadge,
-              },
-              {
-                key: 'actions',
-                header: '',
-                className: 'text-right',
-                render: actionButtons,
-              },
-            ]}
-            renderCard={(role) => (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className={cn('text-sm font-medium capitalize', theme.text.strong)}>
-                    {role.name}
-                  </p>
-                  {accessBadge(role)}
-                </div>
-                {role.description && (
-                  <p className={cn('text-sm', theme.text.muted)}>{role.description}</p>
-                )}
-                {actionButtons(role)}
-              </div>
-            )}
-          />
-        </div>
+        <Table<RoleInfo>
+          data={rolesQuery.data?.data?.roles ?? []}
+          keyExtractor={(role) => role.id.toString()}
+          emptyMessage="No roles defined yet"
+          emptyIcon={ShieldCheckIcon}
+          defaultSortKey="Role"
+          searchPlaceholder="Search roles"
+          columns={[
+            {
+              header: 'Role',
+              value: (role) => role.name,
+              render: (role) => <span className="capitalize">{role.name}</span>,
+              note: (role) => role.description,
+            },
+            {
+              header: 'Access',
+              value: access,
+              render: (role) => <Tag tone={role.is_admin ? 'danger' : 'info'}>{access(role)}</Tag>,
+            },
+          ]}
+          actions={(role) =>
+            role.is_admin
+              ? [
+                  <span key="system" className={theme.text.subtle}>
+                    System role
+                  </span>,
+                ]
+              : [
+                  editAction(() => editor.openEdit(role)),
+                  {
+                    label: 'Permissions',
+                    icon: ShieldCheckIcon,
+                    onClick: () =>
+                      void navigate({
+                        to: '/admin/roles/$roleid/stack-permissions',
+                        params: { roleid: String(role.id) },
+                      }),
+                  },
+                  deleteAction(() => deletion.ask(role)),
+                ]
+          }
+        />
       </AdminPage>
 
       <FormModal

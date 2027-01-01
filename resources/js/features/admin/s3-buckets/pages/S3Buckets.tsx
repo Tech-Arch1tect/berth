@@ -1,14 +1,12 @@
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
 import { AdminPage } from '../../../../shared/components/AdminPage';
-import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { Table } from '../../../../shared/components/Table';
 import { TextField } from '../../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../../shared/hooks/useFormModal';
-import { PencilSquareIcon, TrashIcon, ArchiveBoxIcon } from '@heroicons/react/24/outline';
+import { deleteAction, editAction } from '../../../../shared/utils/rowActions';
+import { ArchiveBoxIcon } from '@heroicons/react/24/outline';
 import {
   getGetApiV1AdminS3BucketsQueryKey,
   deleteApiV1AdminS3BucketsId,
@@ -55,26 +53,6 @@ export default function S3Buckets() {
     failure: 'Failed to delete the bucket',
   });
 
-  const bucketActions = (bucket: BucketResponse) => (
-    <div className="flex items-center justify-end gap-2">
-      <Button
-        icon={PencilSquareIcon}
-        onClick={() => editor.openEdit(bucket)}
-        aria-label={`Edit ${bucket.label}`}
-      >
-        Edit
-      </Button>
-      <Button
-        tone="danger"
-        icon={TrashIcon}
-        onClick={() => deletion.ask(bucket)}
-        aria-label={`Delete ${bucket.label}`}
-      >
-        Delete
-      </Button>
-    </div>
-  );
-
   return (
     <>
       <AdminPage
@@ -83,89 +61,25 @@ export default function S3Buckets() {
         query={bucketsQuery}
         error={deletion.error}
       >
-        <div className={theme.table.panel}>
-          <Table<BucketResponse>
-            data={bucketsQuery.data?.data ?? []}
-            keyExtractor={(bucket) => bucket.id.toString()}
-            emptyMessage="No S3 buckets configured"
-            emptyIcon={<ArchiveBoxIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-            defaultSortKey="label"
-            searchValue={(bucket) => `${bucket.label} ${bucket.endpoint} ${bucket.bucket_name}`}
-            searchPlaceholder="Search buckets by label, endpoint or bucket name"
-            columns={[
-              {
-                key: 'label',
-                header: 'Label',
-                sortValue: (bucket) => bucket.label,
-                render: (bucket) => (
-                  <span className={cn('text-sm font-medium', theme.text.strong)}>
-                    {bucket.label}
-                  </span>
-                ),
-              },
-              {
-                key: 'endpoint',
-                header: 'Endpoint',
-                sortValue: (bucket) => bucket.endpoint,
-                render: (bucket) => (
-                  <span className={cn('font-mono text-xs', theme.text.muted)}>
-                    {bucket.endpoint}
-                  </span>
-                ),
-              },
-              {
-                key: 'bucket_name',
-                header: 'Bucket',
-                sortValue: (bucket) => bucket.bucket_name,
-                render: (bucket) => (
-                  <span className={cn('font-mono text-xs', theme.text.muted)}>
-                    {bucket.bucket_name}
-                  </span>
-                ),
-              },
-              {
-                key: 'region',
-                header: 'Region',
-                sortValue: (bucket) => bucket.region,
-                render: (bucket) => (
-                  <span className={cn('text-sm', theme.text.muted)}>{bucket.region}</span>
-                ),
-              },
-              {
-                key: 'access_key_id',
-                header: 'Access Key',
-                sortValue: (bucket) => bucket.access_key_id,
-                render: (bucket) => (
-                  <span className={cn('font-mono text-xs', theme.text.muted)}>
-                    {bucket.access_key_id}
-                  </span>
-                ),
-              },
-              {
-                key: 'actions',
-                header: '',
-                className: 'text-right',
-                render: bucketActions,
-              },
-            ]}
-            renderCard={(bucket) => (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className={cn('text-sm font-medium', theme.text.strong)}>{bucket.label}</p>
-                    <p className={cn('truncate font-mono text-xs', theme.text.muted)}>
-                      {bucket.endpoint}/{bucket.bucket_name}
-                    </p>
-                  </div>
-                  {bucketActions(bucket)}
-                </div>
-                <p className={cn('text-xs', theme.text.subtle)}>
-                  Region {bucket.region} · Access key {bucket.access_key_id}
-                </p>
-              </div>
-            )}
-          />
-        </div>
+        <Table<BucketResponse>
+          data={bucketsQuery.data?.data ?? []}
+          keyExtractor={(bucket) => bucket.id.toString()}
+          emptyMessage="No S3 buckets configured"
+          emptyIcon={ArchiveBoxIcon}
+          defaultSortKey="Label"
+          searchPlaceholder="Search buckets"
+          columns={[
+            { header: 'Label', value: (bucket) => bucket.label },
+            { header: 'Endpoint', mono: true, value: (bucket) => bucket.endpoint },
+            { header: 'Bucket', mono: true, value: (bucket) => bucket.bucket_name },
+            { header: 'Region', value: (bucket) => bucket.region },
+            { header: 'Access Key', mono: true, value: (bucket) => bucket.access_key_id },
+          ]}
+          actions={(bucket) => [
+            editAction(() => editor.openEdit(bucket)),
+            deleteAction(() => deletion.ask(bucket)),
+          ]}
+        />
       </AdminPage>
 
       <FormModal

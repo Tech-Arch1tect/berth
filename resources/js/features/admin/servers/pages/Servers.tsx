@@ -2,27 +2,24 @@ import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import {
-  PencilSquareIcon,
   PowerIcon,
   ServerStackIcon,
   ShieldCheckIcon,
   SignalIcon,
-  TrashIcon,
 } from '@heroicons/react/24/outline';
 import { AdminPage } from '../../../../shared/components/AdminPage';
 import { Banner } from '../../../../shared/components/Banner';
-import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
+import { Tag } from '../../../../shared/components/Details';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { Table } from '../../../../shared/components/Table';
 import { CheckboxField, TextAreaField, TextField } from '../../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../../shared/hooks/useFormModal';
-import { cn } from '../../../../shared/utils/cn';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { formatDay } from '../../../../shared/utils/formatters';
+import { deleteAction, editAction } from '../../../../shared/utils/rowActions';
 import { isApiError } from '../../../../api/client';
-import { theme } from '../../../../shared/theme';
 import {
   deleteApiV1AdminServersId,
   getGetApiV1AdminServersQueryKey,
@@ -142,83 +139,6 @@ export default function AdminServers() {
     return deletion.error ?? forcedDeletion.error;
   };
 
-  const statusBadge = (server: ServerInfo) => (
-    <span
-      className={cn(
-        theme.badges.tag.base,
-        theme.badges.tag[server.is_active ? 'success' : 'danger']
-      )}
-    >
-      {server.is_active ? 'Active' : 'Inactive'}
-    </span>
-  );
-
-  const detailBadges = (server: ServerInfo) => (
-    <>
-      {server.skip_ssl_verification && (
-        <span className={cn(theme.badges.tag.base, theme.badges.tag.warning)}>TLS unverified</span>
-      )}
-      {server.backups_enabled && (
-        <span className={cn(theme.badges.tag.base, theme.badges.tag.info)}>Backups</span>
-      )}
-      <AgentCertificateBadge server={server} />
-    </>
-  );
-
-  const actionButtons = (server: ServerInfo) => (
-    <div className="flex flex-wrap justify-end gap-2 lg:min-w-[18.5rem]">
-      <Button
-        icon={ShieldCheckIcon}
-        onClick={() =>
-          navigate({
-            to: '/admin/servers/$serverid/host-access',
-            params: { serverid: String(server.id) },
-          })
-        }
-        aria-label={`Manage host access for stacks on ${server.name}`}
-      >
-        Host access
-      </Button>
-      <Button
-        icon={PowerIcon}
-        onClick={startAction(() =>
-          server.is_active
-            ? setDeactivating(server)
-            : activation.mutate({ server, is_active: true })
-        )}
-        disabled={activation.isPending}
-        aria-label={`${server.is_active ? 'Deactivate' : 'Activate'} server ${server.name}`}
-      >
-        {server.is_active ? 'Deactivate' : 'Activate'}
-      </Button>
-      <Button
-        icon={PencilSquareIcon}
-        onClick={startAction(() => editor.openEdit(server))}
-        aria-label={`Edit server ${server.name}`}
-      >
-        Edit
-      </Button>
-      <Button
-        icon={SignalIcon}
-        onClick={startAction(() => test.mutate(server))}
-        disabled={test.isPending}
-        pending={test.isPending && test.variables.id === server.id}
-        pendingLabel="Testing..."
-        aria-label={`Test connection to ${server.name}`}
-      >
-        Test
-      </Button>
-      <Button
-        tone="danger"
-        icon={TrashIcon}
-        onClick={startAction(() => deletion.ask(server))}
-        aria-label={`Delete server ${server.name}`}
-      >
-        Delete
-      </Button>
-    </div>
-  );
-
   return (
     <>
       <AdminPage
@@ -235,83 +155,79 @@ export default function AdminServers() {
 
         <AgentAuthorityPanel />
 
-        <div className={theme.table.panel}>
-          <Table<ServerInfo>
-            data={servers}
-            keyExtractor={(server) => server.id.toString()}
-            emptyMessage="No servers configured yet."
-            emptyIcon={<ServerStackIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-            defaultSortKey="server"
-            searchValue={(server) => `${server.name} ${server.description} ${address(server)}`}
-            searchPlaceholder="Search servers by name or host"
-            columns={[
-              {
-                key: 'server',
-                header: 'Server',
-                sortValue: (server) => server.name,
-                render: (server) => (
-                  <div className="min-w-0">
-                    <div className={cn('text-sm font-medium', theme.text.strong)}>
-                      {server.name}
-                    </div>
-                    {server.description && (
-                      <div
-                        className={cn('text-sm whitespace-normal wrap-anywhere', theme.text.subtle)}
-                      >
-                        {server.description}
-                      </div>
-                    )}
-                    <div className={cn('text-xs', theme.text.subtle)}>
-                      Added {formatDay(server.created_at)}
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                key: 'host',
-                header: 'Host',
-                sortValue: address,
-                render: (server) => (
-                  <div className="space-y-1.5">
-                    <div className={cn('font-mono text-sm', theme.text.standard)}>
-                      {address(server)}
-                    </div>
-                    <div className="flex flex-wrap gap-2">{detailBadges(server)}</div>
-                  </div>
-                ),
-              },
-              {
-                key: 'status',
-                header: 'Status',
-                sortValue: (server) => (server.is_active ? 'Active' : 'Inactive'),
-                render: statusBadge,
-              },
-              {
-                key: 'actions',
-                header: '',
-                className: 'text-right',
-                render: actionButtons,
-              },
-            ]}
-            renderCard={(server) => (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className={cn('text-sm font-medium', theme.text.strong)}>{server.name}</p>
-                  {statusBadge(server)}
-                  {detailBadges(server)}
-                </div>
-                {server.description && (
-                  <p className={cn('text-sm', theme.text.muted)}>{server.description}</p>
-                )}
-                <p className={cn('text-xs font-mono', theme.text.muted)}>{address(server)}</p>
-                <p className={cn('text-xs', theme.text.subtle)}>
+        <Table<ServerInfo>
+          data={servers}
+          keyExtractor={(server) => server.id.toString()}
+          emptyMessage="No servers configured yet."
+          emptyIcon={ServerStackIcon}
+          defaultSortKey="Server"
+          searchValue={(server) => `${server.name} ${server.description} ${address(server)}`}
+          searchPlaceholder="Search servers by name or host"
+          columns={[
+            {
+              header: 'Server',
+              value: (server) => server.name,
+              note: (server) => (
+                <>
+                  <p className="whitespace-normal wrap-anywhere">{server.description}</p>
                   Added {formatDay(server.created_at)}
-                </p>
-                {actionButtons(server)}
-              </div>
-            )}
-          />
-        </div>
+                </>
+              ),
+            },
+            {
+              header: 'Host',
+              mono: true,
+              value: address,
+              note: (server) => (
+                <span className="flex flex-wrap gap-2">
+                  {server.skip_ssl_verification && <Tag tone="warning">TLS unverified</Tag>}
+                  {server.backups_enabled && <Tag tone="info">Backups</Tag>}
+                  <AgentCertificateBadge server={server} />
+                </span>
+              ),
+            },
+            {
+              header: 'Status',
+              value: (server) => (server.is_active ? 'Active' : 'Inactive'),
+              render: (server) => (
+                <Tag tone={server.is_active ? 'success' : 'danger'}>
+                  {server.is_active ? 'Active' : 'Inactive'}
+                </Tag>
+              ),
+            },
+          ]}
+          actions={(server) => [
+            {
+              label: 'Host access',
+              icon: ShieldCheckIcon,
+              onClick: () =>
+                void navigate({
+                  to: '/admin/servers/$serverid/host-access',
+                  params: { serverid: String(server.id) },
+                }),
+            },
+            {
+              label: server.is_active ? 'Deactivate' : 'Activate',
+              icon: PowerIcon,
+              onClick: startAction(() =>
+                server.is_active
+                  ? setDeactivating(server)
+                  : activation.mutate({ server, is_active: true })
+              ),
+              disabled: activation.isPending,
+            },
+            editAction(startAction(() => editor.openEdit(server))),
+            {
+              label: 'Test',
+              icon: SignalIcon,
+              onClick: startAction(() => test.mutate(server)),
+              disabled: test.isPending,
+              pending: test.isPending && test.variables.id === server.id,
+              pendingLabel: 'Testing...',
+            },
+            deleteAction(startAction(() => deletion.ask(server))),
+          ]}
+        />
       </AdminPage>
 
       <FormModal

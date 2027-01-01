@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { formatDistanceToNow } from 'date-fns';
-import { KeyIcon, ShieldCheckIcon, TrashIcon } from '@heroicons/react/24/outline';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
+import { KeyIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { deleteAction } from '../../../shared/utils/rowActions';
 import { timeValue } from '../../../shared/utils/tableRows';
 import { AdminPage } from '../../../shared/components/AdminPage';
-import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
+import { Tag } from '../../../shared/components/Details';
 import { Table } from '../../../shared/components/Table';
 import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
 import {
@@ -36,41 +35,6 @@ export default function APIKeysIndex() {
     failure: 'Failed to revoke the API key',
   });
 
-  const stateBadge = (apiKey: APIKeyInfo) => (
-    <span
-      className={cn(
-        theme.badges.tag.base,
-        apiKey.is_active ? theme.badges.tag.success : theme.badges.tag.danger
-      )}
-    >
-      {apiKey.is_active ? 'Active' : 'Inactive'}
-    </span>
-  );
-
-  const actions = (apiKey: APIKeyInfo) => (
-    <div className="flex items-center justify-end gap-2">
-      <Button
-        icon={ShieldCheckIcon}
-        onClick={() =>
-          navigate({ to: '/api-keys/$keyid/scopes', params: { keyid: String(apiKey.id) } })
-        }
-        aria-label={`Manage Scopes of ${apiKey.name}`}
-      >
-        Scopes
-      </Button>
-      <Button
-        tone="danger"
-        icon={TrashIcon}
-        onClick={() => revocation.ask(apiKey)}
-        aria-label={`Revoke ${apiKey.name}`}
-      >
-        Revoke
-      </Button>
-    </div>
-  );
-
-  const muted = cn('text-sm', theme.text.muted);
-
   return (
     <>
       <AdminPage
@@ -80,84 +44,55 @@ export default function APIKeysIndex() {
         query={keysQuery}
         error={revocation.error}
       >
-        <div className={theme.table.panel}>
-          <Table<APIKeyInfo>
-            data={keysQuery.data?.data ?? []}
-            keyExtractor={(apiKey) => apiKey.id.toString()}
-            emptyMessage="No API keys"
-            emptyIcon={<KeyIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-            defaultSortKey="name"
-            searchValue={(apiKey) => `${apiKey.name} ${apiKey.key_prefix}`}
-            searchPlaceholder="Search keys by name or prefix"
-            columns={[
-              {
-                key: 'name',
-                header: 'Name',
-                sortValue: (apiKey) => apiKey.name,
-                render: (apiKey) => (
-                  <div>
-                    <div
-                      className={cn(
-                        'flex items-center gap-2 text-sm font-medium',
-                        theme.text.strong
-                      )}
-                    >
-                      {apiKey.name}
-                      {stateBadge(apiKey)}
-                    </div>
-                    <div className={cn('font-mono text-xs', theme.text.muted)}>
-                      {`${apiKey.key_prefix}...`}
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                key: 'scopes',
-                header: 'Scopes',
-                sortValue: (apiKey) => apiKey.scope_count,
-                render: (apiKey) => <span className={muted}>{apiKey.scope_count}</span>,
-              },
-              {
-                key: 'last_used',
-                header: 'Last used',
-                sortValue: (apiKey) => timeValue(apiKey.last_used_at),
-                render: (apiKey) => <span className={muted}>{relative(apiKey.last_used_at)}</span>,
-              },
-              {
-                key: 'created',
-                header: 'Created',
-                sortValue: (apiKey) => timeValue(apiKey.created_at),
-                render: (apiKey) => (
-                  <div>
-                    <div className={muted}>{relative(apiKey.created_at)}</div>
-                    <div className={cn('text-xs', theme.text.subtle)}>
-                      {apiKey.expires_at
-                        ? `Expires ${relative(apiKey.expires_at)}`
-                        : 'Never expires'}
-                    </div>
-                  </div>
-                ),
-              },
-              { key: 'actions', header: '', className: 'text-right', render: actions },
-            ]}
-            renderCard={(apiKey) => (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className={cn('text-sm font-medium', theme.text.strong)}>{apiKey.name}</p>
-                  <span className={cn('font-mono text-xs', theme.text.muted)}>
-                    {`${apiKey.key_prefix}...`}
-                  </span>
-                  {stateBadge(apiKey)}
-                </div>
-                <p className={cn('text-xs', theme.text.subtle)}>
-                  Scopes {apiKey.scope_count} · Last used {relative(apiKey.last_used_at)} · Expires{' '}
-                  {relative(apiKey.expires_at)} · Created {relative(apiKey.created_at)}
-                </p>
-                {actions(apiKey)}
-              </div>
-            )}
-          />
-        </div>
+        <Table<APIKeyInfo>
+          data={keysQuery.data?.data ?? []}
+          keyExtractor={(apiKey) => apiKey.id.toString()}
+          emptyMessage="No API keys"
+          emptyIcon={KeyIcon}
+          defaultSortKey="Name"
+          searchPlaceholder="Search keys"
+          columns={[
+            {
+              header: 'Name',
+              value: (apiKey) => apiKey.name,
+              note: (apiKey) => `${apiKey.key_prefix}...`,
+            },
+            {
+              header: 'Status',
+              value: (apiKey) => (apiKey.is_active ? 'Active' : 'Inactive'),
+              render: (apiKey) => (
+                <Tag tone={apiKey.is_active ? 'success' : 'danger'}>
+                  {apiKey.is_active ? 'Active' : 'Inactive'}
+                </Tag>
+              ),
+            },
+            { header: 'Scopes', value: (apiKey) => apiKey.scope_count },
+            {
+              header: 'Last used',
+              value: (apiKey) => timeValue(apiKey.last_used_at),
+              render: (apiKey) => relative(apiKey.last_used_at),
+            },
+            {
+              header: 'Created',
+              value: (apiKey) => timeValue(apiKey.created_at),
+              render: (apiKey) => relative(apiKey.created_at),
+              note: (apiKey) =>
+                apiKey.expires_at ? `Expires ${relative(apiKey.expires_at)}` : 'Never expires',
+            },
+          ]}
+          actions={(apiKey) => [
+            {
+              label: 'Scopes',
+              icon: ShieldCheckIcon,
+              onClick: () =>
+                void navigate({
+                  to: '/api-keys/$keyid/scopes',
+                  params: { keyid: String(apiKey.id) },
+                }),
+            },
+            deleteAction(() => revocation.ask(apiKey), 'Revoke'),
+          ]}
+        />
       </AdminPage>
 
       <CreateApiKeyModal isOpen={showCreate} onClose={() => setShowCreate(false)} />

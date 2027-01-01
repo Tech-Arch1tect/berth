@@ -1,10 +1,4 @@
-import {
-  ArrowPathIcon,
-  KeyIcon,
-  PencilSquareIcon,
-  PlusIcon,
-  TrashIcon,
-} from '@heroicons/react/24/outline';
+import { ArrowPathIcon, KeyIcon, PencilSquareIcon, PlusIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
 import { theme } from '../../../shared/theme';
 import { Banner } from '../../../shared/components/Banner';
@@ -20,6 +14,7 @@ import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../shared/hooks/useFormModal';
 import { formatRelativeTime } from '../../../shared/utils/formatters';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
+import { deleteAction } from '../../../shared/utils/rowActions';
 import {
   deleteApiV1ServersServeridStacksStacknameSecretsName,
   getGetApiV1ServersServeridStacksStacknameSecretsQueryKey,
@@ -111,40 +106,6 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
     };
   };
 
-  const actions = (secret: Secret) => (
-    <div className="flex flex-wrap justify-end gap-2 lg:min-w-[16rem]">
-      <Button
-        icon={PencilSquareIcon}
-        onClick={() => editor.openEdit({ name: secret.name, mode: 'enter' })}
-        aria-label={`Set value of ${secret.name}`}
-      >
-        Set value
-      </Button>
-      <Button
-        icon={ArrowPathIcon}
-        onClick={() => editor.openEdit({ name: secret.name, mode: 'generate' })}
-        aria-label={`Generate a new value for ${secret.name}`}
-      >
-        Generate
-      </Button>
-      <Button
-        tone="danger"
-        icon={TrashIcon}
-        onClick={() => deletion.ask(secret)}
-        aria-label={`Delete ${secret.name}`}
-      >
-        Delete
-      </Button>
-    </div>
-  );
-
-  const pathCell = (secret: Secret) => (
-    <span className="inline-flex items-center gap-1 whitespace-normal">
-      <span className={cn('font-mono text-xs break-all', theme.text.muted)}>{secret.path}</span>
-      <CopyButton text={secret.path} label={`Copy the path of ${secret.name}`} />
-    </span>
-  );
-
   if (query.isLoading) {
     return <LoadingSpinner size="lg" text="Loading secrets..." />;
   }
@@ -179,53 +140,44 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
 
         {deletion.error && <Banner tone="danger">{deletion.error}</Banner>}
 
-        <div className={theme.table.panel}>
-          <Table<Secret>
-            data={secrets}
-            keyExtractor={(secret) => secret.name}
-            emptyMessage="No secrets for this stack"
-            emptyIcon={<KeyIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-            defaultSortKey="name"
-            columns={[
-              {
-                key: 'name',
-                header: 'Name',
-                sortValue: (secret) => secret.name,
-                render: (secret) => (
-                  <span className={cn('font-mono text-sm font-medium', theme.text.strong)}>
-                    {secret.name}
-                  </span>
-                ),
-              },
-              {
-                key: 'updated_at',
-                header: 'Last written',
-                sortValue: (secret) => secret.updated_at,
-                render: (secret) => (
-                  <span className={cn('text-sm', theme.text.muted)} title={secret.updated_at}>
-                    {formatRelativeTime(secret.updated_at)}
-                  </span>
-                ),
-              },
-              { key: 'path', header: 'Compose file path', render: pathCell },
-              { key: 'actions', header: '', className: 'text-right', render: actions },
-            ]}
-            renderCard={(secret) => (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={cn('font-mono text-sm font-medium', theme.text.strong)}>
-                    {secret.name}
-                  </span>
-                  <span className={cn('text-xs', theme.text.subtle)}>
-                    {formatRelativeTime(secret.updated_at)}
-                  </span>
-                </div>
-                {pathCell(secret)}
-                {actions(secret)}
-              </div>
-            )}
-          />
-        </div>
+        <Table<Secret>
+          data={secrets}
+          keyExtractor={(secret) => secret.name}
+          emptyMessage="No secrets for this stack"
+          emptyIcon={KeyIcon}
+          defaultSortKey="Name"
+          columns={[
+            { header: 'Name', mono: true, value: (secret) => secret.name },
+            {
+              header: 'Last written',
+              value: (secret) => secret.updated_at,
+              render: (secret) => formatRelativeTime(secret.updated_at),
+            },
+            {
+              header: 'Compose file path',
+              mono: true,
+              render: (secret) => (
+                <span className="inline-flex items-center gap-1 whitespace-normal break-all">
+                  {secret.path}
+                  <CopyButton text={secret.path} label={`Copy the path of ${secret.name}`} />
+                </span>
+              ),
+            },
+          ]}
+          actions={(secret) => [
+            {
+              label: 'Set value',
+              icon: PencilSquareIcon,
+              onClick: () => editor.openEdit({ name: secret.name, mode: 'enter' }),
+            },
+            {
+              label: 'Generate',
+              icon: ArrowPathIcon,
+              onClick: () => editor.openEdit({ name: secret.name, mode: 'generate' }),
+            },
+            deleteAction(() => deletion.ask(secret)),
+          ]}
+        />
 
         <Banner tone="info">
           <h3 className="mb-2 font-medium">Using a secret in the compose file</h3>

@@ -79,7 +79,7 @@ describe('API keys', () => {
 
   it('opens the scopes of the chosen key', async () => {
     await open();
-    click(/Manage Scopes/);
+    click(/^Scopes /);
     expect(navigate).toHaveBeenCalledWith({
       to: '/api-keys/$keyid/scopes',
       params: { keyid: '3' },

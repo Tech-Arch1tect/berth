@@ -54,12 +54,12 @@ const open = async (save = {}) => {
     [LIST]: { body: { data: { ceiling, stacks: [media, quiet, broken] } } },
     [SAVE]: save,
   });
-  await screen.findByRole('button', { name: 'Edit host access for media' });
+  await screen.findByRole('button', { name: 'Edit media' });
   return page;
 };
 
 const edit = (stack: string) =>
-  fireEvent.click(screen.getByRole('button', { name: `Edit host access for ${stack}` }));
+  fireEvent.click(screen.getByRole('button', { name: `Edit ${stack}` }));
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const area = (label: string) => screen.getByLabelText<HTMLTextAreaElement>(label);
 

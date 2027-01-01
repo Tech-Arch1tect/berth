@@ -17,21 +17,13 @@ const countAgents = (count: number) => `${count} ${count === 1 ? 'agent' : 'agen
 const agentStatus = ({ state, image, reason }: AgentServer) => {
   if (state === 'agent') {
     return (
-      <span className={cn('break-all font-mono text-sm', theme.text.standard)}>
-        {image ?? 'Image unknown'}
-      </span>
+      <span className="whitespace-normal break-all font-mono">{image ?? 'Image unknown'}</span>
     );
   }
   if (state === 'unreachable') {
-    return (
-      <span className={cn('text-sm', theme.text.warning)}>{`Could not be reached: ${reason}`}</span>
-    );
+    return <span className={theme.text.warning}>{`Could not be reached: ${reason}`}</span>;
   }
-  return (
-    <span className={cn('text-sm', theme.text.subtle)}>
-      {state === 'inactive' ? 'Inactive server' : 'No agent stack'}
-    </span>
-  );
+  return state === 'inactive' ? 'Inactive server' : 'No agent stack';
 };
 
 export default function AgentUpdate() {
@@ -78,21 +70,24 @@ export default function AgentUpdate() {
     setIsStopping(false);
   };
 
-  const checkbox = (server: AgentServer) => (
-    <input
-      type="checkbox"
-      checked={selected.includes(server)}
-      disabled={server.state !== 'agent' || isUpdating}
-      onChange={(event) =>
-        setDeselected(
-          event.target.checked
-            ? deselected.filter((id) => id !== server.id)
-            : [...deselected, server.id]
-        )
-      }
-      aria-label={`Select ${server.name}`}
-      className={cn('disabled:opacity-50', theme.forms.checkbox)}
-    />
+  const selectable = (server: AgentServer) => (
+    <label className="flex min-h-[44px] items-center gap-3">
+      <input
+        type="checkbox"
+        checked={selected.includes(server)}
+        disabled={server.state !== 'agent' || isUpdating}
+        onChange={(event) =>
+          setDeselected(
+            event.target.checked
+              ? deselected.filter((id) => id !== server.id)
+              : [...deselected, server.id]
+          )
+        }
+        aria-label={`Select ${server.name}`}
+        className={cn('disabled:opacity-50', theme.forms.checkbox)}
+      />
+      {server.name}
+    </label>
   );
 
   const actions = [
@@ -135,44 +130,17 @@ export default function AgentUpdate() {
                 Deselect all
               </Button>
             </div>
-            <div className={theme.table.panel}>
-              <Table<AgentServer>
-                data={servers}
-                keyExtractor={(server) => String(server.id)}
-                emptyMessage="No servers"
-                emptyIcon={<ServerIcon className={cn('mx-auto h-12 w-12', theme.text.info)} />}
-                columns={[
-                  { key: 'select', header: '', render: checkbox },
-                  {
-                    key: 'server',
-                    header: 'Server',
-                    sortValue: (server) => server.name,
-                    render: (server) => <span className={theme.text.standard}>{server.name}</span>,
-                  },
-                  {
-                    key: 'host',
-                    header: 'Host',
-                    sortValue: (server) => server.host,
-                    render: (server) => <span className={theme.text.muted}>{server.host}</span>,
-                  },
-                  { key: 'agent', header: 'Agent', render: agentStatus },
-                ]}
-                renderCard={(server) => (
-                  <label className="flex min-h-[44px] items-start gap-3">
-                    <span className="mt-0.5">{checkbox(server)}</span>
-                    <span className="min-w-0 space-y-1">
-                      <span className={cn('block text-sm font-medium', theme.text.standard)}>
-                        {server.name}
-                      </span>
-                      <span className={cn('block break-all text-sm', theme.text.muted)}>
-                        {server.host}
-                      </span>
-                      <span className="block">{agentStatus(server)}</span>
-                    </span>
-                  </label>
-                )}
-              />
-            </div>
+            <Table<AgentServer>
+              data={servers}
+              keyExtractor={(server) => String(server.id)}
+              emptyMessage="No servers"
+              emptyIcon={ServerIcon}
+              columns={[
+                { header: 'Server', value: (server) => server.name, render: selectable },
+                { header: 'Host', value: (server) => server.host },
+                { header: 'Agent', render: agentStatus },
+              ]}
+            />
           </section>
 
           {progress.length > 0 ? (

@@ -13,7 +13,8 @@ import { TextField } from '../../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../../shared/hooks/useFormModal';
 import { formatDate } from '../../../../shared/utils/formatters';
-import { SignalIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { deleteAction } from '../../../../shared/utils/rowActions';
+import { SignalIcon } from '@heroicons/react/24/outline';
 import {
   getGetApiV1AdminMonitoringTokensQueryKey,
   deleteApiV1AdminMonitoringTokensId,
@@ -45,19 +46,6 @@ export default function Monitoring() {
     failure: 'Failed to revoke the token',
   });
 
-  const tokenActions = (token: TokenInfo) => (
-    <div className="flex items-center justify-end gap-2">
-      <Button
-        tone="danger"
-        icon={TrashIcon}
-        onClick={() => revocation.ask(token)}
-        aria-label={`Revoke ${token.name}`}
-      >
-        Revoke
-      </Button>
-    </div>
-  );
-
   const request = created
     ? `curl -H "Authorization: Bearer ${created.value}" ${window.location.origin}/api/v1/monitoring`
     : '';
@@ -85,80 +73,30 @@ export default function Monitoring() {
           </Banner>
         )}
 
-        <div className={theme.table.panel}>
-          <Table<TokenInfo>
-            data={tokensQuery.data?.data.tokens ?? []}
-            keyExtractor={(token) => token.id.toString()}
-            emptyMessage="No monitoring tokens"
-            emptyIcon={<SignalIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-            defaultSortKey="name"
-            searchValue={(token) => `${token.name} ${token.token_prefix} ${token.created_by}`}
-            searchPlaceholder="Search tokens by name, prefix or creator"
-            columns={[
-              {
-                key: 'name',
-                header: 'Name',
-                sortValue: (token) => token.name,
-                render: (token) => (
-                  <span className={cn('text-sm font-medium', theme.text.strong)}>{token.name}</span>
-                ),
-              },
-              {
-                key: 'token_prefix',
-                header: 'Token',
-                sortValue: (token) => token.token_prefix,
-                render: (token) => (
-                  <span className={cn('font-mono text-xs', theme.text.muted)}>
-                    {token.token_prefix}...
-                  </span>
-                ),
-              },
-              {
-                key: 'created_at',
-                header: 'Created',
-                sortValue: (token) => token.created_at,
-                render: (token) => (
-                  <span className={cn('text-sm', theme.text.muted)}>
-                    {formatDate(token.created_at)} by {token.created_by || 'unknown'}
-                  </span>
-                ),
-              },
-              {
-                key: 'last_used_at',
-                header: 'Last used',
-                sortValue: (token) => token.last_used_at ?? '',
-                render: (token) => (
-                  <span className={cn('text-sm', theme.text.muted)}>
-                    {token.last_used_at ? formatDate(token.last_used_at) : 'Never'}
-                  </span>
-                ),
-              },
-              {
-                key: 'actions',
-                header: '',
-                className: 'text-right',
-                render: tokenActions,
-              },
-            ]}
-            renderCard={(token) => (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <p className={cn('text-sm font-medium', theme.text.strong)}>{token.name}</p>
-                    <p className={cn('truncate font-mono text-xs', theme.text.muted)}>
-                      {token.token_prefix}...
-                    </p>
-                  </div>
-                  {tokenActions(token)}
-                </div>
-                <p className={cn('text-xs', theme.text.subtle)}>
-                  Created {formatDate(token.created_at)} by {token.created_by || 'unknown'} · Last
-                  used {token.last_used_at ? formatDate(token.last_used_at) : 'never'}
-                </p>
-              </div>
-            )}
-          />
-        </div>
+        <Table<TokenInfo>
+          data={tokensQuery.data?.data.tokens ?? []}
+          keyExtractor={(token) => token.id.toString()}
+          emptyMessage="No monitoring tokens"
+          emptyIcon={SignalIcon}
+          defaultSortKey="Name"
+          searchPlaceholder="Search tokens"
+          columns={[
+            { header: 'Name', value: (token) => token.name },
+            { header: 'Token', mono: true, value: (token) => `${token.token_prefix}...` },
+            {
+              header: 'Created',
+              value: (token) => token.created_at,
+              render: (token) =>
+                `${formatDate(token.created_at)} by ${token.created_by || 'unknown'}`,
+            },
+            {
+              header: 'Last used',
+              value: (token) => token.last_used_at ?? '',
+              render: (token) => (token.last_used_at ? formatDate(token.last_used_at) : 'Never'),
+            },
+          ]}
+          actions={(token) => [deleteAction(() => revocation.ask(token), 'Revoke')]}
+        />
       </AdminPage>
 
       <FormModal

@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useParams } from '@tanstack/react-router';
-import { PencilSquareIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
+import { ShieldCheckIcon } from '@heroicons/react/24/outline';
 import { AdminPage } from '../../../../shared/components/AdminPage';
-import { Button } from '../../../../shared/components/Button';
+import { Tag } from '../../../../shared/components/Details';
 import { Table } from '../../../../shared/components/Table';
-import { cn } from '../../../../shared/utils/cn';
-import { theme } from '../../../../shared/theme';
+import { editAction } from '../../../../shared/utils/rowActions';
 import { useGetApiV1AdminServersServeridComposeGrants } from '../../../../api/generated/compose-grants/compose-grants';
 import { useGetApiV1ServersServerid } from '../../../../api/generated/servers/servers';
 import type { StackStatus } from '../../../../api/generated/models';
@@ -13,10 +12,10 @@ import { ComposeGrantsModal } from '../components/ComposeGrantsModal';
 import { grantLabel, grantedKinds, stackPolicyState } from '../composeGrants';
 
 const STATE_BADGES = {
-  allowed: { label: 'Allowed', tone: theme.badges.tag.success },
-  refused: { label: 'Refused', tone: theme.badges.tag.danger },
-  unreadable: { label: 'Cannot load', tone: theme.badges.tag.warning },
-};
+  allowed: { label: 'Allowed', tone: 'success' },
+  refused: { label: 'Refused', tone: 'danger' },
+  unreadable: { label: 'Cannot load', tone: 'warning' },
+} as const;
 
 export default function HostAccess() {
   const params = useParams({ strict: false }) as { serverid?: string };
@@ -33,39 +32,23 @@ export default function HostAccess() {
     const policy = stackPolicyState(stack);
     const { label, tone } = STATE_BADGES[policy];
     return (
-      <span className={cn(theme.badges.tag.base, tone)}>
+      <Tag tone={tone}>
         {policy === 'refused' ? `${label} (${stack.violations.length})` : label}
-      </span>
+      </Tag>
     );
   };
 
   const grantsCell = (stack: StackStatus) => {
     const kinds = grantedKinds(stack.grants);
-    if (kinds.length === 0) {
-      return <span className={cn('text-sm', theme.text.subtle)}>None</span>;
-    }
+    if (kinds.length === 0) return 'None';
     return (
       <span className="flex flex-wrap gap-1">
         {kinds.map((kind) => (
-          <span key={kind} className={cn(theme.badges.tag.base, theme.badges.tag.neutral)}>
-            {grantLabel(kind)}
-          </span>
+          <Tag key={kind}>{grantLabel(kind)}</Tag>
         ))}
       </span>
     );
   };
-
-  const editButton = (stack: StackStatus) => (
-    <div className="flex justify-end">
-      <Button
-        icon={PencilSquareIcon}
-        onClick={() => setEditing(stack)}
-        aria-label={`Edit host access for ${stack.name}`}
-      >
-        Edit
-      </Button>
-    </div>
-  );
 
   return (
     <>
@@ -86,45 +69,21 @@ export default function HostAccess() {
         }
         query={query}
       >
-        <div className={theme.table.panel}>
-          <Table<StackStatus>
-            data={overview?.stacks ?? []}
-            keyExtractor={(stack) => stack.name}
-            searchValue={(stack) => stack.name}
-            searchPlaceholder="Search stacks..."
-            emptyMessage="No stacks on this server"
-            emptyIcon={<ShieldCheckIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-            defaultSortKey="name"
-            columns={[
-              {
-                key: 'name',
-                header: 'Stack',
-                sortValue: (stack) => stack.name,
-                render: (stack) => (
-                  <span className={cn('text-sm font-medium', theme.text.strong)}>{stack.name}</span>
-                ),
-              },
-              {
-                key: 'state',
-                header: 'Policy',
-                sortValue: stackPolicyState,
-                render: stateBadge,
-              },
-              { key: 'grants', header: 'Grants', render: grantsCell },
-              { key: 'actions', header: '', className: 'text-right', render: editButton },
-            ]}
-            renderCard={(stack) => (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className={cn('text-sm font-medium', theme.text.strong)}>{stack.name}</span>
-                  {stateBadge(stack)}
-                </div>
-                {grantsCell(stack)}
-                {editButton(stack)}
-              </div>
-            )}
-          />
-        </div>
+        <Table<StackStatus>
+          data={overview?.stacks ?? []}
+          keyExtractor={(stack) => stack.name}
+          searchValue={(stack) => stack.name}
+          searchPlaceholder="Search stacks..."
+          emptyMessage="No stacks on this server"
+          emptyIcon={ShieldCheckIcon}
+          defaultSortKey="Stack"
+          columns={[
+            { header: 'Stack', value: (stack) => stack.name },
+            { header: 'Policy', value: stackPolicyState, render: stateBadge },
+            { header: 'Grants', render: grantsCell },
+          ]}
+          actions={(stack) => [editAction(() => setEditing(stack))]}
+        />
       </AdminPage>
 
       {editing && (

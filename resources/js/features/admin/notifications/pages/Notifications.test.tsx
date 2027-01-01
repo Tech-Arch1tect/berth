@@ -133,7 +133,7 @@ describe('Notifications', () => {
         },
       },
     });
-    click('Send a test notification to ops hook');
+    click('Test ops hook');
     expect(
       await screen.findByText(
         'The test notification to ops hook was not sent: the webhook answered with status 500.'
@@ -146,7 +146,7 @@ describe('Notifications', () => {
     await open({
       [`POST ${BASE}/4/test`]: { body: { success: true, data: { state: 'sent', reason: '' } } },
     });
-    click('Send a test notification to ops mail');
+    click('Test ops mail');
     expect((await screen.findByRole('status')).textContent).toBe(
       'Test notification sent to ops mail.'
     );
@@ -168,7 +168,7 @@ describe('Notifications', () => {
     click('Delete');
     expect(await screen.findByText('delete refused')).toBeTruthy();
 
-    click('Send a test notification to ops hook');
+    click('Test ops hook');
     expect(await screen.findByText('mail is not configured')).toBeTruthy();
   });
 

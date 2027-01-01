@@ -70,7 +70,7 @@ const open = async (routes: ApiRoutes = {}, server = atlas) => {
     'GET /api/v1/admin/s3-buckets': ok(buckets),
     ...routes,
   });
-  await screen.findByRole('button', { name: `Edit server ${server.name}` });
+  await screen.findByRole('button', { name: `Edit ${server.name}` });
   return page;
 };
 
@@ -128,7 +128,7 @@ describe('Servers', () => {
   it('prefills an edit without the stored secrets and keeps the assigned bucket', async () => {
     const page = await open({ [`PUT ${BASE}/3`]: {} });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     expect(field(/^Access Token/).value).toBe('');
     expect(field(/^Access Token/).required).toBe(false);
     expect(field(/^Backup encryption password/).required).toBe(false);
@@ -153,7 +153,7 @@ describe('Servers', () => {
   it('shows why a save was refused and keeps what was typed', async () => {
     await open({ [`PUT ${BASE}/3`]: serverError(409, 'server name already exists') });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     type('Name', 'borealis');
     submitForm();
 
@@ -164,7 +164,7 @@ describe('Servers', () => {
   it('says what a delete loses, once', async () => {
     const page = await open({ [`DELETE ${BASE}/3`]: {} });
 
-    click('Delete server atlas');
+    click('Delete atlas');
     const dialog = screen.getByRole('dialog');
     expect(dialog.textContent).toMatch(/backup encryption password stored for this server/);
     expect(dialog.textContent!.match(/This action cannot be undone/g)).toHaveLength(1);
@@ -177,7 +177,7 @@ describe('Servers', () => {
   it('does not mention a backup password for a server without backups', async () => {
     await open({}, { ...atlas, backups_enabled: false });
 
-    click('Delete server atlas');
+    click('Delete atlas');
     expect(screen.getByRole('dialog').textContent).not.toMatch(/password/);
   });
 
@@ -187,7 +187,7 @@ describe('Servers', () => {
       [`DELETE ${BASE}/3?force=true`]: serverError(503, 'a backup is running'),
     });
 
-    click('Delete server atlas');
+    click('Delete atlas');
     click('Delete');
     expect(await screen.findByText('Force Delete Server')).toBeTruthy();
     expect(screen.getByRole('dialog').textContent).toMatch(/encryption password will be lost/);
@@ -206,7 +206,7 @@ describe('Servers', () => {
       [`DELETE ${BASE}/3`]: serverError(409, 'backup history is not empty'),
     });
 
-    click('Delete server atlas');
+    click('Delete atlas');
     click('Delete');
 
     expect(await screen.findByText(/backup history is not empty/)).toBeTruthy();
@@ -221,13 +221,13 @@ describe('Servers', () => {
         reachable ? {} : serverError(503, 'Connection test failed: no route to host'),
     });
 
-    click('Test connection to atlas');
+    click('Test atlas');
     expect(
       await screen.findByText('Connected to atlas (https://atlas.example:9000).')
     ).toBeTruthy();
 
     reachable = false;
-    click('Test connection to atlas');
+    click('Test atlas');
     expect(await screen.findByText(/no route to host/)).toBeTruthy();
     expect(screen.queryByText(/^Connected to atlas/)).toBeNull();
   });
@@ -235,7 +235,7 @@ describe('Servers', () => {
   it('deactivates after a confirmation without touching the stored secrets or bucket', async () => {
     const page = await open({ [`PUT ${BASE}/3`]: {} });
 
-    click('Deactivate server atlas');
+    click('Deactivate atlas');
     expect(page.sent('PUT')).toHaveLength(0);
     expect(screen.getByRole('dialog').textContent).toMatch(/stacks become unavailable/);
     click('Deactivate');
@@ -260,7 +260,7 @@ describe('Servers', () => {
       { ...atlas, is_active: false }
     );
 
-    click('Activate server atlas');
+    click('Activate atlas');
 
     expect(await screen.findByText(/database is locked/)).toBeTruthy();
     expect(page.sent('PUT')[0].body).toMatchObject({ is_active: true });
@@ -269,7 +269,7 @@ describe('Servers', () => {
   it('opens the host access page of the server', async () => {
     await open();
 
-    click('Manage host access for stacks on atlas');
+    click('Host access atlas');
     expect(navigate).toHaveBeenCalledWith({
       to: '/admin/servers/$serverid/host-access',
       params: { serverid: '3' },
@@ -292,7 +292,7 @@ describe('Backup storage of a server', () => {
   it('can move to another bucket once the history is known to be empty', async () => {
     const page = await open({ [`PUT ${BASE}/3`]: {} });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     expect(storage().disabled).toBe(true);
     await waitFor(() => expect(storage().disabled).toBe(false));
     expect(storage().value).toBe('7');
@@ -306,7 +306,7 @@ describe('Backup storage of a server', () => {
   it('stays locked while backups remain', async () => {
     await open({ [STORAGE]: ok(history(12, 2)) });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     expect(await screen.findByText(/while 12 backup records remain across 2 stacks/)).toBeTruthy();
     expect(storage().disabled).toBe(true);
   });
@@ -314,7 +314,7 @@ describe('Backup storage of a server', () => {
   it('stays locked and gives the reason when the history cannot be read', async () => {
     await open({ [STORAGE]: serverError(503, 'agent is unreachable') });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     expect(await screen.findByText('agent is unreachable')).toBeTruthy();
     expect(storage().disabled).toBe(true);
     expect(screen.queryByRole('button', { name: /Delete all backups/ })).toBeNull();
@@ -323,7 +323,7 @@ describe('Backup storage of a server', () => {
   it('stays locked and keeps the assigned bucket when the buckets cannot be listed', async () => {
     await open({ 'GET /api/v1/admin/s3-buckets': serverError(500, 'buckets are unavailable') });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     expect(await screen.findByText('buckets are unavailable')).toBeTruthy();
     expect(storage().disabled).toBe(true);
     expect(storage().value).toBe('7');
@@ -356,7 +356,7 @@ describe('Backup storage of a server', () => {
       },
     });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     const deleteAll = await screen.findByRole('button', { name: 'Delete all backups for atlas' });
     await waitFor(() => expect((deleteAll as HTMLButtonElement).disabled).toBe(false));
     records = 15;
@@ -385,7 +385,7 @@ describe('Backup storage of a server', () => {
     let records = 3;
     await open({ [STORAGE]: () => ok(history(records, records === 0 ? 0 : 1)) });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     const abandon = await screen.findByRole('button', {
       name: 'Abandon backup storage for atlas',
     });
@@ -407,7 +407,7 @@ describe('Backup storage of a server', () => {
       },
     });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     const abandon = await screen.findByRole('button', {
       name: 'Abandon backup storage for atlas',
     });
@@ -428,7 +428,7 @@ describe('Backup storage of a server', () => {
       [`POST ${BASE}/3/backup-storage/abandon`]: serverError(409, 'a backup is running'),
     });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     const abandon = await screen.findByRole('button', {
       name: 'Abandon backup storage for atlas',
     });
@@ -460,7 +460,7 @@ describe('Agent certificates', () => {
     });
     const page = await open({ [`POST ${BASE}/3/agent-bundle`]: {} }, { ...atlas, name: 'At las!' });
 
-    click('Edit server At las!');
+    click('Edit At las!');
     expect(screen.getByText(/Issued 2 Jan 2026, expires 2 Jan 2099/)).toBeTruthy();
     click('Reissue bundle');
 
@@ -473,7 +473,7 @@ describe('Agent certificates', () => {
   it('shows why a bundle could not be issued', async () => {
     await open({ [`POST ${BASE}/3/agent-bundle`]: serverError(500, 'authority key is missing') });
 
-    click('Edit server atlas');
+    click('Edit atlas');
     click('Reissue bundle');
     expect(await screen.findByText(/authority key is missing/)).toBeTruthy();
   });

@@ -34,16 +34,12 @@ const STATUSES: Record<UpdateStatus, { label: string; icon: typeof ClockIcon; to
 const status = (row: ServerProgress) => {
   const { label, icon: Icon, tone } = STATUSES[row.status];
   return (
-    <span className={cn('inline-flex items-center gap-2 text-sm', theme.text.standard)}>
+    <span className="inline-flex items-center gap-2">
       <Icon className={cn('h-5 w-5', tone)} />
       {label}
     </span>
   );
 };
-
-const message = (row: ServerProgress) => (
-  <span className={cn('break-words text-sm', theme.text.muted)}>{row.message}</span>
-);
 
 interface UpdateProgressProps {
   progress: ServerProgress[];
@@ -94,30 +90,15 @@ export function UpdateProgress({
           )}
         </div>
       </div>
-      <div className={theme.table.panel}>
-        <Table<ServerProgress>
-          data={progress}
-          keyExtractor={(row) => String(row.id)}
-          columns={[
-            {
-              key: 'server',
-              header: 'Server',
-              render: (row) => <span className={theme.text.standard}>{row.name}</span>,
-            },
-            { key: 'status', header: 'Status', render: status },
-            { key: 'message', header: 'Message', render: message },
-          ]}
-          renderCard={(row) => (
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className={cn('text-sm font-medium', theme.text.standard)}>{row.name}</span>
-                {status(row)}
-              </div>
-              {message(row)}
-            </div>
-          )}
-        />
-      </div>
+      <Table<ServerProgress>
+        data={progress}
+        keyExtractor={(row) => String(row.id)}
+        columns={[
+          { header: 'Server', render: (row) => row.name },
+          { header: 'Status', render: status },
+          { header: 'Message', render: (row) => row.message ?? '' },
+        ]}
+      />
     </section>
   );
 }

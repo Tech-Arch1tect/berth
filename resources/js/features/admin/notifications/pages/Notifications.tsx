@@ -3,7 +3,6 @@ import { cn } from '../../../../shared/utils/cn';
 import { theme } from '../../../../shared/theme';
 import { AdminPage } from '../../../../shared/components/AdminPage';
 import { Banner } from '../../../../shared/components/Banner';
-import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { Table } from '../../../../shared/components/Table';
@@ -12,12 +11,8 @@ import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../../shared/hooks/useFormModal';
 import { formatDate } from '../../../../shared/utils/formatters';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
-import {
-  BellAlertIcon,
-  PaperAirplaneIcon,
-  PencilSquareIcon,
-  TrashIcon,
-} from '@heroicons/react/24/outline';
+import { deleteAction, editAction } from '../../../../shared/utils/rowActions';
+import { BellAlertIcon, PaperAirplaneIcon } from '@heroicons/react/24/outline';
 import {
   getGetApiV1AdminNotificationDestinationsQueryKey,
   getGetApiV1NotificationDestinationsQueryKey,
@@ -109,44 +104,6 @@ export default function Notifications() {
   });
   const kind = editor.field('kind');
 
-  const target = (destination: DestinationInfo) =>
-    destination.kind === 'webhook'
-      ? 'Webhook (URL hidden)'
-      : destination.email_addresses.join(', ');
-
-  const actions = (destination: DestinationInfo) => (
-    <div className="flex flex-wrap items-center justify-end gap-2">
-      <Button
-        icon={PaperAirplaneIcon}
-        onClick={() => test.mutate(destination)}
-        disabled={test.isPending}
-        pending={test.isPending && test.variables.id === destination.id}
-        pendingLabel="Sending..."
-        aria-label={`Send a test notification to ${destination.name}`}
-      >
-        Test
-      </Button>
-      <Button
-        icon={PencilSquareIcon}
-        onClick={() => editor.openEdit(destination)}
-        aria-label={`Edit ${destination.name}`}
-      >
-        Edit
-      </Button>
-      <Button
-        tone="danger"
-        icon={TrashIcon}
-        onClick={() => {
-          test.reset();
-          deletion.ask(destination);
-        }}
-        aria-label={`Delete ${destination.name}`}
-      >
-        Delete
-      </Button>
-    </div>
-  );
-
   return (
     <>
       <AdminPage
@@ -171,80 +128,45 @@ export default function Notifications() {
             </Banner>
           ))}
 
-        <div className={theme.table.panel}>
-          <Table<DestinationInfo>
-            data={destinationsQuery.data?.data ?? []}
-            keyExtractor={(destination) => destination.id.toString()}
-            emptyMessage="No notification destinations"
-            emptyIcon={<BellAlertIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-            defaultSortKey="name"
-            searchValue={(destination) =>
-              `${destination.name} ${destination.kind} ${destination.email_addresses.join(' ')}`
-            }
-            searchPlaceholder="Search destinations by name or address"
-            columns={[
-              {
-                key: 'name',
-                header: 'Name',
-                sortValue: (destination) => destination.name,
-                render: (destination) => (
-                  <span className={cn('text-sm font-medium', theme.text.strong)}>
-                    {destination.name}
-                  </span>
-                ),
-              },
-              {
-                key: 'target',
-                header: 'Sends to',
-                sortValue: (destination) => target(destination),
-                render: (destination) => (
-                  <span className={cn('text-sm', theme.text.muted)}>{target(destination)}</span>
-                ),
-              },
-              {
-                key: 'jobs',
-                header: 'Jobs',
-                sortValue: (destination) => jobsUsing(destination)?.length ?? 0,
-                render: (destination) => (
-                  <span className={cn('text-sm', theme.text.muted)}>
-                    {jobsUsing(destination)?.length ?? 'n/a'}
-                  </span>
-                ),
-              },
-              {
-                key: 'updated_at',
-                header: 'Changed',
-                sortValue: (destination) => destination.updated_at,
-                render: (destination) => (
-                  <span className={cn('text-sm', theme.text.muted)}>
-                    {formatDate(destination.updated_at)}
-                  </span>
-                ),
-              },
-              {
-                key: 'actions',
-                header: '',
-                className: 'text-right',
-                render: actions,
-              },
-            ]}
-            renderCard={(destination) => (
-              <div className="space-y-2">
-                <div className="min-w-0">
-                  <p className={cn('text-sm font-medium', theme.text.strong)}>{destination.name}</p>
-                  <p className={cn('break-words text-xs', theme.text.muted)}>
-                    {target(destination)}
-                  </p>
-                  <p className={cn('text-xs', theme.text.subtle)}>
-                    Jobs using it: {jobsUsing(destination)?.length ?? 'n/a'} · Changed{' '}
-                    {formatDate(destination.updated_at)}
-                  </p>
-                </div>
-                {actions(destination)}
-              </div>
-            )}
-          />
-        </div>
+        <Table<DestinationInfo>
+          data={destinationsQuery.data?.data ?? []}
+          keyExtractor={(destination) => destination.id.toString()}
+          emptyMessage="No notification destinations"
+          emptyIcon={BellAlertIcon}
+          defaultSortKey="Name"
+          searchPlaceholder="Search destinations"
+          columns={[
+            { header: 'Name', value: (destination) => destination.name },
+            {
+              header: 'Sends to',
+              value: (destination) =>
+                destination.kind === 'webhook'
+                  ? 'Webhook (URL hidden)'
+                  : destination.email_addresses.join(', '),
+            },
+            { header: 'Jobs', value: (destination) => jobsUsing(destination)?.length },
+            {
+              header: 'Changed',
+              value: (destination) => destination.updated_at,
+              render: (destination) => formatDate(destination.updated_at),
+            },
+          ]}
+          actions={(destination) => [
+            {
+              label: 'Test',
+              icon: PaperAirplaneIcon,
+              onClick: () => test.mutate(destination),
+              disabled: test.isPending,
+              pending: test.isPending && test.variables.id === destination.id,
+              pendingLabel: 'Sending...',
+            },
+            editAction(() => editor.openEdit(destination)),
+            deleteAction(() => {
+              test.reset();
+              deletion.ask(destination);
+            }),
+          ]}
+        />
       </AdminPage>
 
       <FormModal

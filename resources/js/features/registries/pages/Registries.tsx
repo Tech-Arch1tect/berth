@@ -1,5 +1,5 @@
 import { useParams } from '@tanstack/react-router';
-import { ArrowPathIcon, KeyIcon, PencilSquareIcon, TrashIcon } from '@heroicons/react/24/outline';
+import { ArrowPathIcon, KeyIcon } from '@heroicons/react/24/outline';
 import { ServerNavigation } from '../../../shared/layout/ServerNavigation';
 import { AdminPage } from '../../../shared/components/AdminPage';
 import { Breadcrumb } from '../../../shared/components/Breadcrumb';
@@ -10,8 +10,7 @@ import { Table } from '../../../shared/components/Table';
 import { TextField } from '../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../shared/hooks/useFormModal';
-import { cn } from '../../../shared/utils/cn';
-import { theme } from '../../../shared/theme';
+import { deleteAction, editAction } from '../../../shared/utils/rowActions';
 import { useGetApiV1ServersServerid } from '../../../api/generated/servers/servers';
 import {
   useGetApiV1ServersServeridRegistries,
@@ -65,28 +64,6 @@ export default function Registries() {
     failure: 'Failed to delete the credential',
   });
 
-  const actions = (credential: RegistryCredentialInfo) => (
-    <div className="flex items-center justify-end gap-2">
-      <Button
-        icon={PencilSquareIcon}
-        onClick={() => editor.openEdit(credential)}
-        aria-label={`Edit credential for ${credential.registry_url}`}
-      >
-        Edit
-      </Button>
-      <Button
-        tone="danger"
-        icon={TrashIcon}
-        onClick={() => deletion.ask(credential)}
-        aria-label={`Delete credential for ${credential.registry_url}`}
-      >
-        Delete
-      </Button>
-    </div>
-  );
-
-  const mono = cn('font-mono text-xs', theme.text.muted);
-
   return (
     <div className="flex h-full flex-col">
       <div className="px-4 pt-4 sm:px-6 lg:px-8">
@@ -116,69 +93,28 @@ export default function Registries() {
           query={credentialsQuery}
           error={deletion.error}
         >
-          <div className={theme.table.panel}>
-            <Table<RegistryCredentialInfo>
-              data={credentialsQuery.data?.data?.credentials ?? []}
-              keyExtractor={(credential) => credential.id.toString()}
-              emptyMessage="No credentials configured"
-              emptyIcon={<KeyIcon className={cn('h-12 w-12 mx-auto', theme.text.info)} />}
-              defaultSortKey="registry"
-              searchValue={(credential) =>
-                `${credential.registry_url} ${credential.username} ${credential.stack_pattern} ${credential.image_pattern ?? ''}`
-              }
-              searchPlaceholder="Search by registry, username or pattern"
-              columns={[
-                {
-                  key: 'registry',
-                  header: 'Registry',
-                  sortValue: (credential) => credential.registry_url,
-                  render: (credential) => (
-                    <span className={cn('text-sm font-medium', theme.text.strong)}>
-                      {credential.registry_url}
-                    </span>
-                  ),
-                },
-                {
-                  key: 'username',
-                  header: 'Username',
-                  sortValue: (credential) => credential.username,
-                  render: (credential) => (
-                    <span className={cn('text-sm', theme.text.muted)}>{credential.username}</span>
-                  ),
-                },
-                {
-                  key: 'stacks',
-                  header: 'Stacks',
-                  sortValue: (credential) => credential.stack_pattern,
-                  render: (credential) => <span className={mono}>{credential.stack_pattern}</span>,
-                },
-                {
-                  key: 'images',
-                  header: 'Images',
-                  sortValue: (credential) => credential.image_pattern ?? '',
-                  render: (credential) =>
-                    credential.image_pattern ? (
-                      <span className={mono}>{credential.image_pattern}</span>
-                    ) : (
-                      <span className={cn('text-sm', theme.text.subtle)}>Any</span>
-                    ),
-                },
-                { key: 'actions', header: '', className: 'text-right', render: actions },
-              ]}
-              renderCard={(credential) => (
-                <div className="space-y-2">
-                  <p className={cn('break-all text-sm font-medium', theme.text.strong)}>
-                    {credential.registry_url}
-                  </p>
-                  <p className={cn('break-all text-xs', theme.text.muted)}>
-                    {credential.username} · Stacks {credential.stack_pattern} · Images{' '}
-                    {credential.image_pattern || 'any'}
-                  </p>
-                  {actions(credential)}
-                </div>
-              )}
-            />
-          </div>
+          <Table<RegistryCredentialInfo>
+            data={credentialsQuery.data?.data?.credentials ?? []}
+            keyExtractor={(credential) => credential.id.toString()}
+            emptyMessage="No credentials configured"
+            emptyIcon={KeyIcon}
+            defaultSortKey="Registry"
+            searchPlaceholder="Search credentials"
+            columns={[
+              { header: 'Registry', value: (credential) => credential.registry_url },
+              { header: 'Username', value: (credential) => credential.username },
+              { header: 'Stacks', mono: true, value: (credential) => credential.stack_pattern },
+              {
+                header: 'Images',
+                mono: true,
+                value: (credential) => credential.image_pattern || 'Any',
+              },
+            ]}
+            actions={(credential) => [
+              editAction(() => editor.openEdit(credential)),
+              deleteAction(() => deletion.ask(credential)),
+            ]}
+          />
         </AdminPage>
       </div>
 

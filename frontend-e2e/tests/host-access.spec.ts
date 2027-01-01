@@ -65,7 +65,7 @@ test.describe('host access', () => {
     await expect(page.getByText('Allowed').first()).toBeVisible();
 
     await page
-      .getByRole('button', { name: `Edit host access for ${REFUSED}` })
+      .getByRole('button', { name: `Edit ${REFUSED}` })
       .first()
       .click();
     await page.getByRole('button', { name: 'Grant shared-db' }).click();

@@ -43,7 +43,7 @@ describe('SecretsPanel', () => {
     await open();
     expect(screen.getAllByText('db_password').length).toBeGreaterThan(0);
     expect(screen.getAllByText(PATH).length).toBeGreaterThan(0);
-    click('Set value of db_password');
+    click('Set value db_password');
     expect(field('New value').value).toBe('');
     expect(field('New value').type).toBe('password');
   });
@@ -64,7 +64,7 @@ describe('SecretsPanel', () => {
   it('regenerates with the chosen settings and blocks settings that cannot work', async () => {
     const page = await open({ [`POST ${BASE}/db_password/generate`]: {} });
 
-    click('Generate a new value for db_password');
+    click('Generate db_password');
     expect(screen.getByText(/The current value is lost/)).toBeTruthy();
     for (const label of ['Lowercase letters (a-z)', 'Uppercase letters (A-Z)', 'Digits (0-9)']) {
       fireEvent.click(field(label));
@@ -129,7 +129,7 @@ describe('SecretsPanel', () => {
   it('shows why a value was refused and keeps the dialog open', async () => {
     await open({ [`PUT ${BASE}/db_password`]: serverError(400, 'value is too large') });
 
-    click('Set value of db_password');
+    click('Set value db_password');
     type('New value', 'x');
     click('Save');
 
