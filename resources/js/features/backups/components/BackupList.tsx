@@ -5,7 +5,7 @@ import { DetailPanel } from '../../../shared/components/DetailPane';
 import { LoadError } from '../../../shared/components/LoadError';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { RecordList, type RecordListColumn } from '../../../shared/components/RecordList';
-import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
+import { countOf, formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
 import { PAGE_SIZE, type Backups } from '../hooks/useBackups';
 import { BackupRunDetail } from './BackupRunDetail';
 import { BackupStatusBadge } from './BackupStatusBadge';
@@ -58,7 +58,7 @@ const card = (run: RunSummary) => (
     </div>
     {run.label && <div className="truncate text-sm text-strong">{run.label}</div>}
     <div>
-      {`${run.component_count} ${run.component_count === 1 ? 'component' : 'components'} · ${formatBytes(run.size_bytes)} · ${formatBytes(run.added_bytes)} added`}
+      {`${countOf(run.component_count, 'component')} · ${formatBytes(run.size_bytes)} · ${formatBytes(run.added_bytes)} added`}
     </div>
   </div>
 );

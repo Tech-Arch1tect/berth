@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, ChevronUpIcon, ClockIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
-import { formatDuration } from '../../../shared/utils/formatters';
+import { countOf, formatDuration } from '../../../shared/utils/formatters';
 import { formatOperationDuration } from '../../operation-logs/duration';
 import { useOperationsContext, type TrackedOperation } from '../contexts/OperationsContext';
 
@@ -71,9 +71,7 @@ function OperationTracker({ operation }: { operation: TrackedOperation }) {
                 )}
               </span>
             )}
-            {lines.length > 0 && (
-              <span>{`${lines.length} ${lines.length === 1 ? 'message' : 'messages'}`}</span>
-            )}
+            {lines.length > 0 && <span>{countOf(lines.length, 'message')}</span>}
             {summary && <span className="truncate italic">{summary}</span>}
           </div>
         </div>

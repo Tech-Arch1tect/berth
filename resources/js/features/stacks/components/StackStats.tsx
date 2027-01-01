@@ -11,7 +11,7 @@ import {
 } from '@heroicons/react/24/outline';
 import type { ContainerStats, StackStats as StackStatsData } from '../../../api/generated/models';
 import { cn } from '../../../shared/utils/cn';
-import { formatBytes, formatCpu, formatNumber } from '../../../shared/utils/formatters';
+import { countOf, formatBytes, formatCpu, formatNumber } from '../../../shared/utils/formatters';
 import { Rows, Section, Tag } from '../../../shared/components/Details';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { FilterChip } from '../../../shared/components/FilterChip';
@@ -279,9 +279,7 @@ const ContainerRow = ({
         </span>
         <span className="flex flex-shrink-0 flex-wrap items-center justify-end gap-1">
           {!running && <Tag>{container.state}</Tag>}
-          {oomKills > 0 && (
-            <Tag tone="danger">{`${oomKills} OOM ${oomKills === 1 ? 'kill' : 'kills'}`}</Tag>
-          )}
+          {oomKills > 0 && <Tag tone="danger">{countOf(oomKills, 'OOM kill')}</Tag>}
           {throttled >= 1 && <Tag tone="warning">{`throttled ${formatPercent(throttled)}`}</Tag>}
         </span>
       </div>

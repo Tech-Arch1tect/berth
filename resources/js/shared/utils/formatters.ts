@@ -46,8 +46,10 @@ export const formatUptime = (since: string | number): string => {
   return `${minutes}m`;
 };
 
-const plural = (count: number, unit: string): string =>
-  `${count} ${unit}${count === 1 ? '' : 's'} ago`;
+export const countOf = (count: number, noun: string, plural = `${noun}s`): string =>
+  `${count} ${count === 1 ? noun : plural}`;
+
+export const timesOf = (count: number): string => (count === 1 ? 'once' : `${count} times`);
 
 export const formatRelativeTime = (dateString: string): string => {
   const date = new Date(dateString);
@@ -55,7 +57,7 @@ export const formatRelativeTime = (dateString: string): string => {
   const diff = Math.floor((now.getTime() - date.getTime()) / 1000);
 
   if (diff < 60) return 'just now';
-  if (diff < 3600) return plural(Math.floor(diff / 60), 'minute');
-  if (diff < 86400) return plural(Math.floor(diff / 3600), 'hour');
-  return plural(Math.floor(diff / 86400), 'day');
+  if (diff < 3600) return `${countOf(Math.floor(diff / 60), 'minute')} ago`;
+  if (diff < 86400) return `${countOf(Math.floor(diff / 3600), 'hour')} ago`;
+  return `${countOf(Math.floor(diff / 86400), 'day')} ago`;
 };

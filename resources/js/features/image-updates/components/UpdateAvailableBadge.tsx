@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowUpCircleIcon } from '@heroicons/react/24/outline';
 import { cn } from '../../../shared/utils/cn';
+import { countOf } from '../../../shared/utils/formatters';
 
 interface UpdateAvailableBadgeProps {
   count: number;
@@ -22,12 +23,10 @@ export const UpdateAvailableBadge: React.FC<UpdateAvailableBadgeProps> = ({
         variant === 'compact' ? 'text-xs px-2 py-0.5' : 'text-sm px-2.5 py-1',
         className
       )}
-      title={`${count} update${count !== 1 ? 's' : ''} available`}
+      title={`${countOf(count, 'update')} available`}
     >
       <ArrowUpCircleIcon className="h-3.5 w-3.5" />
-      <span>
-        {count} update{count !== 1 ? 's' : ''}
-      </span>
+      <span>{countOf(count, 'update')}</span>
     </span>
   );
 };

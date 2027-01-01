@@ -1,4 +1,4 @@
-import { formatBytes } from '../../../shared/utils/formatters';
+import { countOf, formatBytes } from '../../../shared/utils/formatters';
 import type { OpenTab } from '../types';
 import { fileType } from '../utils/fileTypes';
 import { isText } from '../utils/openTab';
@@ -10,12 +10,11 @@ export function StatusBar({ activeTab }: { activeTab: OpenTab | null }) {
   if (!activeTab) return <div className={bar}>No file open</div>;
 
   const { kind, label } = fileType(activeTab.name);
-  const lines = countLines(activeTab.content);
   return (
     <div className={bar}>
       {isText(activeTab) ? (
         <>
-          <span className="mr-auto">{`${lines} ${lines === 1 ? 'line' : 'lines'}`}</span>
+          <span className="mr-auto">{countOf(countLines(activeTab.content), 'line')}</span>
           <span className="uppercase">{activeTab.encoding}</span>
           <span>{label}</span>
         </>

@@ -8,11 +8,11 @@ import { useAuth } from '../../../shared/auth/auth-context';
 import { AdminPage } from '../../../shared/components/AdminPage';
 import { Banner } from '../../../shared/components/Banner';
 import { Button } from '../../../shared/components/Button';
+import { Tag } from '../../../shared/components/Details';
 import { FormModal } from '../../../shared/components/FormModal';
 import { TextField } from '../../../shared/components/TextField';
 import { useFormModal } from '../../../shared/hooks/useFormModal';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
-import { cn } from '../../../shared/utils/cn';
 import { CodeField } from '../components/CodeField';
 
 const longDate = (value: string) =>
@@ -59,9 +59,7 @@ export default function Profile() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className={heading}>Two-Factor Authentication</h2>
             {enabled !== undefined && (
-              <span className={cn('tag', enabled ? 'tag-success' : 'tag-danger')}>
-                {enabled ? 'Enabled' : 'Disabled'}
-              </span>
+              <Tag tone={enabled ? 'success' : 'danger'}>{enabled ? 'Enabled' : 'Disabled'}</Tag>
             )}
           </div>
           <p className="mb-4 mt-1 text-sm text-muted">

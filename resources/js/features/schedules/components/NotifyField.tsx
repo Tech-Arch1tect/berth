@@ -1,4 +1,4 @@
-import { CheckboxField } from '../../../shared/components/TextField';
+import { CheckboxField, RadioField } from '../../../shared/components/TextField';
 import type { DestinationOption } from '../../../api/generated/models';
 import type { NotifyOn } from '../scheduleForm';
 
@@ -9,9 +9,9 @@ interface NotifyFieldProps {
   onChange: (changes: { destinationIds?: number[]; notifyOn?: NotifyOn }) => void;
 }
 
-const NOTIFY_ON: { value: NotifyOn; label: string }[] = [
-  { value: 'failures', label: 'When a run does not succeed' },
-  { value: 'every_run', label: 'After every run' },
+const NOTIFY_ON: [NotifyOn, string][] = [
+  ['failures', 'When a run does not succeed'],
+  ['every_run', 'After every run'],
 ];
 
 export function NotifyField({
@@ -50,22 +50,13 @@ export function NotifyField({
             ))}
           </div>
           {destinationIds.length > 0 && (
-            <div className="flex flex-wrap gap-x-4">
-              {NOTIFY_ON.map(({ value, label }) => (
-                <label
-                  key={value}
-                  className="inline-flex min-h-[44px] items-center gap-2 text-sm text-standard"
-                >
-                  <input
-                    type="radio"
-                    name="schedule-notify-on"
-                    checked={notifyOn === value}
-                    onChange={() => onChange({ notifyOn: value })}
-                  />
-                  {label}
-                </label>
-              ))}
-            </div>
+            <RadioField
+              label="When to notify"
+              labelClassName="sr-only"
+              options={NOTIFY_ON}
+              value={notifyOn}
+              onChange={(value) => onChange({ notifyOn: value })}
+            />
           )}
           <p className="mt-1 text-xs text-subtle">
             A notification names the job, the outcome and the step that failed. Command output is

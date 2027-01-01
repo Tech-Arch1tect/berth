@@ -7,7 +7,7 @@ import { EmptyState } from '../../../shared/components/EmptyState';
 import { FormModal } from '../../../shared/components/FormModal';
 import { LoadingSpinner } from '../../../shared/components/LoadingSpinner';
 import { Table } from '../../../shared/components/Table';
-import { TextField } from '../../../shared/components/TextField';
+import { RadioField, TextField } from '../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../shared/hooks/useFormModal';
 import { formatRelativeTime } from '../../../shared/utils/formatters';
@@ -78,7 +78,6 @@ export function SecretsPanel({ serverid, stackname }: SecretsPanelProps) {
 
   const { form, editing } = editor;
   const generating = form.mode === 'generate';
-  const mode = editor.field('mode');
   const settings = editor.field('settings');
   const settingsError = generating ? generateSettingsError(form.settings) : null;
   const nameTaken = !editing && secrets.some((secret) => secret.name === form.name);
@@ -220,24 +219,7 @@ secrets:
               {...editor.field('name')}
               error={nameError ?? undefined}
             />
-            <fieldset>
-              <legend className="form-label">Value</legend>
-              {VALUE_MODES.map(([value, label]) => (
-                <label
-                  key={value}
-                  className="flex min-h-[44px] items-center gap-2 text-sm text-standard"
-                >
-                  <input
-                    type="radio"
-                    name="secret-value-mode"
-                    checked={mode.value === value}
-                    onChange={() => mode.onChange(value)}
-                    className="form-checkbox"
-                  />
-                  {label}
-                </label>
-              ))}
-            </fieldset>
+            <RadioField label="Value" options={VALUE_MODES} {...editor.field('mode')} />
           </>
         )}
         {generating ? (

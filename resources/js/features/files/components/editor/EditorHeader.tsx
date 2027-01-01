@@ -1,5 +1,6 @@
 import { CheckIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../../shared/components/Button';
+import { Tag } from '../../../../shared/components/Details';
 import type { OpenTab } from '../../types';
 import { isText } from '../../utils/openTab';
 
@@ -17,7 +18,7 @@ export function EditorHeader({ tab, canWrite, isSaving, onSave }: EditorHeaderPr
         {tab.path}
       </span>
       {tab.isDirty && <span className="text-xs font-medium text-warning">Modified</span>}
-      {!canWrite && <span className="tag tag-neutral">Read-only</span>}
+      {!canWrite && <Tag>Read-only</Tag>}
       {canWrite && isText(tab) && (
         <Button
           tone="primary"

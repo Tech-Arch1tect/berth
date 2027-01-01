@@ -3,6 +3,7 @@ import { useParams } from '@tanstack/react-router';
 import { AdminPage } from '../../../../shared/components/AdminPage';
 import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
+import { Tag } from '../../../../shared/components/Details';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { CheckCircleIcon } from '@heroicons/react/24/outline';
@@ -73,10 +74,9 @@ export default function UserRoles() {
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="text-sm font-medium capitalize text-strong">{role.name}</h3>
                         {assigned && (
-                          <span className="tag tag-success">
-                            <CheckCircleIcon className="h-3.5 w-3.5" />
+                          <Tag tone="success" icon={CheckCircleIcon}>
                             Assigned
-                          </span>
+                          </Tag>
                         )}
                       </div>
                       {role.description && (

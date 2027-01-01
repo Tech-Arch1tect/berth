@@ -8,18 +8,14 @@ import {
   XCircleIcon,
 } from '@heroicons/react/24/outline';
 import type { OperationLogInfo } from '../../../api/generated/models';
+import { Tag, type Tone } from '../../../shared/components/Details';
 
-type Badge = [
-  icon: typeof ClockIcon,
-  tone: 'neutral' | 'info' | 'success' | 'danger' | 'warning',
-  label: string,
-];
+type Badge = [icon: typeof ClockIcon, tone: Tone, label: string];
 
-const show = ([Icon, tone, label]: Badge) => (
-  <span className={`tag tag-${tone}`}>
-    <Icon className="h-3 w-3" />
+const show = ([icon, tone, label]: Badge) => (
+  <Tag icon={icon} tone={tone}>
     {label}
-  </span>
+  </Tag>
 );
 
 const SCHEDULED: Badge = [ClockIcon, 'info', 'Scheduled'];

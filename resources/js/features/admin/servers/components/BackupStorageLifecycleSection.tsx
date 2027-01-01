@@ -22,6 +22,7 @@ import { ConfirmationModal } from '../../../../shared/components/ConfirmationMod
 import { Modal } from '../../../../shared/components/Modal';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { cn } from '../../../../shared/utils/cn';
+import { countOf } from '../../../../shared/utils/formatters';
 
 type Result = DeleteAllResult | AbandonBackupStorageResult;
 
@@ -51,10 +52,8 @@ const ABANDON: Action = {
   run: (serverId) => postApiV1AdminServersIdBackupStorageAbandon(serverId),
 };
 
-const countText = (value: number, noun: string) => `${value} ${noun}${value === 1 ? '' : 's'}`;
-
 const historyText = (status: HistoryState) =>
-  `${countText(status.record_count, 'backup record')} across ${countText(status.stack_count, 'stack')}`;
+  `${countOf(status.record_count, 'backup record')} across ${countOf(status.stack_count, 'stack')}`;
 
 function HistoryCounts({ status }: { status: HistoryState }) {
   const counts: [string, number][] = [
@@ -118,8 +117,8 @@ function ResultSummary({ result }: { result: Result }) {
     `${before.record_count} before`,
     `${before.record_count - after.record_count} cleared`,
     `${after.record_count} remaining`,
-    `${countText(before.stack_count, 'stack')} before`,
-    `${countText(after.stack_count, 'stack')} remaining`,
+    `${countOf(before.stack_count, 'stack')} before`,
+    `${countOf(after.stack_count, 'stack')} remaining`,
   ];
   if (before.unreadable_record_count > 0) {
     counts.push(`${before.unreadable_record_count} unreadable before`);
@@ -201,7 +200,7 @@ export function BackupStorageLifecycleSection({
     if (statusQuery.isFetching) return 'until backup history is checked';
     if (!status) return 'because backup history is unavailable';
     if (!status.empty) {
-      return `while ${countText(status.record_count, 'backup record')} remain across ${countText(status.stack_count, 'stack')}`;
+      return `while ${countOf(status.record_count, 'backup record')} remain across ${countOf(status.stack_count, 'stack')}`;
     }
     return null;
   };

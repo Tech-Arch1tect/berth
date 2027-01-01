@@ -4,6 +4,7 @@ import { Banner } from '../../../shared/components/Banner';
 import { Button } from '../../../shared/components/Button';
 import { CopyButton } from '../../../shared/components/CopyButton';
 import { Modal } from '../../../shared/components/Modal';
+import { countOf } from '../../../shared/utils/formatters';
 
 export interface CreatedApiKey {
   id: number;
@@ -62,8 +63,7 @@ export function NewKeyResultModal({ onClose, newKey, scopeResult }: NewKeyResult
         )}
         {scopeResult?.status === 'applied' && (
           <p className="text-sm text-success">
-            Permissions applied: the key has {scopeResult.count}{' '}
-            {scopeResult.count === 1 ? 'scope' : 'scopes'}.
+            {`Permissions applied: the key has ${countOf(scopeResult.count, 'scope')}.`}
           </p>
         )}
         {scopeResult?.status === 'failed' && (

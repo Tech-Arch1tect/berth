@@ -4,7 +4,7 @@ import type { ComposeService } from '../../../../api/generated/models';
 import { Button } from '../../../../shared/components/Button';
 import { CopyButton } from '../../../../shared/components/CopyButton';
 import { cn } from '../../../../shared/utils/cn';
-import { formatRelativeTime } from '../../../../shared/utils/formatters';
+import { countOf, formatRelativeTime } from '../../../../shared/utils/formatters';
 import type { ImageChecks } from '../../../image-updates/imageState';
 import type { Loadable } from '../../hooks/stackQueries';
 import type { StackPage } from '../../hooks/useStackDetailsPage';
@@ -26,7 +26,7 @@ interface OverviewPanelProps {
   onSelect: (selection: SidebarSelection) => void;
 }
 
-const countOf = (noun: string, { data, error }: Loadable<{ exists: boolean }[]>) => {
+const existingOf = (noun: string, { data, error }: Loadable<{ exists: boolean }[]>) => {
   if (!data) return `${error ? 'unknown' : '...'} ${noun}s`;
   const existing = data.filter(({ exists }) => exists).length;
   const amount = existing === data.length ? `${existing}` : `${existing} of ${data.length}`;
@@ -70,7 +70,7 @@ function Problems({
     >
       <h2 className="flex items-center gap-2 px-4 py-3 text-sm font-semibold text-danger">
         <ExclamationCircleIcon className="h-5 w-5" />
-        {`${problems.length} ${problems.length === 1 ? 'service needs' : 'services need'} attention`}
+        {`${countOf(problems.length, 'service needs', 'services need')} attention`}
       </h2>
       <ul className="divide-y divide-zinc-200 bg-white dark:divide-zinc-800 dark:bg-zinc-900">
         {problems.map(({ service, icon: Icon, color, reason }) => {
@@ -166,7 +166,7 @@ export function OverviewPanel({ stack, imageUpdates, lastChecked, onSelect }: Ov
           ) : (
             <span className="text-sm text-muted">{details.data?.compose_file}</span>
           )}
-          {link(`${countOf('network', networks)}, ${countOf('volume', realVolumes)}`, {
+          {link(`${existingOf('network', networks)}, ${existingOf('volume', realVolumes)}`, {
             type: 'resources',
           })}
           {link('Environment variables', { type: 'environment' })}

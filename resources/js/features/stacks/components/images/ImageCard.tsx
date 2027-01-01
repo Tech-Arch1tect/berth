@@ -6,7 +6,7 @@ import { Banner } from '../../../../shared/components/Banner';
 import { CopyButton } from '../../../../shared/components/CopyButton';
 import { Rows, Section, Tag } from '../../../../shared/components/Details';
 import { cn } from '../../../../shared/utils/cn';
-import { formatBytes } from '../../../../shared/utils/formatters';
+import { countOf, formatBytes } from '../../../../shared/utils/formatters';
 import type { ImageState } from '../../../image-updates/imageState';
 
 const shortId = (id: string) => id.replace(/^sha256:/, '').slice(0, 12);
@@ -220,7 +220,7 @@ export function ImageCard({ image: used, onSelectService }: ImageCardProps) {
                 className="flex min-h-11 items-center gap-2 text-sm font-medium text-standard"
               >
                 <HistoryChevron className="h-4 w-4" />
-                {`Dockerfile History (${history.length} ${history.length === 1 ? 'layer' : 'layers'})`}
+                {`Dockerfile History (${countOf(history.length, 'layer')})`}
               </button>
               {showHistory && (
                 <ol className="max-h-96 space-y-1 overflow-y-auto">

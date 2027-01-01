@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ChevronRightIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import type { Stack } from '../../../api/generated/models';
+import { Tag } from '../../../shared/components/Details';
 import { ServerStatusDot } from '../../../shared/components/ServerStatusBadge';
 import { SelectField, TextField } from '../../../shared/components/TextField';
 import type { Server } from '../../../shared/types/server';
@@ -94,9 +95,7 @@ function ServerRow({
       )}
     >
       <span className="flex min-w-0 items-center gap-2">{children}</span>
-      {count !== undefined && (
-        <span className={cn('tag', active ? 'tag-info' : 'tag-neutral')}>{count}</span>
-      )}
+      {count !== undefined && <Tag tone={active ? 'info' : 'neutral'}>{count}</Tag>}
     </button>
   );
 }

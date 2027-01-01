@@ -2,11 +2,21 @@ import { TrashIcon } from '@heroicons/react/24/outline';
 import type { GrantableServer } from '../../../api/generated/models';
 import { Banner } from '../../../shared/components/Banner';
 import { Button } from '../../../shared/components/Button';
-import { CheckboxField, SelectField, TextField } from '../../../shared/components/TextField';
+import {
+  CheckboxField,
+  RadioField,
+  SelectField,
+  TextField,
+} from '../../../shared/components/TextField';
 import { BERTH_CODE_PRESET, stackPatternError } from '../../../shared/utils/permissionScopes';
 import type { SkippedPermission } from '../../../shared/utils/permissionScopes';
 import { API_KEY_PRESETS, presetPermissions } from '../scopeGrants';
 import type { PresetState } from '../scopeGrants';
+
+const SERVER_CHOICES = [
+  ['all', 'All servers'],
+  ['individual', 'Individual servers'],
+] as const;
 
 interface ApiKeyPresetSectionProps {
   state: PresetState;
@@ -87,25 +97,19 @@ export function ApiKeyPresetSection({
             <p className="text-xs text-subtle">Use * for all stacks, or patterns like "prod-*".</p>
           </fieldset>
 
-          <fieldset>
-            <legend className="form-label">Servers</legend>
-            {[true, false].map((all) => (
-              <label
-                key={String(all)}
-                className="flex min-h-[44px] items-center gap-2 text-sm text-standard"
-              >
-                <input
-                  type="radio"
-                  name="api-key-preset-servers"
-                  checked={allServers === all}
-                  onChange={() => patch({ allServers: all })}
-                  className="form-checkbox"
-                />
-                {all ? 'All servers' : 'Individual servers'}
-              </label>
-            ))}
+          <div>
+            <RadioField
+              label="Servers"
+              options={SERVER_CHOICES}
+              value={allServers ? 'all' : 'individual'}
+              onChange={(choice) => patch({ allServers: choice === 'all' })}
+            />
             {!allServers && (
-              <div className="max-h-64 overflow-y-auto rounded-md px-3 surface-muted">
+              <div
+                role="group"
+                aria-label="Chosen servers"
+                className="max-h-64 overflow-y-auto rounded-md px-3 surface-muted"
+              >
                 {servers.map(({ server_id, server_name }) => (
                   <CheckboxField
                     key={server_id}
@@ -122,7 +126,7 @@ export function ApiKeyPresetSection({
                 ))}
               </div>
             )}
-          </fieldset>
+          </div>
 
           {presetId === BERTH_CODE_PRESET.id && (
             <CheckboxField

@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { ChevronDownIcon, ChevronRightIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../shared/components/Button';
+import { Tag } from '../../../shared/components/Details';
 import { CheckboxField, SelectField, TextField } from '../../../shared/components/TextField';
 import { ToggleTile } from '../../../shared/components/ToggleTile';
 import { useDebounced } from '../../../shared/hooks/useDebounced';
+import { countOf } from '../../../shared/utils/formatters';
 import { useGetApiV1ServersServeridStacksStackname } from '../../../api/generated/stacks/stacks';
 import { copySteps, isValidStackName, newTarget, type TargetForm } from '../scheduleForm';
 import { OrderedRowActions } from './OrderedRowActions';
@@ -153,7 +155,7 @@ function TargetEditor({
         >
           {copyServers.length === 0
             ? 'Add targets'
-            : `Add ${copyServers.length} ${copyServers.length === 1 ? 'target' : 'targets'}`}
+            : `Add ${countOf(copyServers.length, 'target')}`}
         </Button>
       </fieldset>
     </div>
@@ -216,10 +218,12 @@ export function TargetListField({
                       <span className="truncate">{title}</span>
                     </button>
                     <span className="ml-2 text-xs text-subtle">
-                      {target.steps.length === 1 ? '1 step' : `${target.steps.length} steps`}
+                      {countOf(target.steps.length, 'step')}
                     </span>
                     {target.continueOnFailure && (
-                      <span className="ml-2 tag tag-info">Carries on after a failure</span>
+                      <Tag tone="info" className="ml-2">
+                        Carries on after a failure
+                      </Tag>
                     )}
                     {problem && <p className="text-xs text-danger">{problem}</p>}
                   </div>

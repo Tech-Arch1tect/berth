@@ -8,6 +8,7 @@ import {
 } from '@heroicons/react/24/outline';
 import type { Meta } from '../../api/generated/models';
 import { messageFromApiError } from '../utils/api-errors';
+import { countOf } from '../utils/formatters';
 import { Button } from './Button';
 import { DetailPanel } from './DetailPane';
 import { EmptyState } from './EmptyState';
@@ -195,9 +196,7 @@ export function LogBrowser<T extends { id: number }>({
             {activeFilterCount > 0 && (
               <span className="flex items-center gap-1.5 rounded-full bg-teal-100 px-2 py-0.5 font-medium text-teal-700 dark:bg-teal-900/30 dark:text-teal-300">
                 <FunnelIcon className="h-3 w-3" />
-                <span>
-                  {`${activeFilterCount} ${activeFilterCount === 1 ? 'filter' : 'filters'} active`}
-                </span>
+                <span>{`${countOf(activeFilterCount, 'filter')} active`}</span>
               </span>
             )}
             <span className="ml-auto flex items-center gap-1.5">

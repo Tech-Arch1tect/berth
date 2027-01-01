@@ -4,7 +4,7 @@ import { Banner } from '../../../../shared/components/Banner';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { FormModal } from '../../../../shared/components/FormModal';
 import { Table } from '../../../../shared/components/Table';
-import { TextAreaField, TextField } from '../../../../shared/components/TextField';
+import { RadioField, TextAreaField, TextField } from '../../../../shared/components/TextField';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { useFormModal } from '../../../../shared/hooks/useFormModal';
 import { formatDate } from '../../../../shared/utils/formatters';
@@ -27,6 +27,11 @@ import {
 import type { DestinationInfo } from '../../../../api/generated/models';
 
 type Kind = 'email' | 'webhook';
+
+const KINDS = [
+  ['email', 'Email'],
+  ['webhook', 'Webhook'],
+] as const;
 
 interface DestinationForm {
   name: string;
@@ -175,27 +180,7 @@ export default function Notifications() {
       >
         <TextField label="Name" required maxLength={100} {...editor.field('name')} />
 
-        {!editor.editing && (
-          <fieldset>
-            <legend className="form-label">Kind</legend>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">
-              {(['email', 'webhook'] as const).map((option) => (
-                <label
-                  key={option}
-                  className="inline-flex items-center gap-2 text-sm text-standard"
-                >
-                  <input
-                    type="radio"
-                    name="destination-kind"
-                    checked={kind.value === option}
-                    onChange={() => kind.onChange(option)}
-                  />
-                  {option === 'email' ? 'Email' : 'Webhook'}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        )}
+        {!editor.editing && <RadioField label="Kind" options={KINDS} {...kind} />}
 
         {kind.value === 'email' ? (
           <TextAreaField

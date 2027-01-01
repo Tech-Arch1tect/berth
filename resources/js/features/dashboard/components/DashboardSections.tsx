@@ -11,6 +11,7 @@ import {
   XCircleIcon,
 } from '@heroicons/react/24/outline';
 import type { OperationLogInfo } from '../../../api/generated/models';
+import { Tag } from '../../../shared/components/Details';
 import { LoadError } from '../../../shared/components/LoadError';
 import { ServerStatusDot } from '../../../shared/components/ServerStatusBadge';
 import { cn } from '../../../shared/utils/cn';
@@ -92,16 +93,13 @@ export function ServersSection({ id, data }: { id: string; data: DashboardData }
               </div>
               <span className="shrink-0 text-xs text-muted">{SERVER_STATUS_LABEL[status]}</span>
               {stats && (
-                <span
+                <Tag
                   title={`${stats.healthy_stacks} healthy${stats.starting_stacks > 0 ? ` and ${stats.starting_stacks} starting` : ''} of ${stats.total_stacks} stacks`}
-                  className={cn(
-                    'tag',
-                    stats.unhealthy_stacks > 0 ? 'tag-warning' : 'tag-neutral',
-                    'shrink-0 tabular-nums'
-                  )}
+                  tone={stats.unhealthy_stacks > 0 ? 'warning' : 'neutral'}
+                  className="shrink-0 tabular-nums"
                 >
                   {`${stats.healthy_stacks}/${stats.total_stacks}`}
-                </span>
+                </Tag>
               )}
               <ChevronRightIcon className="h-4 w-4 shrink-0 text-subtle" />
             </Link>

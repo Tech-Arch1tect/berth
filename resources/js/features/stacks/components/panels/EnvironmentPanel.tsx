@@ -10,8 +10,7 @@ import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { TextField } from '../../../../shared/components/TextField';
 import type { Loadable } from '../../hooks/stackQueries';
 import { Card, DetailPage, Tag } from '../../../../shared/components/Details';
-
-const count = (number: number, noun: string) => `${number} ${noun}${number === 1 ? '' : 's'}`;
+import { countOf } from '../../../../shared/utils/formatters';
 
 export const VariableList = ({ variables }: { variables: EnvironmentVariable[] }) => (
   <dl className="divide-y divide-zinc-100 font-mono text-sm dark:divide-zinc-800">
@@ -59,7 +58,7 @@ export function EnvironmentPanel({
       title="Environment Variables"
       subtitle={
         environment.data &&
-        `${count(total, 'variable')} across ${count(services.length, 'service')}`
+        `${countOf(total, 'variable')} across ${countOf(services.length, 'service')}`
       }
     >
       <LoadError what="environment variables" query={environment} />

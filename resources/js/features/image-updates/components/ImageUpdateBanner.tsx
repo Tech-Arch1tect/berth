@@ -3,6 +3,7 @@ import { formatDistanceToNow } from 'date-fns';
 import { ArrowUpCircleIcon, ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import type { ImageUpdate } from '../../../api/generated/models';
 import { cn } from '../../../shared/utils/cn';
+import { countOf } from '../../../shared/utils/formatters';
 
 interface ImageUpdateBannerProps {
   updates: ImageUpdate[];
@@ -65,7 +66,7 @@ export function ImageUpdateBanner({ updates, lastChecked, onViewDetails }: Image
         strip(
           'warning',
           ExclamationTriangleIcon,
-          `${failed} image update ${failed === 1 ? 'check' : 'checks'} failed`
+          `${countOf(failed, 'image update check')} failed`
         )}
     </>
   );

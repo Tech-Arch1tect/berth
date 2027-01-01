@@ -6,7 +6,13 @@ import type {
   ImageUpdate,
 } from '../../../../api/generated/models';
 import { cn } from '../../../../shared/utils/cn';
-import { formatBytes, formatCpu, formatUptime } from '../../../../shared/utils/formatters';
+import {
+  countOf,
+  formatBytes,
+  formatCpu,
+  formatUptime,
+  timesOf,
+} from '../../../../shared/utils/formatters';
 import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
 import { serviceUpdateCount } from '../../../image-updates/updateMatching';
 import type { Loadable } from '../../hooks/stackQueries';
@@ -31,8 +37,6 @@ const columns = (withActions: boolean) =>
       ? 'lg:grid-cols-[minmax(0,1fr)_8rem_4rem_5.5rem_5rem_13rem]'
       : 'lg:grid-cols-[minmax(0,1fr)_8rem_4rem_5.5rem_5rem]'
   );
-
-const times = (count: number) => (count === 1 ? 'once' : `${count} times`);
 
 const uptimeOf = (containers: Container[]) => {
   const starts = containers
@@ -129,10 +133,12 @@ export function ServiceList({
             </p>
           )}
           <div className="flex flex-wrap items-center gap-x-3 pl-8 text-xs empty:hidden">
-            {restarts > 0 && <span className="text-warning">{`restarted ${times(restarts)}`}</span>}
+            {restarts > 0 && (
+              <span className="text-warning">{`restarted ${timesOf(restarts)}`}</span>
+            )}
             {usage.killed > 0 && (
               <span className="text-danger">
-                {`killed ${times(usage.killed)} for lack of memory`}
+                {`killed ${timesOf(usage.killed)} for lack of memory`}
               </span>
             )}
             {near && (
@@ -148,7 +154,7 @@ export function ServiceList({
                 onClick={() => onSelect(name)}
                 className="relative z-10 min-h-[44px] hover:underline pointer-fine:min-h-0 text-info"
               >
-                {`${labels} ${labels === 1 ? 'label' : 'labels'}`}
+                {countOf(labels, 'label')}
               </button>
             )}
           </div>

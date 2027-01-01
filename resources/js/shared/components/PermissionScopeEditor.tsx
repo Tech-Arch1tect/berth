@@ -9,6 +9,7 @@ import { EmptyState } from './EmptyState';
 import { SelectField, TextField } from './TextField';
 import { ToggleTile } from './ToggleTile';
 import { fieldErrorsFromApiError, messageFromApiError } from '../utils/api-errors';
+import { countOf } from '../utils/formatters';
 import {
   PERMISSION_GROUPS,
   applyPreset,
@@ -365,7 +366,7 @@ export function PermissionScopeEditor({
         onClose={() => blocker.reset?.()}
         onConfirm={() => blocker.proceed?.()}
         title="Unsaved changes"
-        message={`Leave the page and discard ${pending} unsaved ${pending === 1 ? 'change' : 'changes'}?`}
+        message={`Leave the page and discard ${countOf(pending, 'unsaved change')}?`}
         confirmText="Discard and leave"
         variant="warning"
       />

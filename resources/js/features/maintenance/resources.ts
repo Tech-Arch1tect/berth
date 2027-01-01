@@ -15,7 +15,12 @@ import type {
   VolumeInfo,
 } from '../../api/generated/models';
 import type { Tag } from '../../shared/components/Details';
-import { formatBytes, formatDate, formatRelativeTime } from '../../shared/utils/formatters';
+import {
+  countOf,
+  formatBytes,
+  formatDate,
+  formatRelativeTime,
+} from '../../shared/utils/formatters';
 import { timeValue, type SortValue } from '../../shared/utils/tableRows';
 import type { Kind, State } from './maintenanceSearch';
 
@@ -63,7 +68,6 @@ const shortId = (id: string) => id.substring(0, 12);
 const size = (bytes: number): Cell =>
   bytes < 0 ? ['Size', 'unknown', null] : ['Size', formatBytes(bytes), bytes];
 const created = (time: string): Cell => ['Created', formatDate(time), timeValue(time)];
-const containerCount = (count: number) => `${count} container${count === 1 ? '' : 's'}`;
 
 export const imageName = ({ id, tags }: ImageInfo) =>
   tags.length > 0 ? tags.join(', ') : `<untagged> ${shortId(id)}`;
@@ -84,7 +88,7 @@ const imageEntry = (image: ImageInfo): Entry => {
       ['Not shared', own === null ? 'unknown' : formatBytes(own), own],
       [
         'Used by',
-        image.containers === 0 ? 'nothing' : containerCount(image.containers),
+        image.containers === 0 ? 'nothing' : countOf(image.containers, 'container'),
         image.containers,
       ],
       created(image.created),
@@ -92,7 +96,7 @@ const imageEntry = (image: ImageInfo): Entry => {
     facts: { ID: image.id },
     deletionBlocked:
       image.containers > 0
-        ? `${containerCount(image.containers)} still use this image. Remove them first.`
+        ? `${countOf(image.containers, 'container still uses this image. Remove it', 'containers still use this image. Remove them')} first.`
         : undefined,
   };
 };

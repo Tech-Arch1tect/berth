@@ -6,7 +6,7 @@ import { ConfirmationModal } from '../../../../shared/components/ConfirmationMod
 import { FormModal } from '../../../../shared/components/FormModal';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { cn } from '../../../../shared/utils/cn';
-import { formatBytes } from '../../../../shared/utils/formatters';
+import { countOf, formatBytes } from '../../../../shared/utils/formatters';
 import { useNewEntryAttributes } from '../../hooks/useNewEntryAttributes';
 import type { UploadOptions } from '../../types';
 import { filledIn, modeProblem } from '../../utils/permissions';
@@ -94,7 +94,7 @@ export function UploadDialog({ directory, listDirectory, onUpload, onClose }: Up
         title="Upload Files"
         size="lg"
         intro={`To /${directory}`}
-        submitLabel={`Upload ${files.length} file${files.length === 1 ? '' : 's'}`}
+        submitLabel={`Upload ${countOf(files.length, 'file')}`}
         pendingLabel="Uploading..."
       >
         <div

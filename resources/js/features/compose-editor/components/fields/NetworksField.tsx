@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { countOf } from '../../../../shared/utils/formatters';
 import type { ServiceNetworkConfig } from '../../types';
 import { fieldsOf, without, type FieldProps } from '../../utils/fields';
 import { AddSelect, Disclosure, FieldSection, RemoveButton } from '../primitives/FieldSection';
@@ -49,7 +50,7 @@ export function NetworksField({ value, onChange, available }: NetworksFieldProps
                 <span className="font-mono">{name}</span>
                 {aliases > 0 && (
                   <span className="text-xs text-subtle">
-                    {aliases} {aliases === 1 ? 'alias' : 'aliases'}
+                    {countOf(aliases, 'alias', 'aliases')}
                   </span>
                 )}
               </>

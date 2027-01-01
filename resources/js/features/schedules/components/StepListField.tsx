@@ -1,5 +1,6 @@
 import { PlusIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { Button } from '../../../shared/components/Button';
+import { Tag } from '../../../shared/components/Details';
 import { CheckboxField, SelectField, TextField } from '../../../shared/components/TextField';
 import { ToggleTile } from '../../../shared/components/ToggleTile';
 import {
@@ -197,7 +198,9 @@ export function StepListField({ steps, services, onChange, errors }: StepListFie
                   <span className="min-w-0 flex-1 text-sm font-medium text-strong">
                     {title}
                     {step.runAfterFailure && (
-                      <span className="ml-2 tag tag-info">Runs after a failure</span>
+                      <Tag tone="info" className="ml-2">
+                        Runs after a failure
+                      </Tag>
                     )}
                   </span>
                   <OrderedRowActions

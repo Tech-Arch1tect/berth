@@ -9,6 +9,7 @@ import {
 import { AdminPage } from '../../../shared/components/AdminPage';
 import { Button } from '../../../shared/components/Button';
 import { ConfirmationModal } from '../../../shared/components/ConfirmationModal';
+import { Tag } from '../../../shared/components/Details';
 import { EmptyState } from '../../../shared/components/EmptyState';
 import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
 import {
@@ -55,10 +56,6 @@ export default function SessionsIndex() {
     failure: 'Failed to revoke the sessions',
   });
 
-  const tag = (text: string, tone: 'neutral' | 'info' | 'success' = 'neutral') => (
-    <span className={`tag tag-${tone}`}>{text}</span>
-  );
-
   return (
     <>
       <AdminPage
@@ -101,9 +98,9 @@ export default function SessionsIndex() {
                     <div className="min-w-0 flex-1">
                       <div className="mb-1.5 flex flex-wrap items-center gap-2">
                         <p className="text-sm font-medium text-strong">{session.browser}</p>
-                        {tag(session.device_type, session.desktop ? 'neutral' : 'info')}
-                        {tag(session.type.toUpperCase())}
-                        {session.current && tag('Current Session', 'success')}
+                        <Tag tone={session.desktop ? 'neutral' : 'info'}>{session.device_type}</Tag>
+                        <Tag>{session.type.toUpperCase()}</Tag>
+                        {session.current && <Tag tone="success">Current Session</Tag>}
                       </div>
                       <p className="text-sm text-muted">
                         {session.os} · {session.device} ·{' '}

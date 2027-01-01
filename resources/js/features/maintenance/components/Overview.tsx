@@ -3,7 +3,7 @@ import { ChevronRightIcon } from '@heroicons/react/24/outline';
 import type { MaintenanceInfo } from '../../../api/generated/models';
 import { Card } from '../../../shared/components/Details';
 import { cn } from '../../../shared/utils/cn';
-import { formatBytes } from '../../../shared/utils/formatters';
+import { countOf, formatBytes } from '../../../shared/utils/formatters';
 import {
   KINDS,
   STATE_LABELS,
@@ -95,8 +95,7 @@ export function Overview({ info, linkTo }: OverviewProps) {
             {formatBytes(totalDiskUsage(info))}
           </span>
           used by Docker
-          {unmeasured > 0 &&
-            `, without ${unmeasured} ${unmeasured === 1 ? 'volume' : 'volumes'} Docker cannot measure`}
+          {unmeasured > 0 && `, without ${countOf(unmeasured, 'volume')} Docker cannot measure`}
         </h2>
         <ul className="divide-y divide-zinc-200 border-t border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
           {KINDS.map(row)}

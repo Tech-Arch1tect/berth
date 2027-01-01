@@ -20,6 +20,7 @@ import { UpdatedAgo } from '../../../shared/components/UpdatedAgo';
 import { useAddressState } from '../../../shared/hooks/useAddressState';
 import type { Server } from '../../../shared/types/server';
 import { cn } from '../../../shared/utils/cn';
+import { countOf } from '../../../shared/utils/formatters';
 import { StorageManager } from '../../../shared/utils/storage';
 import { useStacks } from '../hooks/useStacks';
 import { countFilters, filterStacks, type StackFilters } from '../utils/stackFilters';
@@ -190,7 +191,7 @@ export function StackList({
           {loadingCount > 0 && stacks.length > 0 && (
             <p className="flex items-center gap-2 text-sm text-muted">
               <span className="spinner-small h-4 w-4" />
-              {`Loading stacks from ${loadingCount} more ${loadingCount === 1 ? 'server' : 'servers'}...`}
+              {`Loading stacks from ${countOf(loadingCount, 'more server')}...`}
             </p>
           )}
           {list()}
@@ -203,7 +204,7 @@ export function StackList({
           </span>
           {filterCount > 0 && (
             <span className="text-teal-600 dark:text-teal-400">
-              {`${filterCount} ${filterCount === 1 ? 'filter' : 'filters'} active`}
+              {`${countOf(filterCount, 'filter')} active`}
             </span>
           )}
           <span className="ml-auto">

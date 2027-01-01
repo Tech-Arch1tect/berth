@@ -6,6 +6,7 @@ import {
   XCircleIcon,
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../../shared/components/Button';
+import { Tag } from '../../../../shared/components/Details';
 import { Table } from '../../../../shared/components/Table';
 import { cn } from '../../../../shared/utils/cn';
 import type { UpdateStatus } from '../agentUpdate';
@@ -57,10 +58,10 @@ export function UpdateProgress({
 }: UpdateProgressProps) {
   const count = (wanted: UpdateStatus) => progress.filter((row) => row.status === wanted).length;
   const totals = [
-    { label: 'succeeded', count: count('success'), tone: 'tag-success' },
-    { label: 'failed', count: count('failed'), tone: 'tag-danger' },
-    { label: 'skipped', count: count('skipped'), tone: 'tag-neutral' },
-  ];
+    { label: 'succeeded', count: count('success'), tone: 'success' },
+    { label: 'failed', count: count('failed'), tone: 'danger' },
+    { label: 'skipped', count: count('skipped'), tone: 'neutral' },
+  ] as const;
 
   return (
     <section className="space-y-3">
@@ -69,9 +70,7 @@ export function UpdateProgress({
         {totals.map(
           (total) =>
             (total.count > 0 || total.label === 'succeeded') && (
-              <span key={total.label} className={cn('tag', total.tone)}>
-                {`${total.count} ${total.label}`}
-              </span>
+              <Tag key={total.label} tone={total.tone}>{`${total.count} ${total.label}`}</Tag>
             )
         )}
         <div className="ml-auto">

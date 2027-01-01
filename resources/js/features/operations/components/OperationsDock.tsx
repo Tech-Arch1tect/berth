@@ -10,6 +10,7 @@ import {
 import { useOperationsContext } from '../contexts/OperationsContext';
 import { OperationList } from './OperationTracker';
 import { cn } from '../../../shared/utils/cn';
+import { countOf } from '../../../shared/utils/formatters';
 
 export const OPERATIONS_DOCK_STRIP_HEIGHT = 44;
 export const OPERATIONS_DOCK_EXPANDED_HEIGHT = 320;
@@ -69,7 +70,7 @@ export const OperationsDock: React.FC<OperationsDockProps> = ({
           >
             <span className="font-semibold">
               {runningOps.length > 0
-                ? `${runningOps.length} operation${runningOps.length !== 1 ? 's' : ''} running`
+                ? `${countOf(runningOps.length, 'operation')} running`
                 : 'Operations'}
             </span>
             {!expanded && latest && (

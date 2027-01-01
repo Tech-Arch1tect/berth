@@ -7,10 +7,9 @@ import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
 import { Table } from '../../../../shared/components/Table';
 import { CheckboxField, TextField } from '../../../../shared/components/TextField';
+import { countOf } from '../../../../shared/utils/formatters';
 import { UpdateProgress, type ServerProgress } from '../components/UpdateProgress';
 import { AGENT_SERVICE_NAMES, discoverAgents, updateAgent, type AgentServer } from '../agentUpdate';
-
-const countAgents = (count: number) => `${count} ${count === 1 ? 'agent' : 'agents'}`;
 
 const agentStatus = ({ state, image, reason }: AgentServer) => {
   if (state === 'agent') {
@@ -116,7 +115,7 @@ export default function AgentUpdate() {
           <section className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               <p className="mr-auto text-sm text-muted">
-                {countAgents(agents.length)} found, {selected.length} selected
+                {countOf(agents.length, 'agent')} found, {selected.length} selected
               </p>
               <Button disabled={isUpdating} onClick={() => setDeselected([])}>
                 Select all
@@ -194,7 +193,7 @@ export default function AgentUpdate() {
                   disabled={selected.length === 0 || (changeTag && !tag)}
                   onClick={() => setConfirming(true)}
                 >
-                  {`Start Update (${countAgents(selected.length)})`}
+                  {`Start Update (${countOf(selected.length, 'agent')})`}
                 </Button>
               </div>
             </section>

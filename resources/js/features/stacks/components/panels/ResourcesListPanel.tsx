@@ -11,6 +11,7 @@ import type { Loadable } from '../../hooks/stackQueries';
 import { isMount, volumeLabel, volumeUsers } from '../../utils/volumes';
 import type { SidebarSelection } from '../sidebar/types';
 import { Section } from '../../../../shared/components/Details';
+import { countOf } from '../../../../shared/utils/formatters';
 
 interface RowProps {
   icon: ComponentType<{ className?: string }>;
@@ -36,10 +37,9 @@ const Row = ({ icon: Icon, label, note, onClick }: RowProps) => (
 
 const networkNote = ({ exists, ipam, containers }: Network) => {
   if (!exists) return 'not created';
-  const amount = Object.keys(containers ?? {}).length;
   return [
     ...(ipam?.config ?? []).flatMap(({ subnet }) => (subnet ? [subnet] : [])),
-    `${amount} ${amount === 1 ? 'container' : 'containers'}`,
+    countOf(Object.keys(containers ?? {}).length, 'container'),
   ].join(', ');
 };
 

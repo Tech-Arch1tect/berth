@@ -13,6 +13,7 @@ import { ConfirmationModal } from '../../../shared/components/ConfirmationModal'
 import { CopyButton } from '../../../shared/components/CopyButton';
 import { DetailPane, DetailPanel } from '../../../shared/components/DetailPane';
 import { KeyValueCard, Rows, Section, Tag } from '../../../shared/components/Details';
+import { countOf } from '../../../shared/utils/formatters';
 import { FilterChip } from '../../../shared/components/FilterChip';
 import { Table, type Column } from '../../../shared/components/Table';
 import { useDeleteConfirm } from '../../../shared/hooks/useDeleteConfirm';
@@ -269,7 +270,7 @@ export function ResourceList({
                 {composeLabels.length > 0 && (
                   <details>
                     <summary className="cursor-pointer py-3 text-sm text-muted">
-                      {`${composeLabels.length} ${composeLabels.length === 1 ? 'label' : 'labels'} from Compose`}
+                      {`${countOf(composeLabels.length, 'label')} from Compose`}
                     </summary>
                     <KeyValueCard values={Object.fromEntries(composeLabels)} />
                   </details>

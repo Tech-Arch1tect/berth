@@ -5,7 +5,7 @@ import type { ComposeService } from '../../../../api/generated/models';
 import { useGetApiV1OperationLogs } from '../../../../api/generated/operation-logs/operation-logs';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
-import { formatBytes, formatRelativeTime } from '../../../../shared/utils/formatters';
+import { countOf, formatBytes, formatRelativeTime } from '../../../../shared/utils/formatters';
 import { imageStatesOf, type ImageChecks } from '../../../image-updates/imageState';
 import { operationName } from '../../../operations/utils/operationText';
 import { useLatestScan } from '../../../vulnerability-scan/hooks/useScans';
@@ -53,11 +53,7 @@ const updateSummary = (
   if (states.length === 0) return { value: 'No containers' };
   if (available > 0) return { value: `${available} available`, detail, tone: 'info' };
   if (failed > 0) {
-    return {
-      value: `${failed} ${failed === 1 ? 'check' : 'checks'} failed`,
-      detail,
-      tone: 'warning',
-    };
+    return { value: `${countOf(failed, 'check')} failed`, detail, tone: 'warning' };
   }
   if (!checks.enabled) return { value: 'Checks are off' };
   if (current === 0) return { value: 'Not checked' };

@@ -3,11 +3,12 @@ import { ArrowDownTrayIcon, ArrowPathIcon, KeyIcon } from '@heroicons/react/24/o
 import { Banner } from '../../../../shared/components/Banner';
 import { Button } from '../../../../shared/components/Button';
 import { ConfirmationModal } from '../../../../shared/components/ConfirmationModal';
+import { Tag } from '../../../../shared/components/Details';
 import { useDeleteConfirm } from '../../../../shared/hooks/useDeleteConfirm';
 import { messageFromApiError } from '../../../../shared/utils/api-errors';
 import { cn } from '../../../../shared/utils/cn';
 import { downloadBlob } from '../../../../shared/utils/download';
-import { formatDay } from '../../../../shared/utils/formatters';
+import { countOf, formatDay } from '../../../../shared/utils/formatters';
 import {
   getGetApiV1AdminAgentAuthorityQueryKey,
   getGetApiV1AdminServersQueryKey,
@@ -36,7 +37,7 @@ function ExpiryDate({ value }: { value?: string }) {
       {value && formatDay(value)}
       {remaining !== null && remaining <= EXPIRY_WARNING_DAYS && (
         <span className={cn('ml-2', remaining < 0 ? 'text-danger' : 'text-warning')}>
-          {remaining < 0 ? 'Expired' : `Expires in ${remaining} day${remaining === 1 ? '' : 's'}`}
+          {remaining < 0 ? 'Expired' : `Expires in ${countOf(remaining, 'day')}`}
         </span>
       )}
     </>
@@ -61,14 +62,11 @@ function useNeedsReissue(server: ServerInfo) {
 export function AgentCertificateBadge({ server }: { server: ServerInfo }) {
   const needsReissue = useNeedsReissue(server);
   const remaining = daysUntil(server.agent_cert_expires_at);
-  const badge = (tone: 'danger' | 'neutral' | 'warning', label: string) => (
-    <span className={`tag tag-${tone}`}>{label}</span>
-  );
 
-  if (needsReissue) return badge('danger', 'Reissue required');
-  if (!server.agent_cert_fingerprint) return badge('neutral', 'No certificate');
+  if (needsReissue) return <Tag tone="danger">Reissue required</Tag>;
+  if (!server.agent_cert_fingerprint) return <Tag>No certificate</Tag>;
   if (remaining === null || remaining > EXPIRY_WARNING_DAYS) return null;
-  return badge('warning', remaining < 0 ? 'Certificate expired' : 'Certificate expiring');
+  return <Tag tone="warning">{remaining < 0 ? 'Certificate expired' : 'Certificate expiring'}</Tag>;
 }
 
 export function AgentAuthorityPanel() {

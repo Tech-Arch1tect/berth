@@ -5,6 +5,7 @@ import {
   FolderPlusIcon,
 } from '@heroicons/react/24/outline';
 import { Button } from '../../../shared/components/Button';
+import { Tag } from '../../../shared/components/Details';
 
 interface FileManagerToolbarProps {
   canWrite: boolean;
@@ -17,7 +18,7 @@ export function FileManagerToolbar({ canWrite, onCreate }: FileManagerToolbarPro
       <div className="flex items-center gap-2 text-sm font-medium text-muted">
         <FolderIcon className="h-4 w-4" />
         Stack Files
-        <span className="tag tag-neutral">{canWrite ? 'Read + Write' : 'Read'}</span>
+        <Tag>{canWrite ? 'Read + Write' : 'Read'}</Tag>
       </div>
       {canWrite && (
         <div className="flex flex-wrap gap-2">

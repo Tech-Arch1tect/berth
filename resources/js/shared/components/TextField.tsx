@@ -152,6 +152,46 @@ export function SelectField({
   );
 }
 
+interface RadioFieldProps<Value extends string> {
+  label: string;
+  labelClassName?: string;
+  options: readonly (readonly [Value, string])[];
+  value: Value;
+  onChange: (value: Value) => void;
+}
+
+export function RadioField<Value extends string>({
+  label,
+  labelClassName = 'form-label',
+  options,
+  value,
+  onChange,
+}: RadioFieldProps<Value>) {
+  const name = useId();
+  return (
+    <fieldset>
+      <legend className={labelClassName}>{label}</legend>
+      <div className="flex flex-wrap gap-x-4">
+        {options.map(([option, text]) => (
+          <label
+            key={option}
+            className="flex min-h-[44px] items-center gap-2 text-sm text-standard"
+          >
+            <input
+              type="radio"
+              name={name}
+              checked={value === option}
+              onChange={() => onChange(option)}
+              className="form-checkbox"
+            />
+            {text}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 interface CheckboxFieldProps extends FieldProps {
   value: boolean;
   onChange: (value: boolean) => void;

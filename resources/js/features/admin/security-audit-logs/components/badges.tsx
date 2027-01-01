@@ -1,7 +1,6 @@
 import { CheckCircleIcon, XCircleIcon } from '@heroicons/react/24/outline';
+import { Tag, type Tone } from '../../../../shared/components/Details';
 import { categoryLabel } from '../categories';
-
-type Tone = 'neutral' | 'info' | 'success' | 'danger' | 'warning';
 
 const SEVERITY_TONES: Record<string, Tone> = {
   critical: 'danger',
@@ -18,22 +17,18 @@ const CATEGORY_TONES: Record<string, Tone> = {
   file: 'warning',
 };
 
-const tag = (tone: Tone = 'neutral') => `tag tag-${tone}`;
-
 export function SeverityBadge({ severity }: { severity: string }) {
-  return <span className={tag(SEVERITY_TONES[severity])}>{severity}</span>;
+  return <Tag tone={SEVERITY_TONES[severity]}>{severity}</Tag>;
 }
 
 export function CategoryBadge({ category }: { category: string }) {
-  return <span className={tag(CATEGORY_TONES[category])}>{categoryLabel(category)}</span>;
+  return <Tag tone={CATEGORY_TONES[category]}>{categoryLabel(category)}</Tag>;
 }
 
 export function OutcomeBadge({ success }: { success: boolean }) {
-  const Icon = success ? CheckCircleIcon : XCircleIcon;
   return (
-    <span className={tag(success ? 'success' : 'danger')}>
-      <Icon className="h-3 w-3" />
+    <Tag tone={success ? 'success' : 'danger'} icon={success ? CheckCircleIcon : XCircleIcon}>
       {success ? 'Success' : 'Failed'}
-    </span>
+    </Tag>
   );
 }

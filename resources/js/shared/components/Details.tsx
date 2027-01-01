@@ -1,6 +1,8 @@
 import type { ComponentType, ReactNode } from 'react';
+import { cn } from '../utils/cn';
 
 type IconType = ComponentType<{ className?: string }>;
+export type Tone = 'neutral' | 'success' | 'info' | 'warning' | 'danger';
 
 export function DetailPage({
   icon: Icon,
@@ -119,10 +121,21 @@ export function KeyValueCard({
 
 export function Tag({
   tone = 'neutral',
+  icon: Icon,
+  title,
+  className,
   children,
 }: {
-  tone?: 'neutral' | 'success' | 'info' | 'warning' | 'danger';
+  tone?: Tone;
+  icon?: IconType;
+  title?: string;
+  className?: string;
   children: ReactNode;
 }) {
-  return <span className={`tag tag-${tone}`}>{children}</span>;
+  return (
+    <span title={title} className={cn(`tag tag-${tone}`, className)}>
+      {Icon && <Icon className="h-3 w-3 shrink-0" />}
+      {children}
+    </span>
+  );
 }

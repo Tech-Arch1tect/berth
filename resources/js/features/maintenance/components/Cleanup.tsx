@@ -10,7 +10,7 @@ import { ConfirmationModal } from '../../../shared/components/ConfirmationModal'
 import { Table, type Column } from '../../../shared/components/Table';
 import { messageFromApiError } from '../../../shared/utils/api-errors';
 import { cn } from '../../../shared/utils/cn';
-import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
+import { countOf, formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
 import { showToast } from '../../../shared/utils/toast';
 import {
   PRUNE_TYPES,
@@ -33,8 +33,6 @@ const TAGLINES: Record<PruneType, string> = {
   'build-cache': 'Cached build layers',
   system: 'Everything except volumes',
 };
-
-const items = (count: number) => `${count} ${count === 1 ? 'item' : 'items'}`;
 
 const lastUsed = ({ lastUsed: time }: RemovalRow) => {
   if (time === undefined) return '';
@@ -91,7 +89,7 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
     }
     const summary =
       count === rows.length
-        ? `${items(count)} will be removed.`
+        ? `${countOf(count, 'item')} will be removed.`
         : `This changed since you last looked: ${count} will now be removed, not ${rows.length}.`;
     setQuestion(`${summary}\n\n${pruneDescription(type, all)}`);
   };
@@ -184,7 +182,7 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
       <section className="table-panel">
         {rows.length > 0 && (
           <h2 className="px-4 py-3 text-sm font-medium text-strong">
-            {`${items(rows.length)} will be removed`}
+            {`${countOf(rows.length, 'item')} will be removed`}
           </h2>
         )}
         <div className="max-h-96 overflow-y-auto">
@@ -198,7 +196,7 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
         </div>
         {retained > 0 && (
           <p className="border-t px-4 py-3 text-sm section-divider text-muted">
-            {`${items(retained)} cannot be removed by this cleanup`}
+            {`${countOf(retained, 'item')} cannot be removed by this cleanup`}
           </p>
         )}
       </section>
@@ -211,7 +209,7 @@ export function Cleanup({ serverid, info, query }: CleanupProps) {
         disabled={rows.length === 0}
         onClick={() => void ask()}
       >
-        {`Remove ${items(rows.length)}`}
+        {`Remove ${countOf(rows.length, 'item')}`}
       </Button>
 
       <ConfirmationModal

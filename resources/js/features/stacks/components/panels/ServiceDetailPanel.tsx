@@ -23,7 +23,13 @@ import { ResizableDivider } from '../../../../shared/components/ResizableDivider
 import { useIsDesktop } from '../../../../shared/hooks/useMediaQuery';
 import { useResizablePane } from '../../../../shared/hooks/useResizablePane';
 import { cn } from '../../../../shared/utils/cn';
-import { formatBytes, formatRelativeTime, formatUptime } from '../../../../shared/utils/formatters';
+import {
+  countOf,
+  formatBytes,
+  formatRelativeTime,
+  formatUptime,
+  timesOf,
+} from '../../../../shared/utils/formatters';
 import { UpdateAvailableBadge } from '../../../image-updates/components/UpdateAvailableBadge';
 import { serviceUpdateCount } from '../../../image-updates/updateMatching';
 import LogViewer from '../../../logs/components/LogViewer';
@@ -55,7 +61,6 @@ const IMAGE_VERSION = 'org.opencontainers.image.version';
 const code = 'rounded px-2 py-1 font-mono text-xs surface-code text-standard';
 const dateOf = (value?: string) => value && new Date(value).toLocaleString();
 const bytesOf = (value?: number) => (value ? formatBytes(value) : undefined);
-const times = (count: number) => (count === 1 ? 'once' : `${count} times`);
 
 const Folded = ({ summary, children }: { summary: string; children: ReactNode }) => (
   <details>
@@ -232,7 +237,7 @@ function HealthCheck({ health }: { health: HealthStatus }) {
       <div className={cn('flex items-center gap-2 text-sm font-medium', color)}>
         <Icon className="h-4 w-4" />
         {label}
-        {streak > 0 && ` (${streak} failed ${streak === 1 ? 'check' : 'checks'} in a row)`}
+        {streak > 0 && ` (${countOf(streak, 'failed check')} in a row)`}
       </div>
       {checks.length > 0 && (
         <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
@@ -337,9 +342,9 @@ function ContainerDetail({
                   'Last ended':
                     finished &&
                     `${formatRelativeTime(finished)}${running || container.exit_code == null ? '' : `, with code ${container.exit_code}`}`,
-                  Restarted: restarts ? times(restarts) : undefined,
+                  Restarted: restarts ? timesOf(restarts) : undefined,
                   'Restart policy': container.restart_policy?.name,
-                  'CPU limit': cores ? `${cores} ${cores === 1 ? 'core' : 'cores'}` : undefined,
+                  'CPU limit': cores ? countOf(cores, 'core') : undefined,
                   'Memory limit': bytesOf(limits?.memory),
                   'Memory reservation': bytesOf(limits?.memory_reservation),
                 }}

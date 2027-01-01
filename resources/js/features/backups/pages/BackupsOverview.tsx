@@ -11,7 +11,7 @@ import type { ServerBackups, StackBackupSummary } from '../../../api/generated/m
 import { AdminPage } from '../../../shared/components/AdminPage';
 import { Banner } from '../../../shared/components/Banner';
 import { EmptyState } from '../../../shared/components/EmptyState';
-import { formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
+import { countOf, formatBytes, formatRelativeTime } from '../../../shared/utils/formatters';
 import { OrphanedStackBackups } from '../components/OrphanedStackBackups';
 
 const row =
@@ -21,7 +21,7 @@ function StackLine({ stack }: { stack: StackBackupSummary }) {
   const { run_count: count, latest_run: latest, repo_size_bytes: size } = stack;
   const facts = count
     ? [
-        `${count} ${count === 1 ? 'backup' : 'backups'}`,
+        countOf(count, 'backup'),
         `latest ${latest?.started_at ? formatRelativeTime(latest.started_at) : 'unknown'}`,
         size && `${formatBytes(size)} on disk`,
       ]
@@ -55,7 +55,7 @@ function ServerSection({ server }: { server: ServerBackups }) {
   const state = !enabled
     ? 'Backups not enabled for this server'
     : configured
-      ? `${stacks.length} ${stacks.length === 1 ? 'stack' : 'stacks'}`
+      ? countOf(stacks.length, 'stack')
       : 'The agent has no backup location configured';
 
   return (
@@ -76,7 +76,7 @@ function ServerSection({ server }: { server: ServerBackups }) {
         <div className="surface-warning">
           <p className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-warning-strong">
             <ExclamationTriangleIcon className="h-4 w-4 shrink-0" />
-            {`${gone.length} ${gone.length === 1 ? 'stack no longer exists, but its' : 'stacks no longer exist, but their'} backups remain`}
+            {`${countOf(gone.length, 'stack no longer exists, but its', 'stacks no longer exist, but their')} backups remain`}
           </p>
           <ul>
             {gone.map((stack) => (

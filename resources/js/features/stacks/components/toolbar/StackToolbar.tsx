@@ -13,6 +13,7 @@ import {
   SignalSlashIcon,
 } from '@heroicons/react/24/outline';
 import { ContextMenu } from '../../../../shared/components/ContextMenu';
+import { Tag } from '../../../../shared/components/Details';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
 import { cn } from '../../../../shared/utils/cn';
 import { menuPosition, type MenuPosition } from '../../../../shared/utils/menuPosition';
@@ -96,13 +97,14 @@ export function StackToolbar({
         </div>
         <span className="truncate text-sm font-semibold text-strong">{stackName}</span>
         {lost && (
-          <span
+          <Tag
+            tone="warning"
+            icon={SignalSlashIcon}
             title="Changes appear with a delay until the connection is back"
-            className="tag tag-warning shrink-0"
+            className="shrink-0"
           >
-            <SignalSlashIcon className="h-3 w-3" />
             <span className="hidden sm:inline">Connection lost</span>
-          </span>
+          </Tag>
         )}
       </nav>
 

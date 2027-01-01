@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Component, Run } from '../../../api/generated/models';
 import { Banner } from '../../../shared/components/Banner';
 import { FormModal } from '../../../shared/components/FormModal';
-import { formatDate } from '../../../shared/utils/formatters';
+import { countOf, formatDate } from '../../../shared/utils/formatters';
 import { describeComponent, restorableComponents, restoreDenialReason } from '../utils';
 import { OptionTile } from './OptionTile';
 
@@ -49,7 +49,7 @@ export function RestoreBackupModal({
       invalid={chosen.length === 0}
       error={error}
       submitTone="danger"
-      submitLabel={`Restore ${chosen.length} ${chosen.length === 1 ? 'component' : 'components'}`}
+      submitLabel={`Restore ${countOf(chosen.length, 'component')}`}
     >
       <Banner tone="danger">
         {`This overwrites the selected data of ${stackname} with its state from ${date}. `}

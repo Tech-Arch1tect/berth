@@ -5,11 +5,10 @@ import { EmptyState } from '../../../../shared/components/EmptyState';
 import { LoadError } from '../../../../shared/components/LoadError';
 import { LoadingSpinner } from '../../../../shared/components/LoadingSpinner';
 import { useServerStack } from '../../../../shared/contexts/ServerStackContext';
+import { countOf } from '../../../../shared/utils/formatters';
 import { imageStateOf, knownState, type ImageChecks } from '../../../image-updates/imageState';
 import { useStackImages, type Loadable } from '../../hooks/stackQueries';
 import { ImageCard, type UsedImage } from './ImageCard';
-
-const count = (amount: number, noun: string) => `${amount} ${noun}${amount === 1 ? '' : 's'}`;
 
 interface StackImagesTabProps {
   services: ComposeService[];
@@ -53,7 +52,7 @@ export function StackImagesTab({ services, checks, onSelectService }: StackImage
           <h2 className="text-xl font-bold text-strong">Images</h2>
           {query.data && (
             <p className="text-sm text-subtle">
-              {`${count(images.size, 'image')} in ${count(containers.length, 'container')}`}
+              {`${countOf(images.size, 'image')} in ${countOf(containers.length, 'container')}`}
             </p>
           )}
         </div>
