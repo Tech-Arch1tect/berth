@@ -70,9 +70,9 @@ POST	/api/v1/auth/totp/verify	internal/domain/auth.(*APIHandler).VerifyTOTP-fm
 POST	/api/v1/auth/verify-email	internal/domain/auth.(*APIHandler).VerifyEmailAPI-fm
 GET	/api/v1/backups	internal/domain/backups.(*APIHandler).ListAllBackups-fm
 GET	/api/v1/image-updates	internal/domain/imageupdates.(*APIHandler).ListAvailableUpdates-fm
-GET	/api/v1/monitoring	internal/domain/monitoring.(*APIHandler).RegisterPublicAPIRoutes.(*APIHandler).report.func1
-echo_route_not_found	/api/v1/monitoring	internal/app.registerMonitoringAPIRoutes.registerMonitoringAPIRoutes.RequireAuth.func1.func2
-echo_route_not_found	/api/v1/monitoring/*	internal/app.registerMonitoringAPIRoutes.registerMonitoringAPIRoutes.RequireAuth.func1.func2
+GET	/api/v1/monitoring	internal/domain/monitoring.(*APIHandler).report.func1
+echo_route_not_found	/api/v1/monitoring	internal/domain/auth.RequireAuth.func1.func1
+echo_route_not_found	/api/v1/monitoring/*	internal/domain/auth.RequireAuth.func1.func1
 GET	/api/v1/notification-destinations	internal/domain/notifications.(*APIHandler).ListOptions-fm
 GET	/api/v1/operation-logs	internal/domain/operationlogs.(*Handler).ListUserOperationLogs-fm
 GET	/api/v1/operation-logs/:id	internal/domain/operationlogs.(*Handler).GetUserOperationLogDetails-fm
@@ -157,9 +157,9 @@ GET	/api/v1/version	internal/domain/version.(*Handler).GetVersion-fm
 GET	/api/v1/vulnscan/:scanid	internal/domain/vulnscan.(*Handler).GetScan-fm
 GET	/api/v1/vulnscan/:scanid/summary	internal/domain/vulnscan.(*Handler).GetScanSummary-fm
 GET	/api/v1/vulnscan/compare/:baseScanId/:compareScanId	internal/domain/vulnscan.(*Handler).CompareScans-fm
-GET	/build/*	internal/app.registerStaticAssetRoutes.WrapHandler.func4
+GET	/build/*	github.com/labstack/echo/v4.WrapHandler.func1
 GET	/build/sw.js	internal/app.registerStaticAssetRoutes.func1
-GET	/pwa/*	internal/app.registerStaticAssetRoutes.WrapHandler.func6
+GET	/pwa/*	github.com/labstack/echo/v4.WrapHandler.func1
 GET	/pwa/manifest.webmanifest	internal/app.registerStaticAssetRoutes.func2
 GET	/ws/api/servers/:serverid/stacks/:stackname/events	internal/domain/websocket.(*EventsHandler).HandleStackEvents-fm
 GET	/ws/api/servers/:serverid/stacks/:stackname/operations/:operationId	internal/domain/operations.(*StreamHandler).HandleOperationStream-fm

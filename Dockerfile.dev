@@ -1,4 +1,8 @@
-FROM golang:1.26-alpine
+FROM alpine:3
+
+COPY --from=golang:1.27-alpine /usr/local/go /usr/local/go
+ENV GOPATH="/go"
+ENV PATH="/go/bin:/usr/local/go/bin:${PATH}"
 
 RUN apk add --no-cache \
     git \
@@ -9,8 +13,6 @@ RUN apk add --no-cache \
     musl-dev
 
 RUN go install github.com/air-verse/air@latest
-
-ENV PATH="/root/go/bin:${PATH}"
 
 WORKDIR /app
 

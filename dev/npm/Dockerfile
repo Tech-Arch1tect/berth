@@ -1,7 +1,5 @@
 FROM node:24.15.0-trixie-slim
 
-ARG GO_VERSION=1.26.6
-
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         ca-certificates \
@@ -38,12 +36,7 @@ RUN apt-get update \
         fonts-noto-color-emoji \
     && rm -rf /var/lib/apt/lists/*
 
-RUN ARCH="$(dpkg --print-architecture)" \
-    && curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-${ARCH}.tar.gz" \
-        -o /tmp/go.tar.gz \
-    && tar -C /usr/local -xzf /tmp/go.tar.gz \
-    && rm /tmp/go.tar.gz
-
+COPY --from=golang:1.27-alpine /usr/local/go /usr/local/go
 ENV PATH=/usr/local/go/bin:$PATH \
     GOPATH=/tmp/go \
     GOCACHE=/tmp/go-build \

@@ -1,4 +1,7 @@
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS api-spec
+FROM --platform=$BUILDPLATFORM alpine:3 AS api-spec
+
+COPY --from=golang:1.27-alpine /usr/local/go /usr/local/go
+ENV PATH="/usr/local/go/bin:${PATH}"
 
 WORKDIR /app
 
@@ -27,13 +30,17 @@ COPY public/pwa ./public/pwa
 COPY vite.config.ts tsconfig.json tsconfig.node.json tailwind.config.js postcss.config.js vite-env.d.ts ./
 RUN npm run build
 
-FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS go-builder
+FROM --platform=$BUILDPLATFORM alpine:3 AS go-builder
+
+COPY --from=golang:1.27-alpine /usr/local/go /usr/local/go
+ENV PATH="/usr/local/go/bin:${PATH}"
 
 RUN apk add --no-cache zig
 
 WORKDIR /app
 
 COPY go.mod go.sum ./
+RUN go env -w GOTOOLCHAIN="go$(awk '$1 == "go" { print $2 }' go.mod)"
 RUN go mod download
 
 COPY . .

@@ -55,6 +55,15 @@ npx *args: _prep-caches
 go *args: _prep-caches
     {{_docker_run}} go {{args}}
 
+bump-go version: _prep-caches
+    for repo in . berth-agent berth-cli terraform-provider-berth; do \
+        {{_docker_run}} go -C $repo get go@{{version}} toolchain@none || exit 1; \
+        {{_docker_run}} go -C $repo mod tidy || exit 1; \
+    done
+    sed -i -E "s/golang:[0-9.]+-alpine/golang:$(echo {{version}} | cut -d. -f1,2)-alpine/" \
+        Dockerfile Dockerfile.dev dev/npm/Dockerfile dev/ide/Dockerfile \
+        berth-agent/Dockerfile berth-agent/Dockerfile.dev berth-agent/Dockerfile.grype
+
 test-server *args: _prep-caches
     {{_docker_run}} go test {{args}} ./...
 
